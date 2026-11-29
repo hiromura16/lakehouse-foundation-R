@@ -134,7 +134,7 @@
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
 | `mosquitto` / telemetry | 未設定 / 128 | なし | なし | `mqtt-state:/mosquitto/data`, `secret:mqtt-passwords` | `docker.io/library/eclipse-mosquitto:2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9` |
-| `telegraf` / telemetry | 1.0 / 384 | なし | なし | なし | `docker.io/library/telegraf:1.40.3@sha256:695045186c69152ff71827ec0c4f40216fb10491597af71c00195d98be8c39f2` |
+| `telegraf` / telemetry | 1.0 / 384 | なし | なし | なし | `docker.io/library/telegraf:1.40.4@sha256:ed12bf60e0d634c48d403ed02ae8b67fb3f885cbd939c4d4ba7ea05c05a4741a` |
 | `vector` / telemetry | 未設定 / 384 | なし | なし | `vector-sensor-state:/var/lib/vector` | `docker.io/timberio/vector:0.62.0-debian@sha256:6266b1d35c844918ff1c48ea2ec4f57c2b0664c46f3e17fc2418d5dda1692068` |
 
 ### [compose.tools.yaml](../../compose.tools.yaml)
