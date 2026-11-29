@@ -512,8 +512,9 @@ if __name__ == "__main__":
     version = subprocess.check_output(
         ("telegraf", "--version"), text=True, timeout=5
     )
-    assert re.search(r"Telegraf 1\.40\.3\b", version)
-    emit("version", telegraf="1.40.3")
+    match = re.search(r"Telegraf (1\.40\.4)\b", version)
+    assert match, version
+    emit("version", telegraf=match.group(1))
     parity_probe()
     full_acceptance()
     negative_probe()
