@@ -83,7 +83,7 @@
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
 | `sail` / sail | 2 / 1024 | なし | `loopback ${EVAL_SAIL_PORT}:50051` | なし | ローカル生成 / `build:native/evaluation/sail.Dockerfile` |
-| `broker` / stream | 未設定 / 768 | なし | なし | `broker:/var/lib/redpanda/data` | `docker.redpanda.com/redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5` |
+| `broker` / stream | 未設定 / 768 | なし | なし | `broker:/var/lib/redpanda/data` | `docker.io/redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5` |
 | `risingwave` / stream | 2 / 4096 | なし | `loopback ${EVAL_RISINGWAVE_PORT}:4566` | `risingwave:/state` | `risingwavelabs/risingwave:v3.1.2@sha256:7efe24b9006baf4b40cd9623557ebc1c344d3740b81f0b16dac7605aed082d38` |
 | `greptime` / timeseries | 2 / 1024 | なし | `loopback ${EVAL_GREPTIME_PORT}:4000` | `greptime:/greptimedb_data` | `greptime/greptimedb:v1.3.1@sha256:a10181273b9400a30fbad6f5043b3d08e388c7d4ee30a7570e5f0241496e9ee1` |
 | `ballista-scheduler` / distributed | 1 / 512 | なし | なし | なし | `ghcr.io/apache/datafusion-ballista-standalone:55.0.0@sha256:b531543d6933d785a54bd46c174246681adfa12d046e42ae77c831e44d183b66` |
@@ -113,7 +113,7 @@
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
-| `storage` | 基底継承 / 768 | `writer` | なし | `rustfs-data:/data` | `docker.io/rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a` |
+| `storage` | 基底継承 / 768 | `writer` | なし | `rustfs-data:/data` | `docker.io/rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c` |
 | `lakehouse` | 基底継承 / 基底継承 | なし | なし | なし | `${RUSTFS_TEST_LAKEHOUSE_IMAGE}` |
 
 ### [compose.telemetry.nisshi.yaml](../../compose.telemetry.nisshi.yaml)
@@ -122,7 +122,7 @@
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
-| `broker` | 1.0 / 384 | なし | なし | `${NISSHI_STATE_DIR} → /data` | `ghcr.io/nisshi-io/nisshi:v0.8.2@sha256:885a32be1d49a20f1b70eb302bf40e1d0139caeec917821deacc456400d342a0` |
+| `broker` | 1.0 / 384 | なし | なし | `${NISSHI_STATE_DIR} → /data` | `ghcr.io/nisshi-io/nisshi:0.8.2@sha256:1c18bd394987bbe4a7263a9bd660dad179a51edcd4ce176f3faa8f4f34ebef96` |
 
 ### [compose.telemetry.yaml](../../compose.telemetry.yaml)
 
@@ -134,7 +134,7 @@
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
 | `mosquitto` / telemetry | 未設定 / 128 | なし | なし | `mqtt-state:/mosquitto/data`, `secret:mqtt-passwords` | `docker.io/library/eclipse-mosquitto:2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9` |
-| `telegraf` / telemetry | 1.0 / 384 | なし | なし | なし | `docker.io/library/telegraf:1.40.3@sha256:695045186c69152ff71827ec0c4f40216fb10491597af71c00195d98be8c39f2` |
+| `telegraf` / telemetry | 1.0 / 384 | なし | なし | なし | `docker.io/library/telegraf:1.40.4@sha256:ed12bf60e0d634c48d403ed02ae8b67fb3f885cbd939c4d4ba7ea05c05a4741a` |
 | `vector` / telemetry | 未設定 / 384 | なし | なし | `vector-sensor-state:/var/lib/vector` | `docker.io/timberio/vector:0.62.0-debian@sha256:6266b1d35c844918ff1c48ea2ec4f57c2b0664c46f3e17fc2418d5dda1692068` |
 
 ### [compose.tools.yaml](../../compose.tools.yaml)
@@ -211,7 +211,7 @@
 上表の外部imageと次のベース/COPY入力は追跡宣言。タグの存在・供給・署名・プラットフォーム、ローカルビルドの最終digestやSBOM、社内キャッシュからのコールド起動は未確認です。Dockerfileローカルstage参照は外部imageではありません。
 
 - [native/Dockerfile](../../native/Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
-- [native/Dockerfile.configured](../../native/Dockerfile.configured): `prom/prometheus:v3.16.0@sha256:89c1a644817e9ad70fa2af76c84898e327c1de7063735f962e8313b1e28672c3`, `prom/blackbox-exporter:v0.29.1@sha256:ea1c7aa3ef3f307cd03e85f34abb604478ccb90b567fc690da0cd9776da76b13`, `grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101`, `docker.io/library/nginx:stable-alpine@sha256:8eb2b5540eae779603cc3db84b3986a15ecb5308b54303146eee9837c137b51a`, `${N8N_IMAGE_REPO}:2.49.5@sha256:c349b24d6e242b4ea14d75e6f1a90c50e348cf4b1c4512b4a0a50219ead6533d`, `docker.io/prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c`
+- [native/Dockerfile.configured](../../native/Dockerfile.configured): `prom/prometheus:v3.16.0@sha256:89c1a644817e9ad70fa2af76c84898e327c1de7063735f962e8313b1e28672c3`, `prom/blackbox-exporter:v0.29.1@sha256:ea1c7aa3ef3f307cd03e85f34abb604478ccb90b567fc690da0cd9776da76b13`, `grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101`, `docker.io/library/nginx:stable-alpine@sha256:8eb2b5540eae779603cc3db84b3986a15ecb5308b54303146eee9837c137b51a`, `${N8N_IMAGE_REPO}:2.49.5@sha256:c349b24d6e242b4ea14d75e6f1a90c50e348cf4b1c4512b4a0a50219ead6533d`, `docker.io/prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36`
 - [native/edge/Dockerfile](../../native/edge/Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
 - [native/gui/Dockerfile](../../native/gui/Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
 - [native/tools/influx.Dockerfile](../../native/tools/influx.Dockerfile): `docker.io/library/influxdb:3-core@sha256:9eb55d1873ea629e497179cc465d1d345a78f4bce5c5bc318d3d3ac0b8647022`
@@ -229,7 +229,7 @@
 | Grafana OSS、OpenObserve OSS | [Grafana AGPL-3.0系](https://github.com/grafana/grafana/blob/main/LICENSING.md)、[OpenObserve AGPL-3.0](https://github.com/openobserve/openobserve#license) | 商用配布物／プラグインの条件を一括判断しない |
 | n8n、InfluxDB 3 Core、Explorer | [n8n Sustainable Use License](https://github.com/n8n-io/n8n/blob/master/LICENSE.md)、[InfluxDB Core MIT/Apache-2.0](https://github.com/influxdata/influxdb#license)、Explorer採用版は[公式配布手順](https://docs.influxdata.com/influxdb3/explorer/install/)と同梱条項を参照 | n8nとExplorerは無条件のOSS扱いにしない。アプリごとに組織の利用・改変・配布条件を確認 |
 | MQTT収集、Telegraf、Vector、Nisshi | [Mosquitto EPL/EDL](https://mosquitto.org/)を配布版で照合、[Telegraf MIT](https://github.com/influxdata/telegraf/blob/master/LICENSE)、[Vector MPL系](https://github.com/vectordotdev/vector/blob/master/LICENSE)、[Nisshi v0.8.2](https://github.com/nisshi-io/solace-nisshi/releases/tag/v0.8.2)は既存台帳でApache-2.0 | Nisshiは別broker評価。装置側の使用許諾・通信許可も別 |
-| Redpanda、RisingWave、GreptimeDB、RustFS | [Redpandaの26.3.1](https://docs.redpanda.com/streaming/current/reference/releases/redpanda/)は現行engine/提供条件を確認し旧BSLの一律評価不可。[RisingWave Apache-2.0](https://github.com/risingwavelabs/risingwave/blob/main/LICENSE)、[GreptimeDB core Apache-2.0 / Enterprise別](https://github.com/GreptimeTeam/greptimedb/blob/main/README.md#license)、[RustFS 1.0.6](https://github.com/rustfs/rustfs/releases/tag/1.0.6)は既存台帳でApache-2.0 | 評価専用。option・配布バイナリの付属条項、正確なタグを採用前に確認 |
+| Redpanda、RisingWave、GreptimeDB、RustFS | [Redpandaの26.3.1](https://docs.redpanda.com/streaming/current/reference/releases/redpanda/)は現行engine/提供条件を確認し旧BSLの一律評価不可。[RisingWave Apache-2.0](https://github.com/risingwavelabs/risingwave/blob/main/LICENSE)、[GreptimeDB core Apache-2.0 / Enterprise別](https://github.com/GreptimeTeam/greptimedb/blob/main/README.md#license)、[RustFS 1.0.7](https://github.com/rustfs/rustfs/releases/tag/1.0.7)は既存台帳でApache-2.0 | 評価専用。option・配布バイナリの付属条項、正確なタグを採用前に確認 |
 | Sail、DataFusion/Ballista、Spark/Comet、marimo、Rill | [Sail Apache-2.0](https://github.com/lakehq/sail/blob/main/Cargo.toml)、[Ballista Apache-2.0](https://github.com/apache/datafusion-ballista)、[Comet Apache-2.0](https://github.com/apache/datafusion-comet/)、[marimo Apache-2.0](https://github.com/marimo-team/marimo/blob/main/LICENSE)、[Rill Apache-2.0](https://github.com/rilldata/rill) | 評価・個別例。採用前に固定版のLICENSE/NOTICEとイメージの追加依存確認 |
 | Cloudflare、Dokploy、Traefik、Entra ID | [cloudflared](https://github.com/cloudflare/cloudflared)の実装と、Cloudflare Access/Tunnel/R2のサービス条件は別。[Dokploy](https://github.com/Dokploy/dokploy)、[Traefik](https://github.com/traefik/traefik)は対象環境の実際の版・配布物を照合。Entraは外部の認証サービス | 利用プラン・保守条件・認証継続性は未確認。ローカルcoreの依存にしない |
 

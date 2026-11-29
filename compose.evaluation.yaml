@@ -38,7 +38,8 @@ services:
   broker:
     <<: *evaluation
     profiles: [stream]
-    image: docker.redpanda.com/redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5
+    # 公式Docker Hubから取得し、ベンダーRegistryと同じOCIインデックスを固定する。
+    image: docker.io/redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5
     command: [redpanda, start, "--mode=dev-container", "--smp=1", "--memory=512M", "--kafka-addr=0.0.0.0:9092", "--advertise-kafka-addr=broker:9092", --set, redpanda.enable_metrics_reporter=false]
     volumes: [broker:/var/lib/redpanda/data]
     mem_limit: 768m

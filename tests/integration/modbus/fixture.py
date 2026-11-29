@@ -192,7 +192,7 @@ def main() -> None:
     def running_version():
         """稼働中の収集器自身が起動時に示す版を確認する。"""
         logs = compose("logs", "--no-log-prefix", "telegraf")
-        match = re.search(r"Starting Telegraf (1\.40\.3)\b", logs)
+        match = re.search(r"Starting Telegraf (1\.40\.4)\b", logs)
         assert match, "固定版Telegrafの起動が確認できません。"
         return match.group(1)
 

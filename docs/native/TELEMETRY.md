@@ -156,7 +156,7 @@ Unit ID、番地、バイト順・ワード順、倍率を承認済み設定に�
 
 ## Modbus RTUの仮想シリアルで読取を試す
 
-Telegraf 1.40.3を、ホストの機器に接続しない専用コンテナで実行します。
+Telegraf 1.40.4を、ホストの機器に接続しない専用コンテナで実行します。
 仮想端末（PTY）を2対作り、実収集器が局番7の読み取りに使うフレームと、
 独立した試験入力に対する合成装置の応答を確認します。Dockerのネットワークと
 ホストのシリアルデバイスを使いません。
@@ -245,6 +245,6 @@ Kafkaの未読件数が0でも、保存先に届いたことは別途確認し�
   Rustの `async-opcua` と `tokio-modbus` は専用収集アプリを書くときの
   候補です。既存のTelegrafを使う場合は互換プラグインを設備別に評価します。
 
-[MQTTのMosquitto設定](https://mosquitto.org/man/mosquitto-conf-5.html) · [TelegrafのMQTT入力](https://docs.influxdata.com/telegraf/v1/input-plugins/mqtt_consumer/) · [Kafka出力の採用版](https://github.com/influxdata/telegraf/blob/v1.40.3/plugins/outputs/kafka/kafka.go) · [VectorのGreptimeDB出力](https://vector.dev/docs/reference/configuration/sinks/greptimedb_metrics/) · [GreptimeDB](https://docs.greptime.com/getting-started/installation/greptimedb-standalone/)
+[MQTTのMosquitto設定](https://mosquitto.org/man/mosquitto-conf-5.html) · [TelegrafのMQTT入力](https://docs.influxdata.com/telegraf/v1/input-plugins/mqtt_consumer/) · [Kafka出力の採用版](https://github.com/influxdata/telegraf/blob/v1.40.4/plugins/outputs/kafka/kafka.go) · [VectorのGreptimeDB出力](https://vector.dev/docs/reference/configuration/sinks/greptimedb_metrics/) · [GreptimeDB](https://docs.greptime.com/getting-started/installation/greptimedb-standalone/)
 
 [TelegrafのOPC UA購読](https://docs.influxdata.com/telegraf/v1/input-plugins/opcua_listener/) · [TelegrafのModbus](https://docs.influxdata.com/telegraf/v1/input-plugins/modbus/) · [async-opcua](https://github.com/FreeOpcUa/async-opcua) · [tokio-modbus](https://github.com/slowtec/tokio-modbus)
