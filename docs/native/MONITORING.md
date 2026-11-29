@@ -110,8 +110,8 @@ Dokployでは変更をGitへ保存し、対象Composeを再配備します。公
 ## オンプレミスの通知を追加する
 
 Prometheusが異常を検知し、Alertmanagerが通知のグループ化、抑制、復旧通知を担当します。
-[Alertmanager v0.35.0](https://github.com/prometheus/alertmanager/releases/tag/v0.35.0) は
-Go製で、[Apache-2.0](https://github.com/prometheus/alertmanager/blob/v0.35.0/LICENSE) です。
+[Alertmanager v0.35.1](https://github.com/prometheus/alertmanager/releases/tag/v0.35.1) は
+Go製で、[Apache-2.0](https://github.com/prometheus/alertmanager/blob/v0.35.1/LICENSE) です。
 
 1. Dokployで対象Composeの **Advanced → Run Command → Command** を開きます。
    `-f compose.yaml` の後ろ、`up` の前に `-f compose.alerting.yaml` を追加します。
