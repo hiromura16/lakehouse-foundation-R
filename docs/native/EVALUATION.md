@@ -23,14 +23,14 @@
 | `timeseries` | GreptimeDB 1.3.0 | 3測定点の時系列SQLと最新値 |
 | `distributed` | Ballista 55.0.0のScheduler・Executor | 別プロセスに登録し、共通の集計値を取得 |
 | `accelerator` | Spark 4.2.1（Java 17）とComet 1.2.0 | 合計5,050とCometの物理実行プランを確認 |
-| S3比較 | RustFS 1.0.6、Apache-2.0 | 隔離したLakekeeperからIcebergを公開し、認証・条件付き書込・再起動を確認 |
+| S3比較 | RustFS 1.0.7、Apache-2.0 | 隔離したLakekeeperからIcebergを公開し、認証・条件付き書込・再起動を確認 |
 | 単体CLI | DataFusion 55.0.0 | 8入力の現在値、CSV・JSONLからParquetへの変換 |
 
 配備するVMはプロファイルを一つずつ試せる空き容量を用意してください。接続先はループバックか専用ネットワークに限定します。CometはSparkとJVMを含むため、明示的に選んで動かす比較ジョブです。
 
 ## RustFSを別のS3保存先として試す
 
-RustFS 1.0.6はRust製のS3互換ストレージです。専用ネットワークからS3を提供し、
+RustFS 1.0.7はRust製のS3互換ストレージです。専用ネットワークからS3を提供し、
 APIやConsoleをホストへ公開しません。標準構成と同じLakekeeper・PyIceberg・DuckDB
 を使い、新規のwarehouseと名前付きvolumeへ合成入力だけを保存します。
 Linux amd64、Compose 2.24.4以上を使用します。

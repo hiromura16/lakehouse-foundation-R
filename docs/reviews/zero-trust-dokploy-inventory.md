@@ -113,7 +113,7 @@
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
-| `storage` | 基底継承 / 768 | `writer` | なし | `rustfs-data:/data` | `docker.io/rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a` |
+| `storage` | 基底継承 / 768 | `writer` | なし | `rustfs-data:/data` | `docker.io/rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c` |
 | `lakehouse` | 基底継承 / 基底継承 | なし | なし | なし | `${RUSTFS_TEST_LAKEHOUSE_IMAGE}` |
 
 ### [compose.telemetry.nisshi.yaml](../../compose.telemetry.nisshi.yaml)
