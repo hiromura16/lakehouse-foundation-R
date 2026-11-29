@@ -2,7 +2,8 @@
 services:
   broker:
     platform: linux/amd64
-    image: ghcr.io/nisshi-io/nisshi:v0.8.2@sha256:885a32be1d49a20f1b70eb302bf40e1d0139caeec917821deacc456400d342a0
+    # GHCRの配布タグはGitHub Releasesのv付きタグと綴りが異なる。
+    image: ghcr.io/nisshi-io/nisshi:0.8.2@sha256:1c18bd394987bbe4a7263a9bd660dad179a51edcd4ce176f3faa8f4f34ebef96
     user: "${NISSHI_UID:?専用状態の所有UIDを設定してください}:${NISSHI_GID:?専用状態の所有GIDを設定してください}"
     command:
       - broker
