@@ -127,12 +127,16 @@ def retained(explorer, identifier):
     if len(matching) != 1:
         raise ValueError("EXPLORER_REGISTRATION_NOT_UNIQUE")
     record = matching[0]
-    if (
-        str(record["id"]) != identifier
-        or record["influxServer"] != CORE
-        or str(explorer.json(f"{SERVERS}/active")["id"]) != identifier
-    ):
-        raise ValueError("EXPLORER_REGISTRATION_NOT_RETAINED")
+    if str(record.get("id")) != identifier:
+        raise ValueError("EXPLORER_REGISTERED_ID_MISMATCH")
+    # URLの空パスとルートパスは同じ接続先。ほかの差異は許容しない。
+    if record.get("influxServer") not in (CORE, f"{CORE}/"):
+        raise ValueError("EXPLORER_REGISTERED_ORIGIN_MISMATCH")
+    active = explorer.json(f"{SERVERS}/active")
+    if not isinstance(active, dict) or active.get("id") is None:
+        raise ValueError("EXPLORER_ACTIVE_ID_MISSING")
+    if str(active["id"]) != identifier:
+        raise ValueError("EXPLORER_ACTIVE_ID_MISMATCH")
 
 
 def verify_sql(explorer):

@@ -1,12 +1,16 @@
 """Explorerだけのプロキシ除外とCIの検証条件を固定する。"""
 
 import unittest
+from unittest.mock import Mock
 
 from tests.integration.native.explorer_acceptance import (
     BYPASS,
+    CORE,
     LOWER,
+    SERVER,
     UPPER,
     check_model,
+    retained,
 )
 from tests.integration.native.standard_poc import fixture
 from tests.test_standard_poc_compose import services
@@ -56,3 +60,30 @@ class ExplorerProxyTest(unittest.TestCase):
         environment["no_proxy"] = environment["NO_PROXY"]
         with self.assertRaisesRegex(ValueError, "LOWER_MISMATCH"):
             check_model(model, UPPER, LOWER)
+
+    def test_retained_accepts_only_the_same_core_origin_and_active_id(self):
+        explorer = Mock()
+        identifier = "12"
+        for url in (CORE, f"{CORE}/"):
+            with self.subTest(url=url):
+                explorer.json.side_effect = [
+                    [{"id": 12, "name": SERVER, "influxServer": url}],
+                    {"id": 12},
+                ]
+                retained(explorer, identifier)
+        for record, active, reason in (
+            ({"id": 99}, {"id": 12}, "REGISTERED_ID_MISMATCH"),
+            (
+                {"influxServer": f"{CORE}/other"},
+                {"id": 12},
+                "REGISTERED_ORIGIN_MISMATCH",
+            ),
+            ({}, {"id": 99}, "ACTIVE_ID_MISMATCH"),
+            ({}, None, "ACTIVE_ID_MISSING"),
+        ):
+            with self.subTest(reason=reason):
+                registered = {"id": 12, "name": SERVER, "influxServer": CORE}
+                registered.update(record)
+                explorer.json.side_effect = [[registered], active]
+                with self.assertRaisesRegex(ValueError, reason):
+                    retained(explorer, identifier)
