@@ -1,0 +1,111 @@
+"""標準PoCの公開範囲と、ループバックwgetだけの設定を照合する。"""
+
+import re
+import unittest
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+PROBES = {
+    "compose.yaml": {
+        "blackbox": "http://127.0.0.1:9115/-/healthy",
+        "prometheus": "http://127.0.0.1:9090/-/ready",
+        "grafana": "http://127.0.0.1:3000/api/health",
+        "read-api": "http://127.0.0.1:8080/_gateway-health",
+        "health-relay": "http://127.0.0.1:8120/_relay-health",
+    },
+    "compose.gui.yaml": {
+        "ops-proxy": "http://127.0.0.1:8501/_proxy-health",
+    },
+    "compose.tools.yaml": {
+        "tools-portal": "http://127.0.0.1:8060/_health",
+    },
+    "compose.alerting.yaml": {
+        "alertmanager": "http://127.0.0.1:9093/-/ready",
+    },
+}
+PUBLISH = {
+    "compose.yaml": {
+        "lakehouse": [(18502, 8080)],
+        "grafana": [(18501, 3000)],
+    },
+    "compose.gui.yaml": {
+        "ops-proxy": [(18503, 8501), (18504, 8181), (18505, 9090)]
+    },
+    "compose.tools.yaml": {
+        "openobserve": [(18508, 5080)],
+        "influxdb3": [(18510, 8181)],
+        "tools-portal": [(18506, 8060), (18507, 8061), (18509, 8062)],
+    },
+    "compose.alerting.yaml": {},
+}
+BIND = re.compile(
+    r"\$\{LAKEHOUSE_BIND_IP:-127\.0\.0\.1\}:"
+    r"\$\{[A-Z0-9_]+:-([0-9]+)\}:([0-9]+)"
+)
+
+
+def services(file):
+    """対象ComposeのサービスだけをYAMLとして読み込む。"""
+    return yaml.safe_load((ROOT / file).read_text(encoding="utf-8"))[
+        "services"
+    ]
+
+
+class StandardPocComposeTest(unittest.TestCase):
+    """8プローブの引数と10公開ポートを明示的に固定する。"""
+
+    def test_exact_loopback_wget_options(self):
+        for file, targets in PROBES.items():
+            config = services(file)
+            for name, url in targets.items():
+                with self.subTest(file=file, service=name):
+                    self.assertEqual(
+                        config[name]["healthcheck"]["test"],
+                        [
+                            "CMD",
+                            "wget",
+                            "-Y",
+                            "off",
+                            "-q",
+                            "-O",
+                            "/dev/null",
+                            url,
+                        ],
+                    )
+
+    def test_no_wget_proxy_bypass_on_non_loopback(self):
+        for file in (*PROBES, "examples/marimo/compose.yaml"):
+            for name, service in services(file).items():
+                command = service.get("healthcheck", {}).get("test", [])
+                if "wget" not in " ".join(command):
+                    continue
+                for url in re.findall(
+                    r'https?://[^\s"\x27]+', " ".join(command)
+                ):
+                    if urlsplit(url).hostname not in {
+                        "localhost",
+                        "127.0.0.1",
+                        "::1",
+                    }:
+                        with self.subTest(file=file, service=name):
+                            self.assertNotRegex(
+                                " ".join(command), r"\s-Y\s+off\b"
+                            )
+        example = services("examples/marimo/compose.yaml")["gateway"]
+        self.assertNotIn("-Y", example["healthcheck"]["test"])
+
+    def test_no_additional_or_internal_host_publications(self):
+        for file, expected in PUBLISH.items():
+            actual = {}
+            for name, service in services(file).items():
+                if not service.get("ports"):
+                    continue
+                actual[name] = []
+                for binding in service["ports"]:
+                    match = BIND.fullmatch(binding)
+                    self.assertIsNotNone(match, file)
+                    actual[name].append(tuple(map(int, match.groups())))
+            self.assertEqual(actual, expected, file)

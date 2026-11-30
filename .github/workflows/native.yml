@@ -38,8 +38,10 @@ jobs:
           docker compose --env-file "$site" config --quiet
           docker compose --env-file "$site" -p native-ci \
             -f compose.yaml -f compose.gui.yaml config --quiet
+          proxy="$RUNNER_TEMP/native-proxy-gui.json"
+          python3 tests/integration/native/standard_poc.py fixture gui > "$proxy"
           docker compose --env-file "$site" -p native-ci \
-            -f compose.yaml -f compose.gui.yaml up \
+            -f compose.yaml -f compose.gui.yaml -f "$proxy" up \
             -d --build --wait --wait-timeout 180
       - name: 業務SQL・公開世代・定期ジョブ・閲覧画面を検査
         shell: bash
@@ -105,16 +107,27 @@ jobs:
           site="$RUNNER_TEMP/native-site.env"
           tools="$RUNNER_TEMP/native-tools"
           python3 native/tools/setup.py --directory "$tools"
-          docker compose --env-file "$site" --env-file "$tools/tools.env" -p native-ci \
-            -f compose.yaml -f compose.gui.yaml -f compose.tools.yaml \
-            up -d --build --wait --wait-timeout 240
+          proxy="$RUNNER_TEMP/native-proxy-tools.json"
+          python3 tests/integration/native/standard_poc.py fixture tools > "$proxy"
+          model=(--env-file "$site" --env-file "$tools/tools.env" -p native-ci
+            -f compose.yaml -f compose.gui.yaml -f compose.tools.yaml -f "$proxy")
+          docker compose "${model[@]}" config --format json \
+            | python3 tests/integration/native/standard_poc.py verify-bind 127.0.0.1 off
+          alt="$RUNNER_TEMP/native-example-bind.env"
+          printf 'LAKEHOUSE_BIND_IP=0.0.0.0\n' > "$alt"
+          docker compose "${model[@]}" --env-file "$alt" \
+            --profile tools-metrics config --format json \
+            | python3 tests/integration/native/standard_poc.py verify-bind 0.0.0.0 on
+          python3 scripts/preflight.py "${model[@]}"
+          docker compose "${model[@]}" up -d --build --wait --wait-timeout 240
           python3 -m native.tools.demo --token-file "$tools/influx-admin.json"
-          python3 -m native.tools.observe provision --directory "$tools"
-          docker compose --env-file "$site" --env-file "$tools/tools.env" -p native-ci \
-            -f compose.yaml -f compose.gui.yaml -f compose.tools.yaml \
+          python3 -m native.tools.observe provision --directory "$tools" --port 18508
+          python3 -m tests.integration.native.standard_poc verify-provision "$tools"
+          python3 scripts/preflight.py "${model[@]}" --profile tools-metrics
+          docker compose "${model[@]}" \
             --profile tools-metrics up -d --wait --wait-timeout 90
           for attempt in {1..12}; do
-            if python3 -m native.tools.observe verify --directory "$tools"; then
+            if python3 -m native.tools.observe verify --directory "$tools" --port 18508; then
               break
             fi
             test "$attempt" -lt 12
@@ -123,6 +136,24 @@ jobs:
           python3 -m tests.integration.native.tools_acceptance "$tools"
           python3 tests/integration/native/network_acceptance.py \
             --project native-ci --site "$site" --tools "$tools/tools.env"
+      - name: 通常のプロキシ環境で8プローブと移行終了を確認
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          site="$RUNNER_TEMP/native-site.env"
+          tools="$RUNNER_TEMP/native-tools/tools.env"
+          proxy="$RUNNER_TEMP/native-proxy-alerting.json"
+          python3 tests/integration/native/standard_poc.py fixture alerting > "$proxy"
+          model=(--env-file "$site" --env-file "$tools" -p native-ci
+            -f compose.yaml -f compose.gui.yaml -f compose.tools.yaml
+            -f compose.alerting.yaml -f "$proxy")
+          dc=(docker compose "${model[@]}" --profile tools-metrics)
+          # AlertingのPrometheusへ置換せず、標準の稼働を保つ。
+          "${dc[@]}" up -d --build --no-deps --wait --wait-timeout 75 alertmanager
+          python3 tests/integration/native/standard_poc.py verify -- "${dc[@]}"
+          # バックアップの試験対象は従来と同じ標準サービスに戻す。
+          "${dc[@]}" rm -s -f -v alertmanager probe-proxy
+          docker volume rm native-ci_alertmanager >/dev/null
       - name: 停止ボリュームを採取し、保全後の破損を検出
         shell: bash
         run: |
@@ -161,12 +192,21 @@ jobs:
           if test -f "$RUNNER_TEMP/native-site.env"; then
             site="$RUNNER_TEMP/native-site.env"
             tools="$RUNNER_TEMP/native-tools/tools.env"
+            extra=()
+            if test -f "$RUNNER_TEMP/native-proxy-alerting.json"; then
+              extra=(-f compose.alerting.yaml -f "$RUNNER_TEMP/native-proxy-alerting.json")
+            elif test -f "$RUNNER_TEMP/native-proxy-tools.json"; then
+              extra=(-f "$RUNNER_TEMP/native-proxy-tools.json")
+            fi
             if test -f "$tools"; then
               docker compose --env-file "$site" --env-file "$tools" -p native-ci \
                 -f compose.yaml -f compose.gui.yaml -f compose.tools.yaml \
-                --profile tools-metrics down --volumes --remove-orphans
+                "${extra[@]}" --profile tools-metrics down --volumes --remove-orphans
             else
+              if test -f "$RUNNER_TEMP/native-proxy-gui.json"; then
+                extra=(-f "$RUNNER_TEMP/native-proxy-gui.json")
+              fi
               docker compose --env-file "$site" -p native-ci \
-                -f compose.yaml -f compose.gui.yaml down --volumes --remove-orphans
+                -f compose.yaml -f compose.gui.yaml "${extra[@]}" down --volumes --remove-orphans
             fi
           fi

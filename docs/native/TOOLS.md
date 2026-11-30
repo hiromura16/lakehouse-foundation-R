@@ -74,12 +74,30 @@ docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
 
 ## OpenObserveに監視メトリクスを送る
 
-初回のprovisionは転送用パスコードを `observe-passcode` に0600で保存し、[4パネルのダッシュボード](../../native/tools/openobserve-dashboard.json) を登録します。次に転送サービスを起動します。既存の同名ボードは維持します。既存の設定を変更するときは、画面で編集する前にJSONをエクスポートして保存します。リポジトリの設定を別ボードとして試すには、JSONのタイトルを変え、**Dashboards → Import → Custom** から読み込みます。
+初回は二段階です。まず `tools-metrics` を付けずにpreflightと標準
+構成の起動を行い、OpenObserveがhealthyになるのを待ちます。
+転送用パスコードはOpenObserveのAPI発行値だけを使います。任意の値を
+作ったり、環境ファイルやチャットに転記したりしません。
+`provision` はGit管理外のツール設定ディレクトリに
+`observe-passcode` を0600で初回保存し、
+[4パネルのダッシュボード](../../native/tools/openobserve-dashboard.json)
+を登録します。再実行しても既存ファイルや同名ボードを上書きしません。
+
+`provision` と `verify` のCLIはホストの `127.0.0.1` に固定です。
+OpenObserveを特定のLANアドレスだけにバインドするとCLIからは届きません。
+初回設定と受信確認は既定のループバックで終えてから公開先を変更します。
+継続してCLIを使うならループバックを維持し、別端末には承認済みの
+SSH転送かHTTPS終端を使います。Basic認証は平文LANに送らないでください。
+画面でボードを編集する前にJSONをエクスポートして保存します。
 
 **Bash / Zsh共通**
 
 ```bash
-python3 -m native.tools.observe provision --directory "$tools"
+python3 scripts/preflight.py -p "$project" --env-file "$site" \
+  --env-file "$tools/tools.env" -f compose.yaml -f compose.tools.yaml
+docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
+  -f compose.yaml -f compose.tools.yaml up -d --build --wait --wait-timeout 240
+python3 -m native.tools.observe provision --directory "$tools" --port 18508
 ```
 
 Dokployでは **Run Command** に `--profile tools-metrics` を `up` の前に追加し、同じComposeを再配備します。端末から直接起動した検証環境では、同じ `project`・環境ファイル・追加Composeファイルで転送を有効にします。
@@ -87,6 +105,11 @@ Dokployでは **Run Command** に `--profile tools-metrics` を `up` の前に�
 **Bash / Zsh共通**
 
 ```bash
+docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
+  -f compose.yaml -f compose.tools.yaml --profile tools-metrics config --quiet
+python3 scripts/preflight.py -p "$project" --env-file "$site" \
+  --env-file "$tools/tools.env" -f compose.yaml -f compose.tools.yaml \
+  --profile tools-metrics
 docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
   -f compose.yaml -f compose.tools.yaml --profile tools-metrics up -d --wait
 ```
@@ -105,7 +128,7 @@ OpenObserveへの到着は受信側で確認します。
 **Bash / Zsh共通**
 
 ```bash
-python3 -m native.tools.observe verify --directory "$tools"
+python3 -m native.tools.observe verify --directory "$tools" --port 18508
 ```
 
 採取対象は [targets.yml](../../native/tools/targets.yml) を編集します。Grafana側の編集は [監視設定](MONITORING.md) を参照してください。[Prometheus remote write](https://openobserve.ai/docs/ingestion/metrics/prometheus/) · [OpenObserveのインポート](https://openobserve.ai/docs/user-guide/analytics/dashboards/dashboards-in-openobserve/) · [OpenObserve 1.2.0の192列レイアウト](https://github.com/openobserve/openobserve/blob/v1.2.0/web/src/views/Dashboards/RenderDashboardCharts.vue#L1022-L1028)
