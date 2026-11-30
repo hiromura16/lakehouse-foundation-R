@@ -1,0 +1,42 @@
+name: Foundation R isolated DB and Explorer smoke
+
+on:  # yamllint disable-line rule:truthy
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/temporary-db-ui-smoke.yml
+      - tests/diagnostics/benign-db-ui-smoke.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foundation-r-temporary-db-ui-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    if: >-
+      github.repository == 'hiromura16/lakehouse-foundation-R' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.ref == 'test/temporary-db-ui-smoke'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: orchestration
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 394ad621ed464854569ab26f21791ca7c5358722
+          path: source
+      - name: Check isolated DB initialization, recreation and Explorer startup
+        shell: bash
+        working-directory: source
+        timeout-minutes: 8
+        run: bash ../orchestration/tests/diagnostics/benign-db-ui-smoke.sh
