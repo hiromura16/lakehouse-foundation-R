@@ -16,8 +16,10 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "infra" / "cdc-stage3"
-STAGE3_NAMESPACE = "foundation-r-cdc-stage3"
+ASSETS = ROOT / "infra" / "cdc-infrastructure"
+# 既存の配布済みOCIイメージ別名とKafka/Composeの永続識別子は変更しない。
+CDC_INFRA_NAMESPACE = "foundation-r-cdc-stage3"
+CDC_INFRA_PROJECT = "foundation-r-cdc-poc"
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 MAX_JSON = 4 * 1024 * 1024
 MAX_ARCHIVE = 8 * 1024**3
@@ -421,7 +423,7 @@ def local_tag(kind, mode, config=None):
     """同じ固定namespaceをbuild・起動・照合に共用する。"""
     if kind not in {"kafka", "connect"}:
         raise ImageError("INVALID_LOCAL_IMAGE_KIND")
-    alias = f"{STAGE3_NAMESPACE}-{kind}"
+    alias = f"{CDC_INFRA_NAMESPACE}-{kind}"
     if mode == "archive" and config is None:
         return alias + ":archive"
     if mode not in {"ci", "oci"} or config is None:

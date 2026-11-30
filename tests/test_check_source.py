@@ -62,13 +62,25 @@ SAIL_EXAMPLE = (
 class PublicationChecks(unittest.TestCase):
     """実際の機密値を含めず、漏えい検出を試す。"""
 
-    def test_stage3_exact_public_jvm_token_is_not_a_global_ip_exception(self):
+    def test_cdc_infra_exact_public_jvm_token_is_not_a_global_ip_exception(
+        self,
+    ):
         """公開タグ以外・同行に追加した合成IP・異なる配置を検出する。"""
-        name = "infra/cdc-stage3/kafka.Dockerfile"
+        name = "infra/cdc-infrastructure/kafka.Dockerfile"
         line = (ROOT / name).read_text().splitlines()[1]
         self.assertTrue(line.startswith("FROM eclipse-temurin:"))
         self.assertFalse(MODULE.scan_text(name, line, [], []))
+        old_path = "infra/cdc-stage3/kafka.Dockerfile"
+        self.assertTrue(MODULE.scan_text(old_path, line, [], []))
+        self.assertFalse(
+            MODULE.scan_text(old_path, line, [], [], history=True)
+        )
         synthetic_ip = ".".join(("198", "51", "100", "7"))
+        self.assertTrue(
+            MODULE.scan_text(
+                old_path, line + " #" + synthetic_ip, [], [], history=True
+            )
+        )
         candidates = (
             (name, line + " #" + synthetic_ip),
             (name, line + "\n# " + synthetic_ip),

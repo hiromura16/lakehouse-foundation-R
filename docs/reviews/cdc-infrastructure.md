@@ -1,11 +1,11 @@
-# Foundation R 段階3: 隔離CDCインフラ
+# Foundation R CDC Infrastructure
 
 <!-- doc-purpose:start -->
 > **役割:** Kafka、Connect、実行イメージの検証と復旧の境界を整理する。
 >
 > **対象読者:** 基盤構築担当 / 開発・設計担当 / 運用担当
 >
-> **読むタイミング:** 段階3の隔離環境と配布物をレビューするとき。
+> **読むタイミング:** CDC基盤の隔離環境と配布物をレビューするとき。
 >
 > **前提となる資料:** [Foundation R内包CDCの現状と設計差分](<cdc-self-contained-design.md>)
 >
@@ -36,9 +36,9 @@
 
 ## 分離と容量
 
-Dokployの構成候補は専用の `compose.cdc-stage3.yaml` 一つを、Coreとは異なる
-`foundation-r-cdc-stage3` プロジェクト／専用Appで評価します。
-`stage3` プロファイルを意図して選んだ場合のみ対象となります。
+Dokployの構成候補は専用の `compose.cdc.infrastructure.yaml` 一つを、Coreとは異なる
+`foundation-r-cdc-poc` プロジェクト／専用Appで評価します。
+`cdc-infrastructure` プロファイルを意図して選んだ場合のみ対象となります。
 既設のComposeファイルとは重ねず、通常のCore Appには追加しません。
 管理APIやKafkaポートをホスト、プロキシ、Public DNSに公開しません。
 broker内部ネットワークとConnectのSQL用経路を分離し、SQL宛通信の許可は
@@ -55,6 +55,26 @@ configは必ず1 partition。schema historyも1 partitionで `delete` のみ、
 72時間データと履歴の増分、volumeのクォータ、停止基準を実測して承認します。
 平常時のRAM、CPU、ディスク増加、lag、再起動後の追い付き時間を別に記録し、
 証拠が揃うまで運用容量として案内しません。
+
+## 名称移行とロールバック
+
+Composeプロジェクト名は `foundation-r-cdc-poc` に変更します。既存クラスタ状態を
+引き継げるよう、物理volume・network、Kafkaのtopic接頭辞、Connect workerのgroup、
+connector名、登録済み設定の秘密ファイル参照先、OCIイメージ別名の旧識別子は維持します。
+`stage3-broker` はKafka内部ネットワークの別名として残し、元のschema history接続先、
+brokerの広告アドレス、KRaft投票者アドレスを変えません。これは別クラスタへの移行
+ではありません。新旧プロジェクトは同じリソースを参照するため同時起動しないでください。
+
+状態を保存し、旧プロジェクトのコンテナを停止してから、新しいComposeでbrokerのみを
+起動し、既存receiptで `check-broker` を実行します。一致後にConnectを起動して
+`check` を実行します。失敗時は新プロジェクトのコンテナを停止・削除し、保存した旧
+Composeと設定で戻します。共有volume・networkは削除せず、`down -v` は使いません。
+稼働環境の変更は別の承認・手順に従います。
+
+設定ファイルの `CDC_STAGE3_*` は今回の移行リリースに限りPython検証CLIから
+読み取れます。`CDC_INFRA_*` と同じ項目を両方設定して値が違えば停止します。
+Composeを直接実行するファイルでは新しい `CDC_INFRA_*` のみを使用してください。
+次リリースで旧接頭辞の受付を終了します。
 
 ## 配布物の証跡と復旧
 
@@ -88,7 +108,7 @@ CIは検証・一時アーカイブ作成まで。管理registryへの登録も�
 
 ## 検証入口
 
-[空欄の非秘密テンプレート](../../infra/cdc-stage3/site.env.example)を参考に、
+[空欄の非秘密テンプレート](../../infra/cdc-infrastructure/site.env.example)を参考に、
 実設定はアクセス制限した別ディレクトリの0600ファイルへ写します。
 SQLユーザー・パスワードとtruststoreのパスワードは、テンプレートや環境変数の値
 ではなく、専用UID 1001だけが読める別のpropertiesファイルを参照します。
@@ -113,7 +133,7 @@ SQLユーザー・パスワードとtruststoreのパスワードは、テンプ�
   完全なハッシュ一致を求めます。schema historyのJSON内にも改行が入るため、
   行数ではなくKafkaのpartition・物理offsetと専用区切りで完全なrecordを
   検証し、値は出力せず生バイトだけでハッシュを計算します。
-  Stage 3の試験上限を超える64件超の履歴も
+  CDC Infrastructureの試験上限を超える64件超の履歴も
   不完全な読取りで許可せず停止します。Connectを起動するのはこの後です。
   起動後は `check --state-receipt` でRESTの確定LSN、非空で逆行しない
   offsetとschema historyを別途検査します。同じDBの別系統の設定は触りません。

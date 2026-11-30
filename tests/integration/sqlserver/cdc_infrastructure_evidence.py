@@ -1,4 +1,4 @@
-"""段階3隔離テストで使う副作用のない証拠検査。"""
+"""CDC基盤隔離テストで使う副作用のない証拠検査。"""
 
 import json
 import re
@@ -13,10 +13,10 @@ SQL_FIXTURE_IMAGE = (
 )
 SQL_CATALOG_FIXTURE_READER = "fixture_cdc_reader"
 FIXTURE_IDS = (
-    "Stage3Snapshot",
-    "Stage3Stream",
-    "Stage3AfterRestart",
-    "Stage3Cold",
+    "CdcInfrastructureSnapshot",
+    "CdcInfrastructureStream",
+    "CdcInfrastructureAfterRestart",
+    "CdcInfrastructureCold",
 )
 
 # Connect 4.3.1の既定flush間隔・上限に短いREST観測余裕を足す。
@@ -156,7 +156,7 @@ def persisted(runtime, previous, *, commit=None):
         return poll(runtime.offsets, exact, seconds=DURABLE_LSN_SECONDS)
     except FixtureError as error:
         if str(error) == "OBSERVATION_TIMEOUT":
-            print(f"STAGE3_DURABLE_OFFSET={receipt}", flush=True)
+            print(f"CDC_INFRA_DURABLE_OFFSET={receipt}", flush=True)
             raise FixtureError("CDC_DURABLE_LSN_TIMEOUT") from None
         raise
 
@@ -193,11 +193,11 @@ def prepare_and_start_worker(compose, preflight, attach, service):
     compose("start", service)
 
 
-def approved_capture_fixture(host, database, *, stage3, stage_two_targets):
+def approved_capture_fixture(host, database, *, cdc_infra, stage_two_targets):
     """対象はloopbackの明示した試験段階の合成DBだけ。"""
     if host != "localhost":
         return False
-    return database == DATABASE if stage3 else database in stage_two_targets
+    return database == DATABASE if cdc_infra else database in stage_two_targets
 
 
 def worker_receipt(content):
