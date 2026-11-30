@@ -1,4 +1,4 @@
-"""段階3 hosted fixtureの観測器を実Docker・実SQLなしで検査する。"""
+"""CDC基盤 hosted fixtureの観測器を実Docker・実SQLなしで検査する。"""
 
 import importlib.util
 import io
@@ -9,10 +9,11 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 EVIDENCE_PATH = (
-    Path(__file__).parent / "integration/sqlserver/cdc_stage3_evidence.py"
+    Path(__file__).parent
+    / "integration/sqlserver/cdc_infrastructure_evidence.py"
 )
 SPEC = importlib.util.spec_from_file_location(
-    "cdc_stage3_evidence", EVIDENCE_PATH
+    "cdc_infrastructure_evidence", EVIDENCE_PATH
 )
 evidence = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(evidence)
@@ -20,7 +21,7 @@ SPEC.loader.exec_module(evidence)
 
 def record(*, op="u", database="FixtureStageThree", commit="0001:0002:0003"):
     """厳密な合成ソースとキーだけのテストレコードを作る。"""
-    key = {"product_id": "Stage3Stream"}
+    key = {"product_id": "CdcInfrastructureStream"}
     before = key | {"product_name": "original"}
     after = key | {"product_name": "changed"}
     body = {
@@ -42,12 +43,20 @@ class HostedEvidenceTest(unittest.TestCase):
 
     def test_actual_event_and_tombstone(self):
         """実効キー・before・after・commit と tombstone を別々に読む。"""
-        encoded = record() + b'{"product_id":"Stage3Stream"}\tnull\n'
+        encoded = (
+            record() + b'{"product_id":"CdcInfrastructureStream"}\tnull\n'
+        )
         self.assertEqual(
             evidence.decode_events(encoded, 2),
             [
-                ("Stage3Stream", "u", "original", "changed", "0001:0002:0003"),
-                ("Stage3Stream", "t", None, None, None),
+                (
+                    "CdcInfrastructureStream",
+                    "u",
+                    "original",
+                    "changed",
+                    "0001:0002:0003",
+                ),
+                ("CdcInfrastructureStream", "t", None, None, None),
             ],
         )
 
@@ -129,7 +138,7 @@ class HostedEvidenceTest(unittest.TestCase):
                 ):
                     evidence.persisted(runtime, older, commit="0002")
                 self.assertEqual(
-                    output.getvalue(), f"STAGE3_DURABLE_OFFSET={label}\n"
+                    output.getvalue(), f"CDC_INFRA_DURABLE_OFFSET={label}\n"
                 )
 
     def test_before_actual_worker_start_keep_broker_and_fence_state(self):
@@ -139,7 +148,7 @@ class HostedEvidenceTest(unittest.TestCase):
             lambda *args: calls.append(args),
             lambda: calls.append(("checkpoint",)),
             lambda: calls.append(("private-sql",)),
-            "stage3-connect",
+            "cdc-infrastructure-connect",
         )
         self.assertEqual(
             calls,
@@ -151,48 +160,55 @@ class HostedEvidenceTest(unittest.TestCase):
                     "--no-deps",
                     "--pull",
                     "never",
-                    "stage3-connect",
+                    "cdc-infrastructure-connect",
                 ),
                 ("private-sql",),
-                ("start", "stage3-connect"),
+                ("start", "cdc-infrastructure-connect"),
             ],
         )
         calls.clear()
         denied = Mock(side_effect=evidence.FixtureError("DENY"))
         with self.assertRaises(evidence.FixtureError):
             evidence.prepare_and_start_worker(
-                calls.append, denied, calls.append, "stage3-connect"
+                calls.append,
+                denied,
+                calls.append,
+                "cdc-infrastructure-connect",
             )
         self.assertEqual(calls, [])
 
     def test_stage_specific_capture_job_destination_is_still_exact(self):
-        """段階3が段階2や他のDB・ホストのジョブを起動可能にしない。"""
+        """CDC基盤が段階2や他のDB・ホストのジョブを起動可能にしない。"""
         stage2 = {"FixtureCdcContract", "FixtureCdcCollision"}
         accepts = evidence.approved_capture_fixture
         for db in stage2:
             self.assertTrue(
                 accepts(
-                    "localhost", db, stage3=False, stage_two_targets=stage2
+                    "localhost", db, cdc_infra=False, stage_two_targets=stage2
                 )
             )
             self.assertFalse(
-                accepts("localhost", db, stage3=True, stage_two_targets=stage2)
+                accepts(
+                    "localhost", db, cdc_infra=True, stage_two_targets=stage2
+                )
             )
         self.assertTrue(
             accepts(
                 "localhost",
                 evidence.DATABASE,
-                stage3=True,
+                cdc_infra=True,
                 stage_two_targets=stage2,
             )
         )
-        for host, db, stage3 in (
+        for host, db, cdc_infra in (
             ("localhost", evidence.DATABASE, False),
             ("localhost", "DifferentSynthetic", True),
             ("sql.example.invalid", evidence.DATABASE, True),
         ):
             self.assertFalse(
-                accepts(host, db, stage3=stage3, stage_two_targets=stage2)
+                accepts(
+                    host, db, cdc_infra=cdc_infra, stage_two_targets=stage2
+                )
             )
 
     def test_snapshot_diagnostics_do_not_forward_trace_or_unknown_values(self):
@@ -281,8 +297,8 @@ class HostedEvidenceTest(unittest.TestCase):
     def test_stream_diagnostics_distinguish_count_order_value_and_lsn(self):
         """同じ合否を維持し、件数、順序、内容、確定位置を分類する。"""
         expected = [
-            ("Stage3Stream", "d", "original", None),
-            ("Stage3Stream", "t", None, None),
+            ("CdcInfrastructureStream", "d", "original", None),
+            ("CdcInfrastructureStream", "t", None, None),
         ]
         cursor = "0001:0002:0003"
         observed = [(*expected[0], cursor), (*expected[1], None)]
@@ -320,7 +336,10 @@ class HostedEvidenceTest(unittest.TestCase):
         """壊れたJSON、別source、LSNの機密値をエラーに埋め込まない。"""
         for payload, label in (
             (b"extra", "CDC_FORMAT_KEY_VALUE_SEPARATOR"),
-            (b'{"product_id":"Stage3Stream"}\tprivate', "CDC_FORMAT_JSON"),
+            (
+                b'{"product_id":"CdcInfrastructureStream"}\tprivate',
+                "CDC_FORMAT_JSON",
+            ),
             (record(database="Unrelated"), "CDC_FORMAT_SOURCE_SCOPE"),
             (record(commit=None), "CDC_FORMAT_COMMIT_LSN"),
         ):

@@ -14,8 +14,8 @@
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-SQLの専用契約を段階2で実装します。独立BrokerとConnectの段階3の構成・
-実SQLの隔離受入は[段階3の設計と配布物](cdc-stage3-infrastructure.md)を参照してください。
+SQLの専用契約を段階2で実装します。独立BrokerとConnectのCDC基盤の構成・
+実SQLの隔離受入は[CDC基盤の設計と配布物](cdc-infrastructure.md)を参照してください。
 Coreの連結・実サイトの配置はここでは扱いません。以下は設計用の合成例です。
 
 ## 現行の証拠と不足

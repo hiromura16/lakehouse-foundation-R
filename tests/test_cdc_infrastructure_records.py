@@ -1,4 +1,4 @@
-"""段階3のKafka状態証跡を改行を含む合成recordで検査する。"""
+"""CDC基盤のKafka状態証跡を改行を含む合成recordで検査する。"""
 
 import sys
 import unittest
@@ -6,7 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from cdc_stage3_records import (  # noqa: E402
+from cdc_infrastructure_records import (  # noqa: E402
     FIELD,
     LIMIT,
     RECORD,
@@ -37,7 +37,7 @@ def record(offset, *, partition=0, key=b"null", value=HISTORY):
     )
 
 
-class Stage3KafkaRecords(unittest.TestCase):
+class CdcInfrastructureKafkaRecords(unittest.TestCase):
     """値を出さず、実offsetと生バイトを照合する。"""
 
     def test_read_only_exact_range(self):

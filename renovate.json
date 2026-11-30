@@ -65,12 +65,12 @@
       "enabled": true
     },
     {
-      "description": "CDC Stage 3のDockerfileと検証済みイメージ台帳は同時に人が更新する。",
+      "description": "CDC InfrastructureのDockerfileと検証済みイメージ台帳は同時に人が更新する。",
       "matchManagers": [
         "dockerfile"
       ],
       "matchFileNames": [
-        "infra/cdc-stage3/**"
+        "infra/cdc-infrastructure/**"
       ],
       "enabled": false
     },

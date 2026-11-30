@@ -16,9 +16,9 @@ import time
 from pathlib import Path
 from tarfile import TarError
 
-from cdc_sql_contract import SCHEMA, TABLES
-from cdc_stage3_images import (
-    STAGE3_NAMESPACE,
+from cdc_infrastructure_images import (
+    CDC_INFRA_NAMESPACE,
+    CDC_INFRA_PROJECT,
     ImageError,
     inspect_command,
     local_tag,
@@ -26,21 +26,24 @@ from cdc_stage3_images import (
     verify_archive,
     verify_engine_inspection,
 )
-from cdc_stage3_records import (
+from cdc_infrastructure_records import (
     LIMIT,
     RecordProofError,
     framed_digest,
     read_arguments,
 )
+from cdc_sql_contract import SCHEMA, TABLES
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECT = STAGE3_NAMESPACE
-PREFIX = PROJECT
-BROKER = "stage3-broker"
-CONNECT = "stage3-connect"
+PROJECT = CDC_INFRA_PROJECT
+PREFIX = CDC_INFRA_NAMESPACE
+RESOURCE_PREFIX = CDC_INFRA_NAMESPACE
+BROKER = "cdc-infrastructure-broker"
+CONNECT = "cdc-infrastructure-connect"
 CONNECTOR = PREFIX + "-sqlserver"
 HISTORY = PREFIX + "-schema-history"
-BOOTSTRAP = BROKER + ":9092"
+# 登録済みConnectorのschema history bootstrapと同じ永続接続先。
+BOOTSTRAP = "stage3-broker:9092"
 NODE_ID = "31"
 SQL_PROPERTIES = "/run/stage3/sql.properties"
 TRUSTSTORE = "/run/stage3/sql-truststore.p12"
@@ -57,7 +60,9 @@ REQUIRED_KEYS = frozenset(
         "TRUSTSTORE_FILE",
     )
 )
-ENV_PREFIX = "CDC_STAGE3_"
+ENV_PREFIX = "CDC_INFRA_"
+# 移行リリースのみ受け付け、次のリリースで削除する。Compose直起動は新名を使う。
+LEGACY_ENV_PREFIX = "CDC_STAGE3_"
 DIGEST = r"sha256:[a-f0-9]{64}"
 REFERENCE = r"[a-z0-9][a-z0-9._/-]*(?::[A-Za-z0-9_.-]+)?@" + DIGEST
 IDENT = r"[A-Za-z][A-Za-z0-9_]{0,62}"
@@ -120,13 +125,24 @@ def read_settings(path):
     path = path.absolute()
     private_file(path, "PRIVATE_SETTINGS_REQUIRED")
     values = {}
+    seen = set()
     for raw in path.read_text(encoding="utf-8").splitlines():
         if not raw or raw.startswith("#"):
             continue
-        line = re.fullmatch(r"CDC_STAGE3_([A-Z_]+)=([A-Za-z0-9_.:/@-]+)", raw)
+        line = re.fullmatch(
+            rf"({ENV_PREFIX}|{LEGACY_ENV_PREFIX})([A-Z_]+)="
+            r"([A-Za-z0-9_.:/@-]+)",
+            raw,
+        )
         insist(line is not None, "INVALID_SETTINGS_LINE")
-        key, value = line.groups()
-        insist(key not in values, "DUPLICATE_SETTINGS_KEY")
+        prefix, key, value = line.groups()
+        identity = (prefix, key)
+        insist(identity not in seen, "DUPLICATE_SETTINGS_KEY")
+        seen.add(identity)
+        insist(
+            key not in values or values[key] == value,
+            "SETTINGS_ALIAS_CONFLICT",
+        )
         values[key] = value
     insist(values.keys() == REQUIRED_KEYS, "SETTINGS_KEYS_MISMATCH")
     cluster = values["CLUSTER_ID"]
@@ -372,9 +388,9 @@ def call(args, environment, *, data=None, raw=False):
             check=False,
         )
     except subprocess.TimeoutExpired as error:
-        raise StageError("STAGE3_COMMAND_TIMEOUT") from error
+        raise StageError("CDC_INFRA_COMMAND_TIMEOUT") from error
     except OSError as error:
-        raise StageError("STAGE3_COMMAND_UNAVAILABLE") from error
+        raise StageError("CDC_INFRA_COMMAND_UNAVAILABLE") from error
     return completed.returncode, completed.stdout, completed.stderr
 
 
@@ -411,21 +427,30 @@ class Runtime:
             key: value
             for key, value in os.environ.items()
             if not key.startswith(
-                (ENV_PREFIX, "COMPOSE_", "DOCKER_HOST", "DOCKER_CONTEXT")
+                (
+                    ENV_PREFIX,
+                    LEGACY_ENV_PREFIX,
+                    "COMPOSE_",
+                    "DOCKER_HOST",
+                    "DOCKER_CONTEXT",
+                )
             )
         }
+        self.environment.update(
+            {ENV_PREFIX + key: value for key, value in values.items()}
+        )
         self.docker = ["docker", "--context", "default"]
         self.compose = [
             *self.docker,
             "compose",
             "--file",
-            str(ROOT / "compose.cdc-stage3.yaml"),
+            str(ROOT / "compose.cdc.infrastructure.yaml"),
             "--env-file",
             str(env_file.absolute()),
             "--project-name",
             PROJECT,
             "--profile",
-            "stage3",
+            "cdc-infrastructure",
         ]
 
     def preflight_local(self):
@@ -504,7 +529,8 @@ class Runtime:
             and not ports
             and privileged is False
             and isinstance(joined, dict)
-            and set(joined) == {PROJECT + "_" + item for item in networks},
+            and set(joined)
+            == {RESOURCE_PREFIX + "_" + item for item in networks},
             "CONTAINER_BOUNDARY_MISMATCH",
         )
         check_mounts(service, mounts, self.values)
@@ -611,7 +637,7 @@ def check_mounts(service, mounts, values):
     """専用ボリュームと、許可した読取専用2ファイルだけを照合する。"""
     if service == BROKER:
         expected = {
-            name: ("volume", PROJECT + "_" + label, True)
+            name: ("volume", RESOURCE_PREFIX + "_" + label, True)
             for name, label in (
                 ("/var/lib/kafka/data", "broker_log"),
                 ("/etc/kafka/secrets", "broker_secrets"),
@@ -620,7 +646,11 @@ def check_mounts(service, mounts, values):
         }
     else:
         expected = {
-            "/kafka/" + kind: ("volume", PROJECT + "_connect_" + kind, True)
+            "/kafka/" + kind: (
+                "volume",
+                RESOURCE_PREFIX + "_connect_" + kind,
+                True,
+            )
             for kind in ("data", "logs", "config")
         }
         expected[SQL_PROPERTIES] = (
@@ -918,7 +948,7 @@ def broker_state(runtime):
         count = int(high[1])
         insist(
             count > 0 and (name != "history" or count <= LIMIT),
-            "DURABLE_TOPIC_STATE_EMPTY_OR_EXCEEDS_STAGE3_LIMIT",
+            "DURABLE_TOPIC_STATE_EMPTY_OR_EXCEEDS_CDC_INFRA_LIMIT",
         )
         first = 0 if name == "history" else count - 1
         rows = count if name == "history" else 1
@@ -1104,7 +1134,7 @@ def main():
         print(
             json.dumps(
                 {
-                    "stage3_operation": args.operation,
+                    "cdc_infra_operation": args.operation,
                     "result": "ok",
                     "fixed_tables": len(TABLES),
                     "topic_count": len(topic_contract(values["SQL_DATABASE"])),
@@ -1115,7 +1145,7 @@ def main():
         print(str(error), file=sys.stderr)
         return 1
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        print("STAGE3_PRIVATE_INPUT_OR_RESPONSE_INVALID", file=sys.stderr)
+        print("CDC_INFRA_PRIVATE_INPUT_OR_RESPONSE_INVALID", file=sys.stderr)
         return 1
     return 0
 

@@ -1,18 +1,18 @@
-name: 段階3 KafkaとConnectの隔離受入
+name: CDC基盤 KafkaとConnectの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
-    paths: &stage3_paths
-      - .github/workflows/cdc-stage3.yml
+    paths: &cdc_infra_paths
+      - .github/workflows/cdc-infrastructure.yml
       - .github/actions/setup-pinned-uv/action.yml
-      - compose.cdc-stage3.yaml
-      - infra/cdc-stage3/**
-      - scripts/cdc_stage3*.py
+      - compose.cdc.infrastructure.yaml
+      - infra/cdc-infrastructure/**
+      - scripts/cdc_infrastructure*.py
       - scripts/cdc_sql_contract.py
-      - tests/test_cdc_stage3*.py
+      - tests/test_cdc_infrastructure*.py
       - tests/integration/sqlserver/**
   pull_request:
-    paths: *stage3_paths
+    paths: *cdc_infra_paths
 
 permissions:
   contents: read
@@ -32,13 +32,13 @@ jobs:
       - uses: ./.github/actions/setup-pinned-uv
       - name: 不変入力、OCIアーカイブと実JVMを確認
         shell: bash
-        run: bash tests/integration/sqlserver/cdc_stage3_images.sh
+        run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
       - name: 実SQLのsnapshotと変更、再起動後の復帰を確認
         shell: bash
         run: |
           set -Eeuo pipefail
-          runner="$RUNNER_TEMP/stage3-sql-driver"
+          runner="$RUNNER_TEMP/cdc-infrastructure-sql-driver"
           uv venv --python 3.14 "$runner"
           uv pip sync --python "$runner/bin/python" --require-hashes --only-binary :all: \
             tests/integration/sqlserver/requirements.lock
-          bash tests/integration/sqlserver/run.sh --cdc-stage3 "$runner/bin/python"
+          bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
