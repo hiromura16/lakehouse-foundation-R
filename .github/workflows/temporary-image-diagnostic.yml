@@ -1,0 +1,79 @@
+name: Foundation R exact image supplemental diagnostic
+
+on:  # yamllint disable-line rule:truthy
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/temporary-image-diagnostic.yml
+      - tests/diagnostics/verify_exact_images.py
+      - tests/diagnostics/minimal_rootfs_evidence.py
+      - tests/diagnostics/fedora44_connect_supplement.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foundation-r-exact-image-supplemental-diagnostic
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    if: >-
+      github.repository == 'hiromura16/lakehouse-foundation-R' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.ref == 'test/temporary-image-diagnostic-rerun'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: orchestration
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 210ca3480a3e138dc34598282c0a9221c08b2851
+          path: source
+      - name: Record exact public image verification
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          tool=$(mktemp -d "$RUNNER_TEMP/exact-trivy.XXXXXXXX")
+          trap 'rm -rf -- "$tool"' EXIT
+          # No registry login, Actions cache, signing keys, publish, deploy, or artifact upload.
+          if ! df -Pk "$RUNNER_TEMP" | awk 'NR == 2 && $4 >= 12582912 { ok=1 } END { exit !ok }'; then
+            echo "EXACT_SCAN_FAILED_STAGE=runner-capacity TYPE=InsufficientDisk" >&2
+            exit 2
+          fi
+          archive="$tool/trivy_0.76.2_Linux-64bit.tar.gz"
+          curl --fail --location --retry 3 --silent --no-progress-meter --output "$archive" \
+            https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz
+          printf '%s  %s\n' \
+            bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf "$archive" \
+            | sha256sum --check --status
+          tar -xzf "$archive" -C "$tool" trivy >/dev/null 2>&1
+          scripts=orchestration/tests/diagnostics
+          scan_status=0
+          python3 "$scripts/verify_exact_images.py" \
+            --source source --trivy "$tool/trivy" --output "$tool/result" \
+            || scan_status=$?
+          if [[ ! -s "$tool/result/summary.json" ]]; then
+            echo 'SUPPLEMENTAL_SCAN_MISSING_TRIVY_SUMMARY' >&2
+            exit 2
+          fi
+          fedora_status=0
+          python3 "$scripts/fedora44_connect_supplement.py" \
+            --source source --summary "$tool/result/summary.json" \
+            || fedora_status=$?
+          minimal_status=0
+          python3 "$scripts/minimal_rootfs_evidence.py" \
+            --summary "$tool/result/summary.json" || minimal_status=$?
+          printf 'TRIVY_STATUS=%s FEDORA_STATUS=%s ROOTFS_STATUS=%s\n' \
+            "$scan_status" "$fedora_status" "$minimal_status"
+          if ((scan_status || fedora_status || minimal_status)); then
+            exit 1
+          fi
