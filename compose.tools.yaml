@@ -197,6 +197,8 @@ services:
     environment:
       SESSION_SECRET_KEY: ${TOOLS_EXPLORER_KEY:?追加ツールの専用設定を生成してください}
       COOKIE_SECURE: ${TOOLS_SECURE_COOKIES:-false}
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,::1},influxdb3,influx-explorer
+      no_proxy: ${no_proxy:-localhost,127.0.0.1,::1},influxdb3,influx-explorer
     volumes:
       - tools-explorer:/db
     restart: unless-stopped
