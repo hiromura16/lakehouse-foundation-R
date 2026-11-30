@@ -38,7 +38,7 @@ services:
     networks:
       alert_delivery: {}
     healthcheck:
-      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:9093/-/ready]
+      test: [CMD, wget, -Y, 'off', -q, -O, /dev/null, http://127.0.0.1:9093/-/ready]
       interval: 5s
       timeout: 3s
       retries: 12

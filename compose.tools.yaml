@@ -108,7 +108,7 @@ services:
     volumes:
       - tools-observe:/data
     ports:
-      - 127.0.0.1:${TOOLS_OBSERVE_PORT:-18508}:5080
+      - ${LAKEHOUSE_BIND_IP:-127.0.0.1}:${TOOLS_OBSERVE_PORT:-18508}:5080
     tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     read_only: true
     cap_drop: [ALL]
@@ -179,7 +179,7 @@ services:
       - tools-influx:/var/lib/influxdb3/data
     secrets: [influx-admin]
     ports:
-      - 127.0.0.1:${TOOLS_INFLUX_PORT:-18510}:8181
+      - ${LAKEHOUSE_BIND_IP:-127.0.0.1}:${TOOLS_INFLUX_PORT:-18510}:8181
     healthcheck:
       test: [CMD, curl, --noproxy, '*', --fail, --silent, http://127.0.0.1:8181/health]
       interval: 10s
@@ -225,11 +225,11 @@ services:
         target: /etc/foundation-tools/ports.json
     secrets: [tools-htpasswd]
     ports:
-      - 127.0.0.1:${TOOLS_PORT:-18506}:8060
-      - 127.0.0.1:${TOOLS_N8N_PORT:-18507}:8061
-      - 127.0.0.1:${TOOLS_EXPLORER_PORT:-18509}:8062
+      - ${LAKEHOUSE_BIND_IP:-127.0.0.1}:${TOOLS_PORT:-18506}:8060
+      - ${LAKEHOUSE_BIND_IP:-127.0.0.1}:${TOOLS_N8N_PORT:-18507}:8061
+      - ${LAKEHOUSE_BIND_IP:-127.0.0.1}:${TOOLS_EXPLORER_PORT:-18509}:8062
     healthcheck:
-      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8060/_health"]
+      test: [CMD, wget, -Y, 'off', -q, -O, /dev/null, "http://127.0.0.1:8060/_health"]
       interval: 10s
       timeout: 4s
       retries: 12

@@ -92,6 +92,60 @@ docker compose -p "$project" --env-file "$site" -f compose.yaml -f compose.gui.y
   up -d --build --wait --wait-timeout 180
 ```
 
+### 標準構成の公開先とLakekeeperの起動確認
+
+公開ポートは既定でホストの `127.0.0.1` にだけバインドします。
+`LAKEHOUSE_BIND_IP` を指定する場合はGit管理外の `site.env` に保存し、
+同じファイルを `docker compose --env-file` と
+`scripts/preflight.py --env-file` の両方に渡します。未指定・空欄は
+既定に戻ります。シェル側の同名変数が環境ファイルを上書きするため、
+設定変更時は重複指定を消し、起動前に `config --quiet` を確認します。
+
+| 既定のホストポート | 既存の公開先 |
+| --- | --- |
+| 18501 | Grafana |
+| 18502 | Lakehouse API |
+| 18503 | Data Browser（閲覧プロキシ経由） |
+| 18504 | Lakekeeper UI（閲覧プロキシ経由） |
+| 18505 | Prometheus（閲覧プロキシ経由） |
+| 18506 | 運用ポータル |
+| 18507 | n8n（運用ポータルのプロキシ経由） |
+| 18508 | OpenObserve |
+| 18509 | InfluxDB 3 Explorer（運用ポータルのプロキシ経由） |
+| 18510 | InfluxDB 3 Core API |
+
+- **ローカル・SSH転送:** `LAKEHOUSE_BIND_IP=127.0.0.1` のまま使います。
+- **別端末:** 特定のLAN側IPv4アドレスに限って開けられますが、10個の
+  既存入口すべてに反映されます。許可済みの接続元をファイアウォール
+  等で制限し、認証情報を平文HTTPで送らないでください。HTTPSを使う
+  場合は許可したHTTPSプロキシでTLSを終端し、ComposeにはTLSを追加
+  しません。同じホストでTLSを終端する場合はループバックを優先します。
+  `0.0.0.0` は全IPv4インターフェース向けです。明示的なファイア
+  ウォール制限がない環境では指定しないでください。
+- **画面から見える名前:** `LAKEHOUSE_BROWSER_HOST` は画面が案内する
+  ブラウザー向けホスト名です。実際にブラウザーで使う名前に揃えます。
+  `LAKEHOUSE_CATALOG_URL` にはDocker内部名ではなく、ブラウザーから
+  到達するLakekeeperの完全なURLを指定します。TLSを終端する場合の
+  例は `https://catalog.example.test` です。公開先のバインドと画面に
+  表示される接続名は別設定です。
+
+起動確認では先に `catalog-db` がhealthy、次に単発の
+`catalog-migrate` が終了コード0、最後に `catalog` がhealthyである
+ことを確認します。同じプロジェクト・Composeの組み合わせで
+`docker compose ps -a catalog-db catalog-migrate catalog` を使います。
+ブラウザーの入口を変更しただけでは移行ジョブは不要になりません。
+PostgreSQL、S3やバックエンドの新しいホスト向けポートは開けません。
+
+標準の8個のwgetヘルスチェックは、コンテナ自身のループバックへの
+通信だけプロキシを迂回します。既存のcurlや他の宛先の扱いは変更
+しません。`examples/marimo` のComposeは標準構成のファイルや設定を
+共有しない別例です。ただしDockerクライアントが全コンテナにプロキシ
+変数を注入する環境では、その例のwgetも影響を受け得ます。今回その
+例は変更していません。標準の隔離検証では、プロファイル込みの
+常駐サービスがすべて起動し、定義済みのヘルスチェックがhealthyに
+なることを確認します。Explorerには独自ヘルスチェックがないため、
+コンテナの稼働と運用ポータル経由の成功応答を別々に確認します。
+
 Lakekeeperには `LAKEHOUSE_CATALOG_URL` と同じホスト名・ポートから接続します。配置設定でポートを変更した場合は、ブラウザー向けURLも併せて更新します。Streamlitからは内部APIへ読取トークンだけを渡します。Lakekeeper UIがPOSTで要求するAPI統計は読取操作なので、ゲートウェイで該当パスだけ中継します。[Lakekeeper管理APIの仕様](https://docs.lakekeeper.io/docs/latest/api/management/)。S3、PostgreSQL、Blackboxの接続情報は [稼働監視](MONITORING.md) とCompose定義で管理します。
 
 配布版Lakekeeper 0.15.1では、追加Composeでブラウザーのアンケートを
