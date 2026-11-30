@@ -51,20 +51,8 @@ for kind in kafka connect; do
   fi
   # 復元した最終イメージを、外部に接続せずに調べる。
   if [[ "$kind" == kafka ]]; then
-    docker --context default run --rm --pull never --network none \
-      --entrypoint /bin/sh "$tag" -ec '
-        for requirement in brotli-libs:1.2.1-r0 libexpat:2.10.0-r0; do
-          package=${requirement%:*}
-          minimum=${requirement#*:}
-          installed=$(apk info -v "$package")
-          test "$installed" != "${installed#"$package-"}"
-          actual=${installed#"$package-"}
-          case "$(apk version -t "$actual" "$minimum")" in
-            "="|">") ;;
-            *) exit 1 ;;
-          esac
-          printf "%s=%s\n" "$package" "$actual"
-        done'
+    docker --context default run --rm -i --pull never --network none \
+      --entrypoint /bin/sh "$tag" -s < tests/integration/sqlserver/verify-kafka-apk.sh
   else
     docker --context default run --rm --pull never --network none \
       --entrypoint /bin/sh "$tag" -ec '
