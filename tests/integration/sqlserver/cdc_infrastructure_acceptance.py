@@ -435,7 +435,7 @@ def product(writer, action, identifier, label=None):
     )
 
 
-def create_env(directory, reader, found):
+def create_env(directory, reader, found, *, poc=False):
     """秘密を標準出力やconnectorのJSONに入れず、専用ファイルに置く。"""
     env = directory / "cdc-infrastructure.env"
     properties = directory / "cdc-infrastructure-sql.properties"
@@ -444,36 +444,39 @@ def create_env(directory, reader, found):
     properties.write_text(
         f"user={reader['SOURCE_SQLSERVER_USER']}\n"
         f"password={reader['SOURCE_SQLSERVER_PASSWORD']}\n"
-        f"truststorePassword={trust_password}\n",
+        + ("" if poc else f"truststorePassword={trust_password}\n"),
         encoding="ascii",
     )
     properties.chmod(0o600)
-    # パスワードは一時ファイルに置き、keytoolの引数やログに値を渡さない。
-    password_file = directory / "keytool-pass"
-    password_file.write_text(trust_password + "\n", encoding="ascii")
-    password_file.chmod(0o600)
-    try:
-        command(
-            (
-                "keytool",
-                "-importcert",
-                "-noprompt",
-                "-alias",
-                "cdc-infrastructure-sql-ca",
-                "-file",
-                str(directory / "ca.pem"),
-                "-keystore",
-                str(truststore),
-                "-storetype",
-                "PKCS12",
-                "-storepass:file",
-                str(password_file),
-            ),
-        )
-    finally:
-        password_file.unlink()
-    truststore.chmod(0o600)
-    if any(path.stat().st_uid != 1001 for path in (properties, truststore)):
+    inputs = (properties,)
+    if not poc:
+        inputs += (truststore,)
+        # パスワードは一時ファイルに置き、keytoolの引数やログに値を渡さない。
+        password_file = directory / "keytool-pass"
+        password_file.write_text(trust_password + "\n", encoding="ascii")
+        password_file.chmod(0o600)
+        try:
+            command(
+                (
+                    "keytool",
+                    "-importcert",
+                    "-noprompt",
+                    "-alias",
+                    "cdc-infrastructure-sql-ca",
+                    "-file",
+                    str(directory / "ca.pem"),
+                    "-keystore",
+                    str(truststore),
+                    "-storetype",
+                    "PKCS12",
+                    "-storepass:file",
+                    str(password_file),
+                ),
+            )
+        finally:
+            password_file.unlink()
+        truststore.chmod(0o600)
+    if any(path.stat().st_uid != 1001 for path in inputs):
         # GitHub-hostedのこの2合成ファイルだけ。daemon設定には触れない。
         command(
             (
@@ -481,8 +484,7 @@ def create_env(directory, reader, found):
                 "-n",
                 "chown",
                 "1001:1001",
-                str(properties),
-                str(truststore),
+                *map(str, inputs),
             )
         )
     cluster = (
@@ -512,10 +514,14 @@ def create_env(directory, reader, found):
         "CDC_INFRA_SQL_HOST": SQL_ALIAS,
         "CDC_INFRA_SQL_PORT": "1433",
         "CDC_INFRA_SQL_DATABASE": DATABASE,
-        "CDC_INFRA_SQL_CERT_HOST": "localhost",
         "CDC_INFRA_SQL_PROPERTIES_FILE": str(properties),
-        "CDC_INFRA_TRUSTSTORE_FILE": str(truststore),
+        "CDC_INFRA_SQL_TRUST_SERVER_CERTIFICATE": "true" if poc else "false",
     }
+    if not poc:
+        data.update(
+            CDC_INFRA_SQL_CERT_HOST="localhost",
+            CDC_INFRA_TRUSTSTORE_FILE=str(truststore),
+        )
     env.write_text("".join(f"{key}={value}\n" for key, value in data.items()))
     env.chmod(0o600)
     return env
@@ -524,7 +530,7 @@ def create_env(directory, reader, found):
 class Runtime:
     """一致を検査した固定projectの、runner所有の隔離環境だけを扱う。"""
 
-    def __init__(self, private, site, found):
+    def __init__(self, private, site, found, *, poc=False):
         self.private = private
         self.state = private.with_name("cdc-infrastructure-state-receipt.json")
         self.oci_receipt = None
@@ -541,6 +547,11 @@ class Runtime:
             "compose",
             "-f",
             "compose.cdc.infrastructure.yaml",
+            *(
+                ()
+                if poc
+                else ("-f", "compose.cdc.infrastructure.verified-tls.yaml")
+            ),
             "--env-file",
             str(private),
             "--project-name",
@@ -1029,7 +1040,61 @@ def snapshot_receipt(runtime, reader):
     print("CDC_INFRA_SNAPSHOT_RECEIPT=" + json.dumps(summary), flush=True)
 
 
-def verify(stage_dir, port, site, directory):
+def verify_jdbc_hostname(runtime, stage_dir, port):
+    """実Connectと同じJDBC JARで合成SQLの正常名とSAN不一致を確認する。"""
+    plugin = "/kafka/connect/debezium-connector-sqlserver"
+    found = (
+        runtime.compose(
+            "exec",
+            "-T",
+            CONNECT,
+            "find",
+            plugin,
+            "-type",
+            "f",
+            "-name",
+            "mssql-jdbc-*.jar",
+        )
+        .decode()
+        .strip()
+    )
+    check(
+        re.fullmatch(
+            re.escape(plugin) + r"/mssql-jdbc-[A-Za-z0-9_.-]+\.jar", found
+        )
+    )
+    jar = stage_dir / "fixture-jdbc.jar"
+    runtime.compose("cp", f"{CONNECT}:{found}", str(jar))
+    probe = ROOT / "tests/integration/sqlserver/SqlTlsHostnameProbe.java"
+    private_input = (
+        stage_dir / "cdc-infrastructure-sql.properties"
+    ).read_bytes()
+    truststore = stage_dir / "cdc-infrastructure-private.p12"
+    for hostname, expected in (
+        ("localhost", 0),
+        ("mismatch.example.invalid", 3),
+    ):
+        result = subprocess.run(  # noqa: S603
+            (
+                "java",
+                "--class-path",
+                str(jar),
+                str(probe),
+                port,
+                hostname,
+                str(truststore),
+                DATABASE,
+            ),
+            input=private_input,
+            capture_output=True,
+            check=False,
+            timeout=35,
+        )
+        check(result.returncode == expected)
+    stage("SQL_JDBC_CERTIFICATE_NAME_MISMATCH_REJECTED")
+
+
+def verify(stage_dir, port, site, directory, *, poc=False):
     """同じ専用stateと合成SQLを使い、実変更が復旧後も届くことを確認する。"""
     stage("SQL2022_CONTRACT")
     admin, reader, writer, sibling, capture_jobs = prepare_sql(stage_dir, port)
@@ -1037,7 +1102,28 @@ def verify(stage_dir, port, site, directory):
     found = archives(directory)
     verify_images(found)
     stage("PRIVATE_RUNTIME_CONFIG")
-    runtime = Runtime(create_env(stage_dir, reader, found), site, found)
+    private = create_env(stage_dir, reader, found, poc=poc)
+    runtime = Runtime(private, site, found, poc=poc)
+    plan = json.loads(runtime.contract("plan"))
+    check(plan["sql_tls_mode"] == ("poc" if poc else "verified"))
+    if not poc:
+        invalid = stage_dir / "invalid.p12"
+        invalid.write_bytes(b"not-pkcs12")
+        invalid.chmod(0o600)
+        if invalid.stat().st_uid != 1001:
+            command(("sudo", "-n", "chown", "1001:1001", str(invalid)))
+        original = private.read_text()
+        try:
+            private.write_text(
+                original.replace(
+                    str(stage_dir / "cdc-infrastructure-private.p12"),
+                    str(invalid),
+                )
+            )
+            runtime.contract("plan", expect="PRIVATE_TRUSTSTORE_INVALID")
+        finally:
+            private.write_text(original)
+        stage("SQL_TLS_BAD_STORE_REJECTED")
     stage("CLEAN_DEDICATED_COMPOSE")
     check(not runtime.compose("ps", "--all", "-q").strip())
     # 名称移行後も使う永続リソースは旧プロジェクトから流用しない。
@@ -1073,6 +1159,8 @@ def verify(stage_dir, port, site, directory):
         runtime.up(pristine=True)
         runtime.java(BROKER)
         runtime.java(CONNECT)
+        if not poc:
+            verify_jdbc_hostname(runtime, stage_dir, port)
         broker_version = (
             runtime.compose(
                 "exec",
@@ -1092,6 +1180,22 @@ def verify(stage_dir, port, site, directory):
         phase = "REGISTRATION_IDEMPOTENT"
         stage(phase)
         runtime.contract("register")
+        # FreeTDSの初期化接続ではなく、CDC読取アカウントのJDBC接続を選ぶ。
+        query = (
+            "SELECT c.encrypt_option FROM sys.dm_exec_connections AS c "
+            "JOIN sys.dm_exec_sessions AS s ON c.session_id = s.session_id "
+            "WHERE s.login_name = %s AND s.client_interface_name LIKE %s"
+        )
+        poll(
+            lambda: execute(
+                admin,
+                query,
+                (reader["SOURCE_SQLSERVER_USER"], "%JDBC%"),
+            ),
+            lambda rows: bool(rows) and all(row[0] == "TRUE" for row in rows),
+            seconds=30,
+        )
+        stage("SQL_JDBC_WIRE_ENCRYPTED")
 
         phase = "SNAPSHOT"
         stage(phase)
@@ -1229,7 +1333,7 @@ def verify(stage_dir, port, site, directory):
 def main():
     """静的診断だけを出力し、scriptの引数は自動生成された合成場所に限る。"""
     hosted()
-    check(len(sys.argv) == 4)
+    check(len(sys.argv) == 5 and sys.argv[4] in {"verified", "poc"})
     directory, port, site = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
     check(
         directory.is_dir()
@@ -1240,7 +1344,13 @@ def main():
     check(SCHEMA == CONTRACT.SCHEMA)
     stage("SQL_OWNED_HOSTED_CONTAINER")
     require_sql_fixture(site, port)
-    verify(directory, port, site, Path(os.environ["CDC_INFRA_ARCHIVES_DIR"]))
+    verify(
+        directory,
+        port,
+        site,
+        Path(os.environ["CDC_INFRA_ARCHIVES_DIR"]),
+        poc=sys.argv[4] == "poc",
+    )
 
 
 if __name__ == "__main__":

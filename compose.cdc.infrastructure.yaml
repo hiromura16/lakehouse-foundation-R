@@ -79,12 +79,6 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - type: bind
-        source: "${CDC_INFRA_TRUSTSTORE_FILE:?set the CDC Infrastructure SQL truststore}"
-        target: /run/stage3/sql-truststore.p12
-        read_only: true
-        bind:
-          create_host_path: false
     networks: [broker, sql_egress]
     logging:
       driver: json-file
