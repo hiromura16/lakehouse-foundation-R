@@ -48,4 +48,16 @@ jobs:
           uv venv --python 3.14 "$runner"
           uv pip sync --python "$runner/bin/python" --require-hashes --only-binary :all: \
             tests/integration/sqlserver/requirements.lock
-          bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
+          if [[ "$(id -u)" == 1001 ]]; then
+            bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
+          else
+            # 使い捨てhosted runnerのみ。CLIはUID 1001所有の0600を読み、
+            # Connectコンテナ自体は引き続きイメージ既定の非root UID 1001で動く。
+            sudo -n env -i PATH="$PATH" HOME="$HOME" \
+              GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+              RUNNER_OS="$RUNNER_OS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+              GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
+              CDC_INFRA_FIXTURE_TLS="$CDC_INFRA_FIXTURE_TLS" \
+              CDC_INFRA_ARCHIVES_DIR="$CDC_INFRA_ARCHIVES_DIR" \
+              bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
+          fi

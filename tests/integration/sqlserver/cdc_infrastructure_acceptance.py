@@ -1040,6 +1040,60 @@ def snapshot_receipt(runtime, reader):
     print("CDC_INFRA_SNAPSHOT_RECEIPT=" + json.dumps(summary), flush=True)
 
 
+def verify_jdbc_hostname(runtime, stage_dir, port):
+    """実Connectと同じJDBC JARで合成SQLの正常名とSAN不一致を確認する。"""
+    plugin = "/kafka/connect/debezium-connector-sqlserver"
+    found = (
+        runtime.compose(
+            "exec",
+            "-T",
+            CONNECT,
+            "find",
+            plugin,
+            "-type",
+            "f",
+            "-name",
+            "mssql-jdbc-*.jar",
+        )
+        .decode()
+        .strip()
+    )
+    check(
+        re.fullmatch(
+            re.escape(plugin) + r"/mssql-jdbc-[A-Za-z0-9_.-]+\.jar", found
+        )
+    )
+    jar = stage_dir / "fixture-jdbc.jar"
+    runtime.compose("cp", f"{CONNECT}:{found}", str(jar))
+    probe = ROOT / "tests/integration/sqlserver/SqlTlsHostnameProbe.java"
+    private_input = (
+        stage_dir / "cdc-infrastructure-sql.properties"
+    ).read_bytes()
+    truststore = stage_dir / "cdc-infrastructure-private.p12"
+    for hostname, expected in (
+        ("localhost", 0),
+        ("mismatch.example.invalid", 3),
+    ):
+        result = subprocess.run(  # noqa: S603
+            (
+                "java",
+                "--class-path",
+                str(jar),
+                str(probe),
+                port,
+                hostname,
+                str(truststore),
+                DATABASE,
+            ),
+            input=private_input,
+            capture_output=True,
+            check=False,
+            timeout=35,
+        )
+        check(result.returncode == expected)
+    stage("SQL_JDBC_CERTIFICATE_NAME_MISMATCH_REJECTED")
+
+
 def verify(stage_dir, port, site, directory, *, poc=False):
     """同じ専用stateと合成SQLを使い、実変更が復旧後も届くことを確認する。"""
     stage("SQL2022_CONTRACT")
@@ -1069,22 +1123,7 @@ def verify(stage_dir, port, site, directory, *, poc=False):
             runtime.contract("plan", expect="PRIVATE_TRUSTSTORE_INVALID")
         finally:
             private.write_text(original)
-        san = subprocess.run(  # noqa: S603
-            (
-                "openssl",
-                "verify",
-                "-CAfile",
-                str(stage_dir / "ca.pem"),
-                "-verify_hostname",
-                "mismatch.example.invalid",
-                str(stage_dir / "server.pem"),
-            ),
-            capture_output=True,
-            check=False,
-            timeout=10,
-        )
-        check(san.returncode != 0 and b"hostname mismatch" in san.stderr)
-        stage("SQL_TLS_BAD_STORE_AND_SAN_REJECTED")
+        stage("SQL_TLS_BAD_STORE_REJECTED")
     stage("CLEAN_DEDICATED_COMPOSE")
     check(not runtime.compose("ps", "--all", "-q").strip())
     # 名称移行後も使う永続リソースは旧プロジェクトから流用しない。
@@ -1120,6 +1159,8 @@ def verify(stage_dir, port, site, directory, *, poc=False):
         runtime.up(pristine=True)
         runtime.java(BROKER)
         runtime.java(CONNECT)
+        if not poc:
+            verify_jdbc_hostname(runtime, stage_dir, port)
         broker_version = (
             runtime.compose(
                 "exec",
