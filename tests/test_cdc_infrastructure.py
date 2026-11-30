@@ -61,7 +61,15 @@ class ContractTests(unittest.TestCase):
                 (lines(stage.ENV_PREFIX) * 2, "DUPLICATE_SETTINGS_KEY"),
             ):
                 path.write_text(data, encoding="utf-8")
-                with patch.object(stage, "private_file"):
+                with (
+                    patch.object(stage, "private_file"),
+                    patch.object(
+                        stage,
+                        "private_properties",
+                        return_value={b"truststorePassword": b"test"},
+                    ),
+                    patch.object(stage, "verify_pkcs12"),
+                ):
                     if failure:
                         with self.assertRaisesRegex(stage.StageError, failure):
                             stage.read_settings(path)
@@ -125,6 +133,55 @@ class ContractTests(unittest.TestCase):
             r"foundation_r_demo\.products\.product_id",
             contract["column.include.list"].split(","),
         )
+
+    def test_poc_mode_requires_explicit_small_contract(self):
+        """PoCには検証用の値やマウントが混ざらない。"""
+        values = synthetic_value()
+        paths = stage.compose_files(values)
+        self.assertEqual(len(paths), 4)
+        values[stage.TLS_MODE_KEY] = "true"
+        config = stage.connector_contract(values)
+        self.assertEqual(config["driver.encrypt"], "true")
+        self.assertEqual(config["driver.trustServerCertificate"], "true")
+        self.assertFalse(
+            {
+                "driver.hostNameInCertificate",
+                "driver.trustStore",
+                "driver.trustStorePassword",
+            }
+            & config.keys()
+        )
+        self.assertEqual(stage.compose_files(values), paths[:2])
+        for bad in ("True", "1", "FALSE", ""):
+            with self.assertRaisesRegex(
+                stage.StageError, "SQL_TLS_MODE_INVALID"
+            ):
+                stage.compose_files(values | {stage.TLS_MODE_KEY: bad})
+
+    def test_private_poc_properties_are_exact(self):
+        """重複、追加キー、空値と継続行は拒否し、秘密値はエラーに含めない。"""
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "sql.properties"
+            path.write_bytes(
+                b"user=reader\\npassword=synthetic\\n".replace(b"\\n", b"\n")
+            )
+            self.assertEqual(
+                set(stage.private_properties(path, poc=True)),
+                {b"user", b"password"},
+            )
+            for bad in (
+                b"password=second",
+                b"truststorePassword=not-needed",
+                b"username=extra",
+                b"malformed",
+            ):
+                path.write_bytes(
+                    b"user=reader\npassword=synthetic\n" + bad + b"\n"
+                )
+                with self.assertRaisesRegex(
+                    stage.StageError, "^PRIVATE_SQL_PROPERTIES_INVALID$"
+                ):
+                    stage.private_properties(path, poc=True)
 
     def test_no_mutable_or_wrong_job_ci_images(self):
         """ローカルCIタグで配備時の固定参照を迂回できないこと。"""
@@ -291,7 +348,11 @@ class ContractTests(unittest.TestCase):
         }
         self.assertEqual(
             settings,
-            {stage.ENV_PREFIX + key: "" for key in stage.REQUIRED_KEYS},
+            {
+                stage.ENV_PREFIX + key: ""
+                for key in stage.REQUIRED_KEYS | stage.VERIFIED_TLS_KEYS
+            }
+            | {stage.ENV_PREFIX + stage.TLS_MODE_KEY: "false"},
         )
 
     def test_patch_and_build_threshold(self):

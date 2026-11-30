@@ -5,7 +5,7 @@ on:  # yamllint disable-line rule:truthy
     paths: &cdc_infra_paths
       - .github/workflows/cdc-infrastructure.yml
       - .github/actions/setup-pinned-uv/action.yml
-      - compose.cdc.infrastructure.yaml
+      - compose.cdc.infrastructure*.yaml
       - infra/cdc-infrastructure/**
       - scripts/cdc_infrastructure*.py
       - scripts/cdc_sql_contract.py
@@ -23,6 +23,11 @@ jobs:
       github.repository == 'hiromura16/lakehouse-foundation-R' &&
       (github.event_name != 'pull_request' ||
        github.event.pull_request.head.repo.full_name == github.repository)
+    name: ${{ matrix.sql-tls == 'verified' && 'isolated' || 'isolated-poc-tls' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sql-tls: [verified, poc]
     runs-on: ubuntu-26.04
     timeout-minutes: 27
     steps:
@@ -35,6 +40,8 @@ jobs:
         run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
       - name: 実SQLのsnapshotと変更、再起動後の復帰を確認
         shell: bash
+        env:
+          CDC_INFRA_FIXTURE_TLS: ${{ matrix.sql-tls }}
         run: |
           set -Eeuo pipefail
           runner="$RUNNER_TEMP/cdc-infrastructure-sql-driver"

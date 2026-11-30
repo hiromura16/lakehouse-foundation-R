@@ -47,6 +47,8 @@ BOOTSTRAP = "stage3-broker:9092"
 NODE_ID = "31"
 SQL_PROPERTIES = "/run/stage3/sql.properties"
 TRUSTSTORE = "/run/stage3/sql-truststore.p12"
+TLS_MODE_KEY = "SQL_TRUST_SERVER_CERTIFICATE"
+VERIFIED_TLS_KEYS = frozenset(("SQL_CERT_HOST", "TRUSTSTORE_FILE"))
 IMAGE_KEYS = ("KAFKA_IMAGE", "CONNECT_IMAGE")
 REQUIRED_KEYS = frozenset(
     (
@@ -55,9 +57,7 @@ REQUIRED_KEYS = frozenset(
         "SQL_HOST",
         "SQL_PORT",
         "SQL_DATABASE",
-        "SQL_CERT_HOST",
         "SQL_PROPERTIES_FILE",
-        "TRUSTSTORE_FILE",
     )
 )
 ENV_PREFIX = "CDC_INFRA_"
@@ -114,9 +114,67 @@ def private_file(path, code, *, owner=None):
     attributes = path.lstat()
     insist(
         stat.S_ISREG(attributes.st_mode)
+        and attributes.st_mode & stat.S_IRUSR
         and attributes.st_mode & 0o077 == 0
         and attributes.st_uid == (os.getuid() if owner is None else owner),
         code,
+    )
+
+
+def trust_server_certificate(values):
+    """明示的な小文字trueの隔離PoCだけで証明書照合を省く。"""
+    mode = values.get(TLS_MODE_KEY, "false")
+    insist(mode in {"false", "true"}, "SQL_TLS_MODE_INVALID")
+    return mode == "true"
+
+
+def private_properties(path, *, poc):
+    """未展開の秘密を標準出力や実行引数へ移さず読み取る。"""
+    fields = {}
+    allowed = {b"user", b"password"}
+    if not poc:
+        allowed.add(b"truststorePassword")
+    with path.open("rb") as stream:
+        data = stream.read(16385)
+    insist(len(data) <= 16384, "PRIVATE_SQL_PROPERTIES_INVALID")
+    for line in data.splitlines():
+        if not line.strip() or line.lstrip().startswith((b"#", b"!")):
+            continue
+        key, sep, value = line.partition(b"=")
+        slashes = len(value) - len(value.rstrip(b"\\"))
+        insist(
+            sep
+            and key in allowed
+            and key not in fields
+            and value.strip()
+            and slashes % 2 == 0
+            and b"\0" not in value,
+            "PRIVATE_SQL_PROPERTIES_INVALID",
+        )
+        fields[key] = value
+    insist(fields.keys() == allowed, "PRIVATE_SQL_PROPERTIES_INVALID")
+    return fields
+
+
+def verify_pkcs12(path, password):
+    """認証済みのPKCS#12に証明書があることをローカルだけで確認する。"""
+    # 改行・エスケープを含まない秘密に限定し、JavaとOpenSSLで同じ値を使う。
+    insist(
+        re.fullmatch(rb"[!-~]{1,1024}", password) and b"\\" not in password,
+        "PRIVATE_TRUSTSTORE_PASSWORD_UNSUPPORTED",
+    )
+    result = subprocess.run(  # noqa: S603
+        ["openssl", "pkcs12", "-in", str(path), "-nokeys", "-passin", "stdin"],
+        input=password + b"\n",
+        capture_output=True,
+        timeout=15,
+        check=False,
+    )
+    insist(
+        result.returncode == 0
+        and b"BEGIN CERTIFICATE" in result.stdout
+        and b"Warning: MAC is absent" not in result.stderr,
+        "PRIVATE_TRUSTSTORE_INVALID",
     )
 
 
@@ -144,7 +202,11 @@ def read_settings(path):
             "SETTINGS_ALIAS_CONFLICT",
         )
         values[key] = value
-    insist(values.keys() == REQUIRED_KEYS, "SETTINGS_KEYS_MISMATCH")
+    poc = trust_server_certificate(values)
+    expected = REQUIRED_KEYS | (set() if poc else VERIFIED_TLS_KEYS)
+    insist(
+        values.keys() - {TLS_MODE_KEY} == expected, "SETTINGS_KEYS_MISMATCH"
+    )
     cluster = values["CLUSTER_ID"]
     insist(
         re.fullmatch(r"[A-Za-z0-9_-]{22}", cluster)
@@ -155,7 +217,7 @@ def read_settings(path):
         and base64.urlsafe_b64decode(cluster + "==") != bytes(16),
         "INVALID_CLUSTER_ID",
     )
-    for key in ("SQL_HOST", "SQL_CERT_HOST"):
+    for key in ("SQL_HOST",) if poc else ("SQL_HOST", "SQL_CERT_HOST"):
         insist(re.fullmatch(DNS, values[key]), "INVALID_SQL_HOST")
     insist(
         values["SQL_PORT"].isdecimal()
@@ -173,9 +235,19 @@ def read_settings(path):
         and db.casefold() not in {"master", "model", "msdb", "tempdb"},
         "INVALID_SQL_DATABASE",
     )
-    for key in ("SQL_PROPERTIES_FILE", "TRUSTSTORE_FILE"):
+    inputs = ("SQL_PROPERTIES_FILE",)
+    if not poc:
+        inputs += ("TRUSTSTORE_FILE",)
+    for key in inputs:
         private_file(
             Path(values[key]), "PRIVATE_SQL_INPUT_REQUIRED", owner=1001
+        )
+    properties = private_properties(
+        Path(values["SQL_PROPERTIES_FILE"]), poc=poc
+    )
+    if not poc:
+        verify_pkcs12(
+            Path(values["TRUSTSTORE_FILE"]), properties[b"truststorePassword"]
         )
     return values
 
@@ -224,7 +296,8 @@ def connector_contract(values):
         for table, items in TABLES.items()
         for column in items
     ]
-    return {
+    poc = trust_server_certificate(values)
+    config = {
         "name": CONNECTOR,
         "connector.class": CONNECTOR_CLASS,
         "tasks.max": "1",
@@ -248,12 +321,7 @@ def connector_contract(values):
         "decimal.handling.mode": "string",
         "time.precision.mode": "adaptive",
         "driver.encrypt": "true",
-        "driver.trustServerCertificate": "false",
-        "driver.hostNameInCertificate": values["SQL_CERT_HOST"],
-        "driver.trustStore": TRUSTSTORE,
-        "driver.trustStorePassword": "${file:"
-        + SQL_PROPERTIES
-        + ":truststorePassword}",
+        "driver.trustServerCertificate": "true" if poc else "false",
         "key.converter": "org.apache.kafka.connect.json.JsonConverter",
         "key.converter.schemas.enable": "false",
         "value.converter": "org.apache.kafka.connect.json.JsonConverter",
@@ -261,6 +329,29 @@ def connector_contract(values):
         "event.processing.failure.handling.mode": "fail",
         "event.converting.failure.handling.mode": "fail",
     }
+
+    if not poc:
+        config.update(
+            {
+                "driver.hostNameInCertificate": values["SQL_CERT_HOST"],
+                "driver.trustStore": TRUSTSTORE,
+                "driver.trustStorePassword": "${file:"
+                + SQL_PROPERTIES
+                + ":truststorePassword}",
+            }
+        )
+    return config
+
+
+def compose_files(values):
+    """共通Composeと証明書照合用のマウントを組み合わせる。"""
+    files = ["--file", str(ROOT / "compose.cdc.infrastructure.yaml")]
+    if not trust_server_certificate(values):
+        files += [
+            "--file",
+            str(ROOT / "compose.cdc.infrastructure.verified-tls.yaml"),
+        ]
+    return files
 
 
 def hosted_fixture(environment):
@@ -443,8 +534,7 @@ class Runtime:
         self.compose = [
             *self.docker,
             "compose",
-            "--file",
-            str(ROOT / "compose.cdc.infrastructure.yaml"),
+            *compose_files(values),
             "--env-file",
             str(env_file.absolute()),
             "--project-name",
@@ -658,7 +748,8 @@ def check_mounts(service, mounts, values):
             values["SQL_PROPERTIES_FILE"],
             False,
         )
-        expected[TRUSTSTORE] = ("bind", values["TRUSTSTORE_FILE"], False)
+        if not trust_server_certificate(values):
+            expected[TRUSTSTORE] = ("bind", values["TRUSTSTORE_FILE"], False)
     actual = {
         mount["Destination"]: (
             mount["Type"],
@@ -1136,6 +1227,11 @@ def main():
                 {
                     "cdc_infra_operation": args.operation,
                     "result": "ok",
+                    "sql_tls_mode": (
+                        "poc"
+                        if trust_server_certificate(values)
+                        else "verified"
+                    ),
                     "fixed_tables": len(TABLES),
                     "topic_count": len(topic_contract(values["SQL_DATABASE"])),
                 }
@@ -1144,7 +1240,14 @@ def main():
     except StageError as error:
         print(str(error), file=sys.stderr)
         return 1
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        subprocess.TimeoutExpired,
+    ):
         print("CDC_INFRA_PRIVATE_INPUT_OR_RESPONSE_INVALID", file=sys.stderr)
         return 1
     return 0

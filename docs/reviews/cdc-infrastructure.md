@@ -36,7 +36,7 @@
 
 ## 分離と容量
 
-Dokployの構成候補は専用の `compose.cdc.infrastructure.yaml` 一つを、Coreとは異なる
+Dokployの構成候補は専用の共通Composeと証明書照合用の追加Composeを、Coreとは異なる
 `foundation-r-cdc-poc` プロジェクト／専用Appで評価します。
 `cdc-infrastructure` プロファイルを意図して選んだ場合のみ対象となります。
 既設のComposeファイルとは重ねず、通常のCore Appには追加しません。
@@ -177,3 +177,25 @@ SQLユーザー・パスワードとtruststoreのパスワードは、テンプ�
 [Apache KafkaのJDK案内](https://kafka.apache.org/blog/2026/11/19/mitigating-cve-2026-114938-java4shell-in-apache-kafka-deployments/) /
 [Debezium 3.7リリースノート](https://debezium.io/releases/3.7/release-notes.html) /
 [Debezium 3.7.1.Final SQL Server接続の実装](https://github.com/debezium/debezium/blob/v3.7.1.Final/debezium-connector-sqlserver/src/main/java/io/debezium/connector/sqlserver/SqlServerConnection.java)。
+
+## SQL ServerのTLSモード
+
+TLS暗号化（`driver.encrypt=true`）は両モードで有効です。既定は
+`CDC_INFRA_SQL_TRUST_SERVER_CERTIFICATE=false`（省略可能）です。本番は
+既定を使い、`SQL_CERT_HOST` にサーバー証明書のDNS名、
+`TRUSTSTORE_FILE` にCA証明書を含む正規のPKCS#12を設定します。
+権限はConnect実行UID 1001所有・0600で、設定を検査するCLI実行者からも読める
+ようにします。非公開propertiesの `user`、`password`、
+`truststorePassword` は別々の行で指定します。truststoreパスワードは空白や
+バックスラッシュのない印字可能ASCIIとし、OpenSSLによるローカル検査にも使います。
+Composeの直接操作では、共通の `compose.cdc.infrastructure.yaml` に
+`compose.cdc.infrastructure.verified-tls.yaml` を追加します。
+CLIはモードに応じて自動選択します。
+
+自己署名証明書を使う隔離・非本番PoCだけ、明示的に
+`CDC_INFRA_SQL_TRUST_SERVER_CERTIFICATE=true` とできます。通信内容は
+暗号化されますが、接続先の身元を検証せず、なりすましを検出できません。
+このモードでは `SQL_CERT_HOST` と `TRUSTSTORE_FILE` の行を削除し、
+propertiesは `user` と `password` のみを設定します。Truststoreは不要で、
+共通Composeだけを使います。モード切り替えで登録済みConnectorを自動上書き
+しません。登録済み設定との差分は従来どおり拒否します。

@@ -56,20 +56,37 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-for ca in ca wrong-ca; do
-  openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
-    -subj "/CN=Foundation R SQL fixture $ca" \
-    -addext basicConstraints=critical,CA:TRUE \
-    -addext keyUsage=critical,keyCertSign,cRLSign \
-    -keyout "$stage/$ca-key.pem" -out "$stage/$ca.pem" 2>/dev/null
-done
-openssl req -newkey rsa:2048 -nodes -subj /CN=localhost \
-  -keyout "$stage/server-key.pem" -out "$stage/server.csr" 2>/dev/null
-printf '%s\n' 'subjectAltName=DNS:localhost' 'extendedKeyUsage=serverAuth' \
-  > "$stage/extensions"
-openssl x509 -req -in "$stage/server.csr" -CA "$stage/ca.pem" \
-  -CAkey "$stage/ca-key.pem" -CAcreateserial -days 1 \
-  -extfile "$stage/extensions" -out "$stage/server.pem" 2>/dev/null
+tls_mode=verified
+if [[ "$mode" == cdc-infrastructure ]]; then
+  tls_mode="${CDC_INFRA_FIXTURE_TLS:-verified}"
+fi
+case "$tls_mode" in
+  poc)
+    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+      -addext subjectAltName=DNS:localhost -addext extendedKeyUsage=serverAuth \
+      -keyout "$stage/server-key.pem" -out "$stage/server.pem" 2>/dev/null
+    # 合成SQLを初期化するlocalhostクライアントだけが一時証明書を信頼する。
+    cp -- "$stage/server.pem" "$stage/ca.pem"
+    ;;
+  verified)
+    for ca in ca wrong-ca; do
+      openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+        -subj "/CN=Foundation R SQL fixture $ca" \
+        -addext basicConstraints=critical,CA:TRUE \
+        -addext keyUsage=critical,keyCertSign,cRLSign \
+        -keyout "$stage/$ca-key.pem" -out "$stage/$ca.pem" 2>/dev/null
+    done
+    openssl req -newkey rsa:2048 -nodes -subj /CN=localhost \
+      -keyout "$stage/server-key.pem" -out "$stage/server.csr" 2>/dev/null
+    printf '%s\n' 'subjectAltName=DNS:localhost' 'extendedKeyUsage=serverAuth' \
+      > "$stage/extensions"
+    openssl x509 -req -in "$stage/server.csr" -CA "$stage/ca.pem" \
+      -CAkey "$stage/ca-key.pem" -CAcreateserial -days 1 \
+      -extfile "$stage/extensions" -out "$stage/server.pem" 2>/dev/null
+
+    ;;
+  *) exit 1 ;;
+esac
 
 {
   printf 'MSSQL_SA_PASSWORD=Aa9!%s\n' "$(openssl rand -hex 24)"
@@ -120,7 +137,7 @@ if [[ "$mode" == cdc-infrastructure ]]; then
     GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
     CDC_INFRA_ARCHIVES_DIR="${CDC_INFRA_ARCHIVES_DIR:?CDC_INFRA_ARCHIVES_REQUIRED}" \
     "$check_python" "$fixture/cdc_infrastructure_acceptance.py" \
-    "$stage" "${BASH_REMATCH[1]}" "$site"
+    "$stage" "${BASH_REMATCH[1]}" "$site" "$tls_mode"
   exit 0
 fi
 entry=acceptance.py
