@@ -49,6 +49,18 @@ for kind in kafka connect; do
     printf 'CDC_INFRA_LOADED_MANIFEST_MISMATCH=%s\n' "$kind" >&2
     exit 1
   fi
+  # 復元した最終イメージを、外部に接続せずに調べる。
+  if [[ "$kind" == kafka ]]; then
+    docker --context default run --rm -i --pull never --network none \
+      --entrypoint /bin/sh "$tag" -s < tests/integration/sqlserver/verify-kafka-apk.sh
+  else
+    docker --context default run --rm --pull never --network none \
+      --entrypoint /bin/sh "$tag" -ec '
+        test "$(id -un)" = kafka
+        test -d /kafka/connect/debezium-connector-sqlserver
+        test ! -e /kafka/connect/debezium-connector-oracle
+        test ! -e /kafka/external_libs/apicurio'
+  fi
   # 出力は上流由来バイトのハッシュだけ。tagはこのrunnerだけの参照。
   printf 'CDC_INFRA_ARCHIVE_%s=' "$kind"
   cat -- "$out/$kind.json"
