@@ -49,6 +49,30 @@ for kind in kafka connect; do
     printf 'STAGE3_LOADED_MANIFEST_MISMATCH=%s\n' "$kind" >&2
     exit 1
   fi
+  # 復元した最終イメージを、外部に接続せずに調べる。
+  if [[ "$kind" == kafka ]]; then
+    docker --context default run --rm --pull never --network none \
+      --entrypoint /bin/sh "$tag" -ec '
+        for requirement in brotli-libs:1.2.1-r0 libexpat:2.10.0-r0; do
+          package=${requirement%:*}
+          minimum=${requirement#*:}
+          installed=$(apk info -v "$package")
+          test "$installed" != "${installed#"$package-"}"
+          actual=${installed#"$package-"}
+          case "$(apk version -t "$actual" "$minimum")" in
+            "="|">") ;;
+            *) exit 1 ;;
+          esac
+          printf "%s=%s\n" "$package" "$actual"
+        done'
+  else
+    docker --context default run --rm --pull never --network none \
+      --entrypoint /bin/sh "$tag" -ec '
+        test "$(id -un)" = kafka
+        test -d /kafka/connect/debezium-connector-sqlserver
+        test ! -e /kafka/connect/debezium-connector-oracle
+        test ! -e /kafka/external_libs/apicurio'
+  fi
   # 出力は上流由来バイトのハッシュだけ。tagはこのrunnerだけの参照。
   printf 'STAGE3_ARCHIVE_%s=' "$kind"
   cat -- "$out/$kind.json"

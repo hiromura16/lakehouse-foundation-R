@@ -441,6 +441,78 @@ HIGH 63件です。同じイメージを使う2つのPostgreSQLサービスは1�
 · [Goの脆弱性情報](https://pkg.go.dev/vuln/GO-2026-4337)
 · [DebianのMiniZip判定](https://security-tracker.debian.org/tracker/CVE-2023-45853)
 
+### 実行イメージ再検査と修正候補
+
+この記録は公開イメージのLinux amd64に対する確認と、ローカルで作った
+検証候補を区別します。本番向けの合格や配備許可を意味しません。
+
+#### 公開イメージの再確認
+
+Trivy 0.76.2の脆弱性DBは2026-11-30 01:09:37 UTC更新版、
+Java DBは同日00:59:23 UTC更新版です。除外設定は使っていません。
+以下の件数はパッケージごとの検出箇所数で、一意なCVE数ではありません。
+HIGHの「修正版あり」はTrivyに修正版が記載された件数で、イメージに
+適用済みという意味ではありません。
+
+| 確認対象 | CRITICAL | HIGH（修正版あり / なし） | 配備判定に必要な確認 |
+| --- | ---: | ---: | --- |
+| Apache Kafka 4.3.2の上流ベース | 1 | 8 / 0 | ブローカーで使用するベースOS。BrotliとExpatの最終実体をOCI復元後に検査します。各HIGHの実行時ロードや到達性は別途評価します。 |
+| Debezium Connect 3.7.1.Finalの上流 | 2 | 38 / 0 | 2件とも同じNetty CVEで、Oracle ConnectorとApicurioの配布物に存在し、Kafka Connect本体またはSQL Serverプラグインには検出されませんでした。Fedora 44のOSパッケージ評価は表の件数に含まれません。 |
+| PostgreSQL 18.7 Alpineの上流 | 1 | 32 / 0 | CRITICALはPostgreSQL本体ではなく、起動時に権限を落とすgosuのGo標準ライブラリです。gosuの通常経路でTLSの到達性は確認できませんでしたが、検出は除外しません。HIGHの内訳はOS 7件・gosu 25件です。 |
+| InfluxDB 3 Explorer 1.12.0 | 1 | 6 / 99 | TrivyはDebian 12のzlibを検出。Debianはzlibバイナリに対象のMiniZipを同梱しないと説明し、実イメージのパッケージ一覧にもMiniZipはありません。既存の実ファイル確認も同じ評価です。 |
+
+- Kafkaは既存の固定したベースとJavaを保ち、Alpineの同系列のパッケージ
+  リポジトリからBrotliとExpatの最低版を指定します。2026-11-30の
+  v3.24 mainの索引では、Brotliは1.2.1-r0、Expatは2.11.0-r0でした。
+  ビルド後は実際に含まれる版を記録し、下限未達なら止めます。
+- ConnectはDebeziumの完全タグを維持し、該当する未使用の配布単位を
+  取り除きます。個別JARを差し替えず、SQL Server Connector、Kafka
+  Connect、既定のJSON Converterは残します。元イメージに削除層を
+  追加した検証用アーカイブでは、JavaのCRITICALは0、HIGHは19でした。
+  実際に組み立てたイメージの再検査とSQL Server CDCの再受入が必要です。
+- Fedora 44はTrivyがOSを識別しても、OS CVEは未評価です。完成した
+  ConnectイメージからRPMの名前・Epoch・版・リリース・アーキテクチャ
+  一覧を採取し、同系列のFedoraセキュリティ更新と照合してください。
+  検証用アーカイブをSyft 1.57.1で棚卸しし、Fedoraの452 RPMと
+  署名鍵レコード1件を確認しました。Fedora 44の2026-11-30
+  00:27:38 UTC版updateinfoのハッシュを照合し、名前とarchが
+  一致したCritical・Importantの45パッケージをRPM規則で比較した
+  範囲では、未適用の安定版セキュリティ更新はありませんでした。
+  未公表の問題やメタデータにないパッケージまで安全だとは判断せず、
+  完成イメージで同じ照合を再実行します。
+- PostgreSQL上流の現在タグとリポジトリ内の固定digestは同じでした。
+  gosu 1.20の同じ上流ソースを、修正版のGo 1.26.11で再ビルドした
+  検証用アーカイブでは、gosuのCRITICALとHIGHが0、OSのHIGHが7でした。
+  [ビルドレシピ](../../infra/postgresql/gosu-rebuild.Dockerfile)は検証用
+  で、標準のComposeには未適用です。標準の物理復元処理は信頼済みの
+  固定イメージを厳格に照合するため、ローカルタグを許可する変更では
+  代替しません。固定の新イメージを採用する場合、初期化・既存データの
+  再起動・停止バックアップ・隔離復元まで確認します。
+
+#### 残る合格条件
+
+[ローカル全件スキャナー](../../scripts/image-security-scan.py)には、
+棚卸し済みの実行イメージIDを `sha256:` の完全形で1行に1件ずつ
+渡します。既定は27件で、タグ・重複・不足を拒否します。Dockerに
+存在するイメージ以外を取得せず、DBの更新日時、個別の結果と集計を
+新規の非公開ディレクトリへ保存します。修正版ありCRITICALの検出や
+OS未評価は非ゼロで終了します。Fedora 44はRPM一覧とベンダー情報の
+突合せを追加し、確認できるまで未評価として報告します。完了した
+スキャンの件数だけでネットワーク到達性を判断しません。
+
+上記は公開上流と検証候補の確認です。配備対象全体の再ビルド、最終
+イメージのIDとスキャン条件の記録、全イメージの再検査を行い、修正版
+ありのCRITICALが0になるまで合格扱いにしません。HIGHは修正版の
+有無に加えて、使用機能、実行時ロード、ネットワーク到達性、ベース
+更新の効果、上流修正待ちを切り分けます。CDCの初回snapshotと変更、
+Kafka・Connect別の再起動、OCI復元、誤イメージ拒否、ロールバック、
+PostgreSQLの物理復元は使い捨ての検証環境で確認します。
+
+[Nettyの修正版](https://github.com/netty/netty/releases/tag/netty-4.1.137.Final) ·
+[Goの脆弱性情報](https://pkg.go.dev/vuln/GO-2026-4337) ·
+[DebianのMiniZip判定](https://security-tracker.debian.org/tracker/CVE-2023-45853) ·
+[Fedoraの更新情報](https://bodhi.fedoraproject.org/updates/)
+
 ## 受入の手順
 
 - `python3 native/check_contracts.py` で業務SQLと契約のhashを照合します。
