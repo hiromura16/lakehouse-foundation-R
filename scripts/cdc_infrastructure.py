@@ -130,7 +130,8 @@ def read_settings(path):
         if not raw or raw.startswith("#"):
             continue
         line = re.fullmatch(
-            rf"({ENV_PREFIX}|{LEGACY_ENV_PREFIX})([A-Z_]+)=([A-Za-z0-9_.:/@-]+)",
+            rf"({ENV_PREFIX}|{LEGACY_ENV_PREFIX})([A-Z_]+)="
+            r"([A-Za-z0-9_.:/@-]+)",
             raw,
         )
         insist(line is not None, "INVALID_SETTINGS_LINE")
