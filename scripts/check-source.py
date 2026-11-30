@@ -489,17 +489,41 @@ def example_ip_text(name, text):
     return "".join(masked)
 
 
-def stage3_jvm_ip_text(name, text):
+# 旧パスはGit履歴に残る。作業ツリーの旧パスには例外を適用しない。
+CDC_INFRA_HISTORICAL_JVM_PATHS = {
+    "infra/cdc-stage3/kafka.Dockerfile": (
+        "infra/cdc-infrastructure/kafka.Dockerfile"
+    ),
+    "infra/cdc-stage3/connect.Dockerfile": (
+        "infra/cdc-infrastructure/connect.Dockerfile"
+    ),
+    "infra/cdc-stage3/images.lock.json": (
+        "infra/cdc-infrastructure/images.lock.json"
+    ),
+    "scripts/cdc_stage3_images.py": "scripts/cdc_infrastructure_images.py",
+    "docs/reviews/cdc-stage3-infrastructure.md": (
+        "docs/reviews/cdc-infrastructure.md"
+    ),
+    "tests/test_cdc_stage3.py": "tests/test_cdc_infrastructure.py",
+    "tests/test_cdc_stage3_acceptance.py": (
+        "tests/test_cdc_infrastructure_acceptance.py"
+    ),
+}
+
+
+def cdc_infra_jvm_ip_text(name, text, *, history=False):
     """Temurin公表値の固定Java構文だけをIPv4候補から除く。"""
+    if history:
+        name = CDC_INFRA_HISTORICAL_JVM_PATHS.get(name, name)
     patched = r"21\.0\.13\.1"
     stock = r"21\.0\.12\.1"
     docker = {
-        "infra/cdc-stage3/kafka.Dockerfile": (
+        "infra/cdc-infrastructure/kafka.Dockerfile": (
             "alpine",
             "c788d7d9ddc1cf0cf38a1735e14792eb2ff4dc6886e9658771095b7e36a69523",
             r"ENV JAVA_VERSION=jdk-{java}\+2 JAVA_TOOL_OPTIONS=-Xshare:off",
         ),
-        "infra/cdc-stage3/connect.Dockerfile": (
+        "infra/cdc-infrastructure/connect.Dockerfile": (
             "ubi9-minimal",
             "d143795277f77ebba5315b1a2d896fca4527bb9971ddd80db0e85ddf162b6999",
             r"ENV JAVA_HOME=/opt/stage3-java JAVA_VERSION=jdk-{java}\+2 "
@@ -507,21 +531,21 @@ def stage3_jvm_ip_text(name, text):
         ),
     }
     allowed = {
-        "infra/cdc-stage3/images.lock.json": (
+        "infra/cdc-infrastructure/images.lock.json": (
             r'^    "tag": "({java})_2-jre-(?:alpine|ubi9-minimal)",$',
         ),
-        "scripts/cdc_stage3_images.py": (
+        "scripts/cdc_infrastructure_images.py": (
             r'^        "({java})_2-jre-(?:alpine|ubi9-minimal)",$',
         ),
-        "docs/reviews/cdc-stage3-infrastructure.md": (
+        "docs/reviews/cdc-infrastructure.md": (
             r"^  brokerとConnectの\*\*実際に起動した\*\*JVMそれぞれで"
             r"Java ({java})\+2以上の$",
         ),
-        "tests/test_cdc_stage3.py": (
+        "tests/test_cdc_infrastructure.py": (
             r'^            \("({java})", "[12]", (?:False|True)\),$',
             r'^            \("(' + stock + r')", "2", False\),$',
         ),
-        "tests/test_cdc_stage3_acceptance.py": (
+        "tests/test_cdc_infrastructure_acceptance.py": (
             r'^        self\.assert(?:False|True)\(check\("({java})'
             r'\+(?:1-LTS|2-ea|2-LTS)"\)\)$',
         ),
@@ -549,11 +573,11 @@ def stage3_jvm_ip_text(name, text):
     return "".join(masked)
 
 
-def scan_text(name, text, terms, secrets):
+def scan_text(name, text, terms, secrets, *, history=False):
     """該当したポリシーを、ソース行や値を表示せずに報告する。"""
     findings = []
-    ip_lines = stage3_jvm_ip_text(
-        name, example_ip_text(name, svg_ip_text(name, text))
+    ip_lines = cdc_infra_jvm_ip_text(
+        name, example_ip_text(name, svg_ip_text(name, text)), history=history
     ).splitlines()
     for number, line in enumerate(text.splitlines(), 1):
         for rule, expression in RULES.items():
@@ -576,7 +600,7 @@ def scan_text(name, text, terms, secrets):
     return findings
 
 
-def scan_blob(name, content, allowed_png, terms, secrets):
+def scan_blob(name, content, allowed_png, terms, secrets, *, history=False):
     """UTF-8のソースと、個別に確認したPNGを検査する。
 
     同じパスをCLIで許可しても、確認済み画像のハッシュ検査は適用する。
@@ -607,7 +631,7 @@ def scan_blob(name, content, allowed_png, terms, secrets):
         return findings + [Finding(name, 0, "unapproved-binary-source")]
     if "\x00" in text:
         return findings + [Finding(name, 0, "unapproved-binary-source")]
-    return findings + scan_text(name, text, terms, secrets)
+    return findings + scan_text(name, text, terms, secrets, history=history)
 
 
 def index_entries(root):
@@ -707,6 +731,7 @@ def history_findings(root, allowed_png, terms, secrets):
                 allowed_png,
                 terms,
                 secrets,
+                history=True,
             ):
                 findings.append(Finding(label, finding.line, finding.rule))
     tags = (

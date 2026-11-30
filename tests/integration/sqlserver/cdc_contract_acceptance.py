@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import pymssql
 from acceptance import SOURCE
-from cdc_stage3_evidence import approved_capture_fixture
+from cdc_infrastructure_evidence import approved_capture_fixture
 
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
@@ -336,14 +336,14 @@ def capture_job_active(settings, job_id):
 
 
 def ensure_fixture_capture_started(
-    settings, job_id, owned_database_guid, *, stage3=False
+    settings, job_id, owned_database_guid, *, cdc_infra=False
 ):
     """対象の隔離DBに生成した既知の捕捉ジョブだけを一度起動する。"""
     expected = settings["SOURCE_SQLSERVER_DATABASE"]
     assert approved_capture_fixture(
         settings["SOURCE_SQLSERVER_HOST"],
         expected,
-        stage3=stage3,
+        cdc_infra=cdc_infra,
         stage_two_targets={DATABASE, COLLISION_DB},
     )
     assert execute(settings, "SELECT DB_NAME()") == [(expected,)]

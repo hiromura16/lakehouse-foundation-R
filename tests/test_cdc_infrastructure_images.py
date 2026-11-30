@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import cdc_stage3_images as images  # noqa: E402
+import cdc_infrastructure_images as images  # noqa: E402
 
 
 def fixture(

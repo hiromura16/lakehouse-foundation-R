@@ -1,4 +1,4 @@
-"""KafkaやSQLへ接続せず、Stage3の隔離と拒否条件を検証する。"""
+"""KafkaやSQLへ接続せず、CDC基盤の隔離と拒否条件を検証する。"""
 
 import io
 import json
@@ -13,8 +13,8 @@ from unittest.mock import Mock, patch
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import cdc_stage3 as stage  # noqa: E402
-from cdc_stage3_images import OCI_MANIFEST, local_tag  # noqa: E402
+import cdc_infrastructure as stage  # noqa: E402
+from cdc_infrastructure_images import OCI_MANIFEST, local_tag  # noqa: E402
 
 
 def synthetic_value():
@@ -32,6 +32,55 @@ def synthetic_value():
 
 class ContractTests(unittest.TestCase):
     """入力とモデルの不変条件。"""
+
+    def test_migration_aliases_fail_closed(self):
+        """旧設定だけ、同値の新旧併記、異なる値、同じキーの重複を区別する。"""
+        values = dict(
+            synthetic_value(),
+            SQL_PROPERTIES_FILE="/synthetic/sql.properties",
+            TRUSTSTORE_FILE="/synthetic/truststore.p12",
+        )
+
+        def lines(prefix):
+            return "".join(f"{prefix}{k}={v}\n" for k, v in values.items())
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "site.env"
+            for data, failure in (
+                (lines(stage.ENV_PREFIX), None),
+                (lines(stage.LEGACY_ENV_PREFIX), None),
+                (
+                    lines(stage.LEGACY_ENV_PREFIX) + lines(stage.ENV_PREFIX),
+                    None,
+                ),
+                (
+                    lines(stage.ENV_PREFIX)
+                    + f"{stage.LEGACY_ENV_PREFIX}SQL_PORT=1434\n",
+                    "SETTINGS_ALIAS_CONFLICT",
+                ),
+                (lines(stage.ENV_PREFIX) * 2, "DUPLICATE_SETTINGS_KEY"),
+            ):
+                path.write_text(data, encoding="utf-8")
+                with patch.object(stage, "private_file"):
+                    if failure:
+                        with self.assertRaisesRegex(stage.StageError, failure):
+                            stage.read_settings(path)
+                    else:
+                        self.assertEqual(stage.read_settings(path), values)
+            with patch.dict(
+                stage.os.environ,
+                {
+                    stage.ENV_PREFIX + "SQL_PORT": "9",
+                    stage.LEGACY_ENV_PREFIX + "SQL_PORT": "8",
+                },
+            ):
+                runtime = stage.Runtime(path, values)
+            self.assertEqual(
+                runtime.environment[stage.ENV_PREFIX + "SQL_PORT"], "1433"
+            )
+            self.assertNotIn(
+                stage.LEGACY_ENV_PREFIX + "SQL_PORT", runtime.environment
+            )
 
     def test_canonical_topics_and_connector(self):
         """管理トピックと六表の保持・境界の取り違えを検出する。"""
@@ -83,8 +132,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(
             stage.image_selection(values, {}), dict.fromkeys(stage.IMAGE_KEYS)
         )
-        ci_key = "CDC_STAGE3_KAFKA_CI_IMAGE_CONFIG"
-        manifest_key = "CDC_STAGE3_KAFKA_CI_IMAGE_MANIFEST"
+        ci_key = "CDC_INFRA_KAFKA_CI_IMAGE_CONFIG"
+        manifest_key = "CDC_INFRA_KAFKA_CI_IMAGE_MANIFEST"
         config_id = "sha256:" + "a" * 64
         manifest = "sha256:" + "b" * 64
         values["KAFKA_IMAGE"] = f"{stage.PREFIX}-kafka:ci-" + "a" * 16
@@ -152,9 +201,7 @@ class ContractTests(unittest.TestCase):
             "GITHUB_EVENT_NAME": "push",
         }
         approved = {}
-        docs = (
-            stage.ROOT / "docs/reviews/cdc-stage3-infrastructure.md"
-        ).read_text()
+        docs = (stage.ROOT / "docs/reviews/cdc-infrastructure.md").read_text()
         for kind, digit in (("kafka", "a"), ("connect", "b")):
             config = "sha256:" + digit * 64
             manifest = "sha256:" + "c" * 64
@@ -162,7 +209,7 @@ class ContractTests(unittest.TestCase):
             result = subprocess.run(
                 [
                     sys.executable,
-                    str(stage.ROOT / "scripts/cdc_stage3_images.py"),
+                    str(stage.ROOT / "scripts/cdc_infrastructure_images.py"),
                     "local-tag",
                     kind,
                     "ci",
@@ -180,8 +227,8 @@ class ContractTests(unittest.TestCase):
                 docs,
             )
             values[key] = ci_tag
-            ci_env[f"CDC_STAGE3_{kind.upper()}_CI_IMAGE_CONFIG"] = config
-            ci_env[f"CDC_STAGE3_{kind.upper()}_CI_IMAGE_MANIFEST"] = manifest
+            ci_env[f"CDC_INFRA_{kind.upper()}_CI_IMAGE_CONFIG"] = config
+            ci_env[f"CDC_INFRA_{kind.upper()}_CI_IMAGE_MANIFEST"] = manifest
             approved[key] = {"config": config, "manifest": manifest}
         self.assertEqual(stage.image_selection(values, ci_env), approved)
         obsolete = values | {
@@ -192,12 +239,35 @@ class ContractTests(unittest.TestCase):
         ):
             stage.image_selection(obsolete, ci_env)
         config = yaml.safe_load(
-            (stage.ROOT / "compose.cdc-stage3.yaml").read_bytes()
+            (stage.ROOT / "compose.cdc.infrastructure.yaml").read_bytes()
         )
         self.assertEqual(config["name"], stage.PROJECT)
-        worker = config["services"][stage.CONNECT]["environment"]
+        self.assertEqual(stage.PROJECT, "foundation-r-cdc-poc")
+        for mapping in (config["volumes"], config["networks"]):
+            for name, resource in mapping.items():
+                self.assertEqual(
+                    resource["name"], f"{stage.RESOURCE_PREFIX}_{name}"
+                )
+        services = config["services"]
+        broker = services[stage.BROKER]
+        self.assertIn("stage3-broker", broker["networks"]["broker"]["aliases"])
+        self.assertEqual(
+            broker["environment"]["KAFKA_ADVERTISED_LISTENERS"],
+            "BROKER://stage3-broker:9092",
+        )
+        self.assertEqual(
+            broker["environment"]["KAFKA_CONTROLLER_QUORUM_VOTERS"],
+            "31@stage3-broker:9093",
+        )
+        self.assertEqual(
+            stage.connector_contract(values)[
+                "schema.history.internal.kafka.bootstrap.servers"
+            ],
+            "stage3-broker:9092",
+        )
+        worker = services[stage.CONNECT]["environment"]
         self.assertEqual(worker["BOOTSTRAP_SERVERS"], stage.BOOTSTRAP)
-        self.assertEqual(worker["GROUP_ID"], stage.PROJECT + "-connect")
+        self.assertEqual(worker["GROUP_ID"], stage.PREFIX + "-connect")
         topics = stage.topic_contract(values["SQL_DATABASE"])
         self.assertEqual(
             {
@@ -210,7 +280,7 @@ class ContractTests(unittest.TestCase):
             },
             {key for key in topics if topics[key] == stage.COMPACT},
         )
-        example = stage.ROOT / "infra/cdc-stage3/site.env.example"
+        example = stage.ROOT / "infra/cdc-infrastructure/site.env.example"
         settings = {
             key: val
             for key, val in (
@@ -355,7 +425,7 @@ class RuntimeChecks(unittest.TestCase):
             {
                 "Destination": "/kafka/" + kind,
                 "Type": "volume",
-                "Name": stage.PROJECT + "_connect_" + kind,
+                "Name": stage.RESOURCE_PREFIX + "_connect_" + kind,
                 "RW": True,
             }
             for kind in ("data", "logs", "config")
@@ -411,7 +481,9 @@ class RuntimeChecks(unittest.TestCase):
                 stage, "read_settings", return_value=synthetic_value()
             ),
             patch.object(
-                sys, "argv", ["cdc_stage3.py", "--env-file", "mock", "plan"]
+                sys,
+                "argv",
+                ["cdc_infrastructure.py", "--env-file", "mock", "plan"],
             ),
             patch.object(stage, "call") as command,
             redirect_stdout(io.StringIO()) as output,
@@ -483,7 +555,7 @@ class OperatorProofTests(unittest.TestCase):
             stage.image_selection(
                 values,
                 {
-                    "CDC_STAGE3_KAFKA_CI_IMAGE_CONFIG": proof["KAFKA_IMAGE"][
+                    "CDC_INFRA_KAFKA_CI_IMAGE_CONFIG": proof["KAFKA_IMAGE"][
                         "config"
                     ]
                 },
@@ -559,7 +631,7 @@ class OperatorProofTests(unittest.TestCase):
                         image,
                         manifest,
                         None,
-                        {stage.PROJECT + "_broker": {}},
+                        {stage.RESOURCE_PREFIX + "_broker": {}},
                         False,
                         [],
                     )

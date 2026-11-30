@@ -1,4 +1,4 @@
-"""同一リポジトリの一時runnerだけで段階3の実ソースと復旧を検査する。"""
+"""同一リポジトリの一時runnerだけでCDC基盤の実ソースと復旧を検査する。"""
 
 import json
 import os
@@ -30,7 +30,7 @@ from cdc_contract_acceptance import (
     wait_for_agent_session,
     wait_for_live_sibling,
 )
-from cdc_stage3_evidence import (
+from cdc_infrastructure_evidence import (
     CDC_CATALOGS,
     DATABASE,
     FIXTURE_IDS,
@@ -56,23 +56,28 @@ from cdc_stage3_evidence import (
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
-from cdc_stage3 import hosted_fixture  # noqa: E402
-from cdc_stage3_images import STAGE3_NAMESPACE, local_tag  # noqa: E402
-from cdc_stage3_records import (  # noqa: E402
+from cdc_infrastructure import BOOTSTRAP, hosted_fixture  # noqa: E402
+from cdc_infrastructure_images import (  # noqa: E402
+    CDC_INFRA_NAMESPACE,
+    CDC_INFRA_PROJECT,
+    local_tag,
+)
+from cdc_infrastructure_records import (  # noqa: E402
     LIMIT,
     RecordProofError,
     framed_digest,
     read_arguments,
 )
 
-PROJECT = STAGE3_NAMESPACE
-CONNECTOR = PROJECT + "-sqlserver"
-SQL_ALIAS = "stage3-sql"
-BROKER = "stage3-broker"
-CONNECT = "stage3-connect"
+PROJECT = CDC_INFRA_PROJECT
+PREFIX = CDC_INFRA_NAMESPACE
+CONNECTOR = PREFIX + "-sqlserver"
+SQL_ALIAS = "cdc-infrastructure-sql"
+BROKER = "cdc-infrastructure-broker"
+CONNECT = "cdc-infrastructure-connect"
 DOCKER = ("docker", "--context", "default")
-HISTORY = PROJECT + "-schema-history"
-PRODUCTS = f"{PROJECT}.{DATABASE}.{CONTRACT.SCHEMA}.products"
+HISTORY = PREFIX + "-schema-history"
+PRODUCTS = f"{PREFIX}.{DATABASE}.{CONTRACT.SCHEMA}.products"
 
 
 def command(args, *, seconds=25, classify=None):
@@ -94,13 +99,13 @@ def command(args, *, seconds=25, classify=None):
 
 def stage(name):
     """固定の段階名だけ可視化し、次へ到達したことを明らかにする。"""
-    print(f"STAGE3_PHASE={name}", flush=True)
+    print(f"CDC_INFRA_PHASE={name}", flush=True)
 
 
 def hosted():
     """同repoのhosted Push/PR以外には、SQLに接続する前に拒否する。"""
     if not hosted_fixture(os.environ):
-        raise FixtureError("STAGE3_HOSTED_ONLY")
+        raise FixtureError("CDC_INFRA_HOSTED_ONLY")
 
 
 def archives(directory):
@@ -133,7 +138,7 @@ def verified_loaded_image(ref, evidence):
     command(
         (
             sys.executable,
-            "scripts/cdc_stage3_images.py",
+            "scripts/cdc_infrastructure_images.py",
             "inspect-local",
             ref,
             "--manifest",
@@ -174,7 +179,7 @@ def restore_images(directory, found):
         command(
             (
                 sys.executable,
-                "scripts/cdc_stage3_images.py",
+                "scripts/cdc_infrastructure_images.py",
                 "archive",
                 str(oci),
                 "--sha256",
@@ -203,7 +208,7 @@ def require_sql_fixture(site, port):
             "--format",
             "{{json .State.Running}}\n{{json .Config.Image}}\n"
             "{{json (index .Config.Labels "
-            '"io.foundation-r.stage3.sql-fixture")}}',
+            '"io.foundation-r.cdc-infrastructure.sql-fixture")}}',
             site,
         )
     )
@@ -246,7 +251,7 @@ def grant_fixture_catalog(admin, reader, guid):
     baseline = fixture_acl_baseline(before)
     if baseline is None:
         raise FixtureError("SQL_CATALOG_FIXTURE_ACL_BASELINE_UNEXPECTED")
-    print("STAGE3_CATALOG_BASELINE=" + baseline, flush=True)
+    print("CDC_INFRA_CATALOG_BASELINE=" + baseline, flush=True)
     ids = execute(
         admin,
         "SELECT OBJECT_ID(N'[cdc].[change_tables]'),"
@@ -349,7 +354,7 @@ def prepare_sql(directory, port):
     original_jobs = jobs(admin)
     stage("SQL_OWN_CAPTURE_JOB")
     ensure_fixture_capture_started(
-        admin, original_jobs["capture"][0], guid, stage3=True
+        admin, original_jobs["capture"][0], guid, cdc_infra=True
     )
     stage("SQL_SIBLING_CAPTURE_SENTINEL")
     wait_for_live_sibling(admin)
@@ -382,7 +387,7 @@ def prepare_sql(directory, port):
         arguments = (
             FIXTURE_IDS[0],
             *(
-                "stage3 snapshot"
+                "cdc-infrastructure snapshot"
                 if column.name == "product_name"
                 else typed_fixture(column)
                 for column in columns[1:]
@@ -432,9 +437,9 @@ def product(writer, action, identifier, label=None):
 
 def create_env(directory, reader, found):
     """秘密を標準出力やconnectorのJSONに入れず、専用ファイルに置く。"""
-    env = directory / "stage3.env"
-    properties = directory / "stage3-sql.properties"
-    truststore = directory / "stage3-private.p12"
+    env = directory / "cdc-infrastructure.env"
+    properties = directory / "cdc-infrastructure-sql.properties"
+    truststore = directory / "cdc-infrastructure-private.p12"
     trust_password = token_hex(24)
     properties.write_text(
         f"user={reader['SOURCE_SQLSERVER_USER']}\n"
@@ -454,7 +459,7 @@ def create_env(directory, reader, found):
                 "-importcert",
                 "-noprompt",
                 "-alias",
-                "stage3-sql-ca",
+                "cdc-infrastructure-sql-ca",
                 "-file",
                 str(directory / "ca.pem"),
                 "-keystore",
@@ -501,15 +506,15 @@ def create_env(directory, reader, found):
     )
     check(re.fullmatch(r"[A-Za-z0-9_-]{22}", cluster) is not None)
     data = {
-        "CDC_STAGE3_KAFKA_IMAGE": image_tag("kafka", found["kafka"]),
-        "CDC_STAGE3_CONNECT_IMAGE": image_tag("connect", found["connect"]),
-        "CDC_STAGE3_CLUSTER_ID": cluster,
-        "CDC_STAGE3_SQL_HOST": SQL_ALIAS,
-        "CDC_STAGE3_SQL_PORT": "1433",
-        "CDC_STAGE3_SQL_DATABASE": DATABASE,
-        "CDC_STAGE3_SQL_CERT_HOST": "localhost",
-        "CDC_STAGE3_SQL_PROPERTIES_FILE": str(properties),
-        "CDC_STAGE3_TRUSTSTORE_FILE": str(truststore),
+        "CDC_INFRA_KAFKA_IMAGE": image_tag("kafka", found["kafka"]),
+        "CDC_INFRA_CONNECT_IMAGE": image_tag("connect", found["connect"]),
+        "CDC_INFRA_CLUSTER_ID": cluster,
+        "CDC_INFRA_SQL_HOST": SQL_ALIAS,
+        "CDC_INFRA_SQL_PORT": "1433",
+        "CDC_INFRA_SQL_DATABASE": DATABASE,
+        "CDC_INFRA_SQL_CERT_HOST": "localhost",
+        "CDC_INFRA_SQL_PROPERTIES_FILE": str(properties),
+        "CDC_INFRA_TRUSTSTORE_FILE": str(truststore),
     }
     env.write_text("".join(f"{key}={value}\n" for key, value in data.items()))
     env.chmod(0o600)
@@ -521,29 +526,27 @@ class Runtime:
 
     def __init__(self, private, site, found):
         self.private = private
-        self.state = private.with_name("stage3-state-receipt.json")
+        self.state = private.with_name("cdc-infrastructure-state-receipt.json")
         self.oci_receipt = None
         self.site = site
         self.cli_env = os.environ | {
-            f"CDC_STAGE3_{kind.upper()}_CI_IMAGE_{item.upper()}": evidence[
-                item
-            ]
+            f"CDC_INFRA_{kind.upper()}_CI_IMAGE_{item.upper()}": evidence[item]
             for kind, evidence in found.items()
             for item in ("config", "manifest")
         }
-        self.network = PROJECT + "_sql_egress"
+        self.network = PREFIX + "_sql_egress"
         self.attached = False
         self.stack = (
             *DOCKER,
             "compose",
             "-f",
-            "compose.cdc-stage3.yaml",
+            "compose.cdc.infrastructure.yaml",
             "--env-file",
             str(private),
             "--project-name",
             PROJECT,
             "--profile",
-            "stage3",
+            "cdc-infrastructure",
         )
 
     def compose(self, *args, seconds=60, classify=None):
@@ -564,7 +567,7 @@ class Runtime:
         result = subprocess.run(  # noqa: S603
             (
                 sys.executable,
-                "scripts/cdc_stage3.py",
+                "scripts/cdc_infrastructure.py",
                 "--env-file",
                 str(self.private),
                 *options,
@@ -582,13 +585,13 @@ class Runtime:
             check(result.returncode != 0 and fixed and fixed[1] == expect)
         elif result.returncode:
             if fixed:
-                print(f"STAGE3_CONTRACT_ERROR={fixed[1]}", flush=True)
+                print(f"CDC_INFRA_CONTRACT_ERROR={fixed[1]}", flush=True)
             raise FixtureError("CONTRACT_COMMAND_FAILED")
         return result.stdout
 
     def select_offline(self, directory, found):
         """保持した正しいOCIの証跡と別名にのみ切り替える。"""
-        receipt = self.private.with_name("stage3-oci-receipt.json")
+        receipt = self.private.with_name("cdc-infrastructure-oci-receipt.json")
         evidence = {}
         loaded = self.private.read_text().splitlines()
         for kind, record in found.items():
@@ -693,11 +696,11 @@ class Runtime:
         self.compose("up", "-d", "--pull", "never", BROKER)
         self.contract("check-broker")
         broker = self.started(BROKER)
-        extra = self.private.with_name("stage3-failed-start.yaml")
+        extra = self.private.with_name("cdc-infrastructure-failed-start.yaml")
         with extra.open("x", encoding="utf-8") as stream:
             stream.write(
                 "services:\n"
-                "  stage3-connect:\n"
+                "  cdc-infrastructure-connect:\n"
                 '    entrypoint: ["/bin/sh", "-c", "exit 42"]\n'
             )
         extra.chmod(0o600)
@@ -774,10 +777,10 @@ class Runtime:
     def high(self, topic):
         """専用の一partitionに限り、brokerの実終端を求める。"""
         check(
-            topic in {HISTORY, PROJECT + "-connect-config"}
+            topic in {HISTORY, PREFIX + "-connect-config"}
             or topic
             in {
-                f"{PROJECT}.{DATABASE}.{SCHEMA}.{table}"
+                f"{PREFIX}.{DATABASE}.{SCHEMA}.{table}"
                 for table in CONTRACT.TABLES
             }
         )
@@ -787,7 +790,7 @@ class Runtime:
             BROKER,
             "/opt/kafka/bin/kafka-get-offsets.sh",
             "--bootstrap-server",
-            f"{BROKER}:9092",
+            BOOTSTRAP,
             "--topic",
             topic,
             "--time",
@@ -802,14 +805,14 @@ class Runtime:
     def state_evidence(self):
         """専用topic実体とschema historyの既存recordを値非公開で照合する。"""
         ids = []
-        for topic in (PRODUCTS, HISTORY, PROJECT + "-connect-offset"):
+        for topic in (PRODUCTS, HISTORY, PREFIX + "-connect-offset"):
             result = self.compose(
                 "exec",
                 "-T",
                 BROKER,
                 "/opt/kafka/bin/kafka-topics.sh",
                 "--bootstrap-server",
-                f"{BROKER}:9092",
+                BOOTSTRAP,
                 "--topic",
                 topic,
                 "--describe",
@@ -828,7 +831,7 @@ class Runtime:
             BROKER,
             "/opt/kafka/bin/kafka-console-consumer.sh",
             "--bootstrap-server",
-            f"{BROKER}:9092",
+            BOOTSTRAP,
             *read_arguments(HISTORY, 0, high),
         )
         try:
@@ -846,7 +849,7 @@ class Runtime:
     def prove_all_snapshots(self):
         """各物理topicの実recordが正準六表のDB/スキーマ/表/キーと一致。"""
         for table, columns in CONTRACT.TABLES.items():
-            topic = f"{PROJECT}.{DATABASE}.{SCHEMA}.{table}"
+            topic = f"{PREFIX}.{DATABASE}.{SCHEMA}.{table}"
             try:
                 count = poll(
                     lambda: self.high(topic),
@@ -890,7 +893,7 @@ class Runtime:
             BROKER,
             "/opt/kafka/bin/kafka-console-consumer.sh",
             "--bootstrap-server",
-            f"{BROKER}:9092",
+            BOOTSTRAP,
             "--topic",
             topic,
             "--partition",
@@ -964,7 +967,7 @@ class Runtime:
         )
         check(raw == [str(2 * 1024**3), str(2 * 10**9)])
         print(
-            f"STAGE3_RUNTIME={service} JAVA={full[0]} UID={uid} "
+            f"CDC_INFRA_RUNTIME={service} JAVA={full[0]} UID={uid} "
             f"MEMORY={raw[0]} CPU_NANO={raw[1]}",
             flush=True,
         )
@@ -997,7 +1000,7 @@ def snapshot_receipt(runtime, reader):
     """六表の存在や実効状態を、名前・値・traceなしで記録する。"""
     highs = []
     for table in CONTRACT.TABLES:
-        topic = f"{PROJECT}.{DATABASE}.{SCHEMA}.{table}"
+        topic = f"{PREFIX}.{DATABASE}.{SCHEMA}.{table}"
         high = observation(lambda: runtime.high(topic))
         highs.append(high_receipt(high))
     history = high_receipt(observation(lambda: runtime.high(HISTORY)))
@@ -1014,7 +1017,7 @@ def snapshot_receipt(runtime, reader):
         "six_tables_in_contract_order": highs,
         "schema_history": history,
         "connect_config_topic": high_receipt(
-            observation(lambda: runtime.high(PROJECT + "-connect-config"))
+            observation(lambda: runtime.high(PREFIX + "-connect-config"))
         ),
         "offset": offset_state,
         "connector": connector,
@@ -1023,7 +1026,7 @@ def snapshot_receipt(runtime, reader):
         "reader_catalog_change_captured_time": reader_receipt
         or ["UNKNOWN"] * 3,
     }
-    print("STAGE3_SNAPSHOT_RECEIPT=" + json.dumps(summary), flush=True)
+    print("CDC_INFRA_SNAPSHOT_RECEIPT=" + json.dumps(summary), flush=True)
 
 
 def verify(stage_dir, port, site, directory):
@@ -1037,6 +1040,20 @@ def verify(stage_dir, port, site, directory):
     runtime = Runtime(create_env(stage_dir, reader, found), site, found)
     stage("CLEAN_DEDICATED_COMPOSE")
     check(not runtime.compose("ps", "--all", "-q").strip())
+    # 名称移行後も使う永続リソースは旧プロジェクトから流用しない。
+    # 使い捨てCIで専用daemonが空であることを起動・削除前に確認する。
+    for project in (PROJECT, PREFIX):
+        check(
+            not command(
+                (
+                    *DOCKER,
+                    "ps",
+                    "-aq",
+                    "--filter",
+                    "label=com.docker.compose.project=" + project,
+                )
+            ).strip()
+        )
     for noun in ("volume", "network"):
         old = command(
             (
@@ -1044,7 +1061,7 @@ def verify(stage_dir, port, site, directory):
                 noun,
                 "ls",
                 "--filter",
-                "label=com.docker.compose.project=" + PROJECT,
+                "name=^" + PREFIX + "_",
                 "-q",
             )
         )
@@ -1071,7 +1088,7 @@ def verify(stage_dir, port, site, directory):
             re.fullmatch(r"4\.3\.2(?: \(Commit:[a-f0-9]+\))?", broker_version)
         )
         check(runtime.rest("/")["version"] == "4.3.1")
-        print("STAGE3_VERSIONS=KAFKA_4_3_2_CONNECT_4_3_1", flush=True)
+        print("CDC_INFRA_VERSIONS=KAFKA_4_3_2_CONNECT_4_3_1", flush=True)
         phase = "REGISTRATION_IDEMPOTENT"
         stage(phase)
         runtime.contract("register")
@@ -1079,7 +1096,7 @@ def verify(stage_dir, port, site, directory):
         phase = "SNAPSHOT"
         stage(phase)
         runtime.prove_all_snapshots()
-        expected = [(FIXTURE_IDS[0], "r", None, "stage3 snapshot")]
+        expected = [(FIXTURE_IDS[0], "r", None, "cdc-infrastructure snapshot")]
         assert_events(runtime, expected)
         initial_offset = persisted(runtime, None)
         initial_history = runtime.high(HISTORY)
@@ -1090,17 +1107,24 @@ def verify(stage_dir, port, site, directory):
         key = FIXTURE_IDS[1]
         phase = "STREAM_INSERT_SQL"
         stage(phase)
-        product(writer, "insert", key, "stage3 insert")
+        product(writer, "insert", key, "cdc-infrastructure insert")
         phase = "STREAM_INSERT_KAFKA"
         stage(phase)
-        expected.append((key, "c", None, "stage3 insert"))
+        expected.append((key, "c", None, "cdc-infrastructure insert"))
         assert_events(runtime, expected)
         phase = "STREAM_UPDATE_SQL"
         stage(phase)
-        product(writer, "update", key, "stage3 update")
+        product(writer, "update", key, "cdc-infrastructure update")
         phase = "STREAM_UPDATE_KAFKA"
         stage(phase)
-        expected.append((key, "u", "stage3 insert", "stage3 update"))
+        expected.append(
+            (
+                key,
+                "u",
+                "cdc-infrastructure insert",
+                "cdc-infrastructure update",
+            )
+        )
         assert_events(runtime, expected)
         phase = "STREAM_DELETE_SQL"
         stage(phase)
@@ -1108,7 +1132,10 @@ def verify(stage_dir, port, site, directory):
         phase = "STREAM_DELETE_AND_TOMBSTONE_KAFKA"
         stage(phase)
         expected.extend(
-            ((key, "d", "stage3 update", None), (key, "t", None, None))
+            (
+                (key, "d", "cdc-infrastructure update", None),
+                (key, "t", None, None),
+            )
         )
         commit = assert_events(runtime, expected)
         phase = "STREAM_COMMITTED_SQL_LSN"
@@ -1145,8 +1172,8 @@ def verify(stage_dir, port, site, directory):
         phase = "RESTART_RESUMED_INSERT_SQL"
         stage(phase)
         key = FIXTURE_IDS[2]
-        product(writer, "insert", key, "stage3 resume")
-        expected.append((key, "c", None, "stage3 resume"))
+        product(writer, "insert", key, "cdc-infrastructure resume")
+        expected.append((key, "c", None, "cdc-infrastructure resume"))
         phase = "RESTART_RESUMED_INSERT_KAFKA"
         stage(phase)
         commit = assert_events(runtime, expected)
@@ -1157,7 +1184,7 @@ def verify(stage_dir, port, site, directory):
         stage(phase)
         check(runtime.state_evidence() == history)
         runtime.state = runtime.private.with_name(
-            "stage3-cold-state-receipt.json"
+            "cdc-infrastructure-cold-state-receipt.json"
         )
         runtime.contract("capture-state")
 
@@ -1173,19 +1200,19 @@ def verify(stage_dir, port, site, directory):
         stage(phase)
         runtime.exercise_failed_start()
         key = FIXTURE_IDS[3]
-        product(writer, "insert", key, "stage3 cold")
+        product(writer, "insert", key, "cdc-infrastructure cold")
         runtime.up(pristine=False)
         runtime.java(BROKER)
         runtime.java(CONNECT)
         check(runtime.state_evidence() == history)
-        expected.append((key, "c", None, "stage3 cold"))
+        expected.append((key, "c", None, "cdc-infrastructure cold"))
         commit = assert_events(runtime, expected)
         persisted(runtime, offset, commit=commit)
         check(sibling_state(admin) == sibling and jobs(admin) == capture_jobs)
         runtime.contract("check")
     except Exception:
         failed = True
-        print(f"STAGE3_FAILED_PHASE={phase}", file=sys.stderr)
+        print(f"CDC_INFRA_FAILED_PHASE={phase}", file=sys.stderr)
         if phase == "SNAPSHOT":
             observation(lambda: snapshot_receipt(runtime, reader))
         raise
@@ -1193,7 +1220,7 @@ def verify(stage_dir, port, site, directory):
         try:
             runtime.down(volumes=True)
         except Exception:
-            print("STAGE3_CLEANUP_FAILED", file=sys.stderr)
+            print("CDC_INFRA_CLEANUP_FAILED", file=sys.stderr)
             if not failed:
                 raise
     stage("FIXTURE_PASS")
@@ -1213,15 +1240,17 @@ def main():
     check(SCHEMA == CONTRACT.SCHEMA)
     stage("SQL_OWNED_HOSTED_CONTAINER")
     require_sql_fixture(site, port)
-    verify(directory, port, site, Path(os.environ["STAGE3_ARCHIVES_DIR"]))
+    verify(directory, port, site, Path(os.environ["CDC_INFRA_ARCHIVES_DIR"]))
 
 
 if __name__ == "__main__":
     try:
         main()
     except FixtureError as error:
-        print(f"STAGE3_FIXTURE_ERROR={error}", file=sys.stderr)
+        print(f"CDC_INFRA_FIXTURE_ERROR={error}", file=sys.stderr)
         raise SystemExit(1) from None
     except Exception as error:
-        print(f"STAGE3_FIXTURE_ERROR={safe_failure(error)}", file=sys.stderr)
+        print(
+            f"CDC_INFRA_FIXTURE_ERROR={safe_failure(error)}", file=sys.stderr
+        )
         raise SystemExit(1) from None

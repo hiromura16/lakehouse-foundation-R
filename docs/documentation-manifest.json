@@ -614,15 +614,15 @@
       "status": "reference"
     },
     {
-      "path": "docs/reviews/cdc-stage3-infrastructure.md",
-      "title": "Foundation R 段階3: 隔離CDCインフラ",
+      "path": "docs/reviews/cdc-infrastructure.md",
+      "title": "Foundation R CDC Infrastructure",
       "purpose": "Kafka、Connect、実行イメージの検証と復旧の境界を整理する。",
       "audience": [
         "基盤構築担当",
         "開発・設計担当",
         "運用担当"
       ],
-      "when_to_use": "段階3の隔離環境と配布物をレビューするとき。",
+      "when_to_use": "CDC基盤の隔離環境と配布物をレビューするとき。",
       "category": "06 開発・レビュー",
       "prerequisites": [
         "docs/reviews/cdc-self-contained-design.md"
