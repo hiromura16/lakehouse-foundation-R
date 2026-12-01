@@ -4,6 +4,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from stat import S_IMODE
@@ -157,6 +158,27 @@ def state(container, template):
     ).strip()
 
 
+def require_ready(role, container):
+    """Explorerの再起動後、起動中に限って同じコンテナを再確認。"""
+    template = (
+        "{{.State.Status}} {{if .State.Health}}"
+        "{{.State.Health.Status}}{{else}}none{{end}}"
+    )
+    status = state(container, template)
+    if role == "influx-explorer":
+        # healthcheckがない版は、引き続き入口のHTTP検査で確認する。
+        if status == "running none":
+            return
+        # healthcheck付きの版ではstartingからhealthyへの遷移が必要。
+        for _ in range(30):
+            if status != "running starting":
+                break
+            time.sleep(1)
+            status = state(container, template)
+    if status != "running healthy":
+        raise ValueError(f"SERVICE_NOT_READY={role}")
+
+
 def verify(compose):
     """各サービスのヘルスと、プロキシが実際に誤接続を数えることを照合。"""
 
@@ -174,17 +196,7 @@ def verify(compose):
     intended.remove("catalog-migrate")
     for role in sorted(intended):
         container = compose_read("ps", "-q", role)
-        status = state(
-            container,
-            "{{.State.Status}} {{if .State.Health}}"
-            "{{.State.Health.Status}}{{else}}none{{end}}",
-        )
-        # Explorerの公式イメージにはprobeがなく、既存の入口検査で応答を確認。
-        allowed = {"running healthy"}
-        if role == "influx-explorer":
-            allowed.add("running none")
-        if status not in allowed:
-            raise ValueError(f"SERVICE_NOT_READY={role}")
+        require_ready(role, container)
     print(f"常駐{len(intended)}サービスのDocker状態を照合しました。")
     before = compose_read(
         "exec", "-T", SENTINEL, "python", "/probe.py", "count"

@@ -1,7 +1,7 @@
 """Explorerだけのプロキシ除外とCIの検証条件を固定する。"""
 
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tests.integration.native.explorer_acceptance import (
     BYPASS,
@@ -12,7 +12,7 @@ from tests.integration.native.explorer_acceptance import (
     check_model,
     retained,
 )
-from tests.integration.native.standard_poc import fixture
+from tests.integration.native.standard_poc import fixture, require_ready
 from tests.test_standard_poc_compose import services
 
 
@@ -87,3 +87,40 @@ class ExplorerProxyTest(unittest.TestCase):
                 explorer.json.side_effect = [[registered], active]
                 with self.assertRaisesRegex(ValueError, reason):
                     retained(explorer, identifier)
+
+    @patch("tests.integration.native.standard_poc.time.sleep")
+    @patch("tests.integration.native.standard_poc.state")
+    def test_explorer_rechecks_only_same_starting_container(
+        self, state, sleep
+    ):
+        """固定コンテナの開始中だけ待ち、正常になってから進む。"""
+        state.side_effect = ["running starting", "running healthy"]
+        require_ready("influx-explorer", "fixture")
+        self.assertEqual(state.call_count, 2)
+        self.assertTrue(
+            all(call.args[0] == "fixture" for call in state.call_args_list)
+        )
+        sleep.assert_called_once_with(1)
+
+    @patch("tests.integration.native.standard_poc.time.sleep")
+    @patch("tests.integration.native.standard_poc.state")
+    def test_docker_health_still_fails_closed(self, state, sleep):
+        """異常・終了・未準備に加え、開始中の持続も成功にしない。"""
+        cases = (
+            ("influx-explorer", ["running unhealthy"], 0),
+            ("influx-explorer", ["running starting", "exited unhealthy"], 1),
+            ("influx-explorer", ["running starting", "running none"], 1),
+            ("influx-explorer", ["running starting"] * 31, 30),
+            ("prometheus", ["running starting"], 0),
+            ("prometheus", ["running none"], 0),
+        )
+        for role, statuses, waited in cases:
+            with self.subTest(role=role, statuses=statuses[:2]):
+                state.side_effect = statuses
+                sleep.reset_mock()
+                with self.assertRaisesRegex(ValueError, "SERVICE_NOT_READY"):
+                    require_ready(role, "fixture")
+                self.assertEqual(sleep.call_count, waited)
+        state.side_effect = ["running none", "running healthy"]
+        require_ready("influx-explorer", "fixture")
+        require_ready("prometheus", "fixture")
