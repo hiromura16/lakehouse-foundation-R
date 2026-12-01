@@ -156,4 +156,11 @@ ORDER BY time DESC
 LIMIT 3;
 ```
 
+Explorerから同じCompose内のInfluxDB CoreやExplorer自身へつなぐときは、
+HTTPプロキシを経由しません。Explorerだけで `NO_PROXY` と
+`no_proxy` の既存値をそれぞれ保ち、`influxdb3,influx-explorer` を
+追加します。未指定・空欄はどちらも
+`localhost,127.0.0.1,::1` にこの2名を追加した値です。
+公開ポート・Basic認証・接続トークンは変更しません。
+
 Explorerはクエリモードで動かします。使用するInfluxDB Coreのトークンには管理権限があります。接続登録と閲覧を許可された運用者の作業環境として運用してください。会社の設備データを送る前に、保持期間・バックアップとリストア・API認証を受け入れます。[InfluxDB Explorerの接続手順](https://docs.influxdata.com/influxdb3/explorer/get-started/) · [管理トークン](https://docs.influxdata.com/influxdb3/core/admin/tokens/)

@@ -4,6 +4,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from stat import S_IMODE
@@ -22,6 +23,7 @@ ROLES = (
 SENTINEL = "probe-proxy"
 PORT = 18080
 COUNT = Path("/tmp/proxy-loopback-count")
+EXPLORER_COUNT = Path("/tmp/proxy-explorer-count")
 PYTHON = (
     "docker.io/library/python:3.14-slim@sha256:"
     "22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b"
@@ -31,12 +33,28 @@ PYTHON = (
 class ProbeRecorder(BaseHTTPRequestHandler):
     """テスト用の内部ネットワークにだけ応答し、宛先に転送しない。"""
 
-    def do_GET(self):
-        if urlsplit(self.path).hostname in {"127.0.0.1", "localhost", "::1"}:
-            with COUNT.open("a", encoding="ascii") as stream:
+    def reject(self, host):
+        """固定の対象を数え、リクエストを転送・出力しない。"""
+        if host in {"127.0.0.1", "localhost", "::1"}:
+            count = COUNT
+        elif host in {"influxdb3", "influx-explorer"}:
+            count = EXPLORER_COUNT
+        else:
+            count = None
+        if count:
+            with count.open("a", encoding="ascii") as stream:
                 stream.write("1\n")
         self.send_response_only(502)
         self.end_headers()
+
+    def do_GET(self):
+        self.reject(urlsplit(self.path).hostname)
+
+    def do_POST(self):
+        self.reject(urlsplit(self.path).hostname)
+
+    def do_CONNECT(self):
+        self.reject(urlsplit("//" + self.path).hostname)
 
     def log_message(self, format, *args):
         """リクエスト内容は記録しない。"""
@@ -84,6 +102,17 @@ def fixture(stage):
         role: {"environment": environment, "networks": {internal: {}}}
         for role in selected
     }
+    if stage in {"tools", "alerting"}:
+        # no_proxy/NO_PROXYは本体の展開値を使い、CI側から補完しない。
+        services["influx-explorer"] = {
+            "environment": {
+                key: value
+                for key, value in environment.items()
+                if key.lower() != "no_proxy"
+            },
+            "networks": {internal: {}},
+            "depends_on": {SENTINEL: {"condition": "service_healthy"}},
+        }
     services[SENTINEL] = {
         "image": PYTHON,
         "user": "65534:65534",
@@ -129,6 +158,27 @@ def state(container, template):
     ).strip()
 
 
+def require_ready(role, container):
+    """Explorerの再起動後、起動中に限って同じコンテナを再確認。"""
+    template = (
+        "{{.State.Status}} {{if .State.Health}}"
+        "{{.State.Health.Status}}{{else}}none{{end}}"
+    )
+    status = state(container, template)
+    if role == "influx-explorer":
+        # healthcheckがない版は、引き続き入口のHTTP検査で確認する。
+        if status == "running none":
+            return
+        # healthcheck付きの版ではstartingからhealthyへの遷移が必要。
+        for _ in range(30):
+            if status != "running starting":
+                break
+            time.sleep(1)
+            status = state(container, template)
+    if status != "running healthy":
+        raise ValueError(f"SERVICE_NOT_READY={role}")
+
+
 def verify(compose):
     """各サービスのヘルスと、プロキシが実際に誤接続を数えることを照合。"""
 
@@ -146,17 +196,7 @@ def verify(compose):
     intended.remove("catalog-migrate")
     for role in sorted(intended):
         container = compose_read("ps", "-q", role)
-        status = state(
-            container,
-            "{{.State.Status}} {{if .State.Health}}"
-            "{{.State.Health.Status}}{{else}}none{{end}}",
-        )
-        # Explorerの公式イメージにはprobeがなく、既存の入口検査で応答を確認。
-        allowed = {"running healthy"}
-        if role == "influx-explorer":
-            allowed.add("running none")
-        if status not in allowed:
-            raise ValueError(f"SERVICE_NOT_READY={role}")
+        require_ready(role, container)
     print(f"常駐{len(intended)}サービスのDocker状態を照合しました。")
     before = compose_read(
         "exec", "-T", SENTINEL, "python", "/probe.py", "count"
@@ -251,6 +291,7 @@ def main():
         choices=(
             "serve",
             "count",
+            "count-explorer",
             "fixture",
             "verify",
             "verify-provision",
@@ -261,8 +302,9 @@ def main():
     args = parser.parse_args()
     if args.action == "serve":
         HTTPServer(("0.0.0.0", PORT), ProbeRecorder).serve_forever()
-    elif args.action == "count":
-        print(len(COUNT.read_text().splitlines()) if COUNT.exists() else 0)
+    elif args.action in {"count", "count-explorer"}:
+        path = COUNT if args.action == "count" else EXPLORER_COUNT
+        print(len(path.read_text().splitlines()) if path.exists() else 0)
     elif args.action == "fixture":
         print(json.dumps(fixture(*args.values)))
     elif args.action == "verify-provision":

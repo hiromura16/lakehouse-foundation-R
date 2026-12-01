@@ -136,6 +136,24 @@ jobs:
           python3 -m tests.integration.native.tools_acceptance "$tools"
           python3 tests/integration/native/network_acceptance.py \
             --project native-ci --site "$site" --tools "$tools/tools.env"
+      - name: Explorerの認証・内部疎通・合成SQL・再起動を検査
+        shell: bash
+        timeout-minutes: 4
+        run: |
+          set -Eeuo pipefail
+          # Actions の env キーは大文字小文字を区別しないため Bash で設定する。
+          export NO_PROXY=ci-upper.invalid,ci-common.invalid,localhost,127.0.0.1,::1
+          export no_proxy=ci-lower.invalid,ci-common.invalid,localhost,127.0.0.1,::1
+          site="$RUNNER_TEMP/native-site.env"
+          tools="$RUNNER_TEMP/native-tools"
+          proxy="$RUNNER_TEMP/native-proxy-tools.json"
+          model=(--env-file "$site" --env-file "$tools/tools.env" -p native-ci
+            -f compose.yaml -f compose.gui.yaml -f compose.tools.yaml -f "$proxy"
+            --profile tools-metrics)
+          docker compose "${model[@]}" up -d --no-deps --no-build \
+            --pull never --force-recreate influx-explorer >/dev/null 2>&1
+          python3 -m tests.integration.native.explorer_acceptance \
+            "$tools" -- "${model[@]}"
       - name: 通常のプロキシ環境で8プローブと移行終了を確認
         shell: bash
         run: |
