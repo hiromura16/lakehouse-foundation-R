@@ -32,7 +32,41 @@
   ここで合成環境の実測が通るまで未確認。
 * Debezium Connectは公式Quayの `3.7.1.Final` タグで取得する。取得時の
   linux/amd64実体とDebeziumの版を確認し、ダイジェストは証跡に記録する。
-  Kafka・JRE・BuildKitの既存の固定値と不一致の場合は `UPSTREAM_CHANGED` で停止する。
+  Kafka・JRE・BuildKitは固定参照です。タグのindexが変化した場合は
+  `UPSTREAM_CHANGED_INDEX` で停止し、新しい参照へ自動更新しません。
+  固定indexの実体、linux/amd64の子manifest、config、実プラットフォーム、
+  JREのJava更新版、応答の構造は別々に検査します。
+
+2026-12-01にConnect用の公式Temurin UBI 9 Minimalの同一タグを再照合し、
+index・linux/amd64 manifest・configを更新しました。上流はarm64を追加し、
+amd64もレイヤーを再作成しています。旧・新のamd64 configは同じ基底UBI、
+実行ユーザー設定、エントリポイント、Java更新版で、amd64用JRE配布物の
+宣言SHA-256と追加RPMの宣言も一致しています。実際のRPM一覧または
+組み立てたConnectの脆弱性が同一であることは、この上流メタデータだけでは
+言えません。Kafka用AlpineやDebeziumの版、配布済みイメージIDは変更しません。
+実行JVM、SQL Serverプラグイン、両方のSQL TLSモードと、作ったイメージIDに
+紐づくOS/JAR検査・未評価範囲は隔離runnerで別に確認します。
+
+## 実行イメージの脆弱性検査
+
+同じ隔離受入でビルドしたKafkaとConnectを対象にします。SQLの証明書検証あり・
+PoC両モードで受入を行い、検証ありのジョブではOCI tarと、Dockerの
+linux/amd64 manifest・configの対応を再照合してから、同じ不変IDを
+Trivy 0.76.2で検査します。脆弱性DBとJava DBの更新時刻と有効期限も確認します。
+JAR一覧は両方、OS一覧はKafkaのAlpineで必須です。検出したCRITICALは修正版の
+有無にかかわらず0件が条件です。HIGHは修正版あり・記載なしを集計しますが、
+それだけで受入不可とはしません。
+
+例外は、このConnectイメージのFedora 44だけです。TrivyがOSを評価できない場合は
+**未評価**と記録し、同じイメージ内のFedora Project製RPMを、公式stable
+updateinfoの公開済みCritical・Important修正と照合します。適用対象は両方0件が
+条件です。公式メタリンクからのrepomd、updateinfoのSHA-256、取得時の鮮度と
+Fedoraの版を確認します。TrivyのDBは更新上限（脆弱性48時間、Java96時間）に加え
+配布元の次回更新期限を、Fedoraのupdateinfoは7日以内を条件とします。
+取得不能、応答形式の破損、別イメージ、他のOSまたはJARの未評価は停止します。
+非Fedora RPM、修正が未公開の問題、低い深刻度、実行時の到達性は、この補完の
+範囲外です。Fedora OS全体を評価した、脆弱性がない、とは扱いません。
+汎用イメージ検査の判定や除外規則は変更しません。
 
 ## 分離と容量
 

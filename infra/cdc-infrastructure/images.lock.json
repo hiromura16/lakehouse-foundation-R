@@ -21,9 +21,9 @@
     "repository": "library/eclipse-temurin"
   },
   "jre_ubi": {
-    "index": "sha256:e964f2fe934c406fa0a3c73111617d3d65c85aef8c744e49b7e9b206389a8cb2",
-    "manifest": "sha256:d143795277f77ebba5315b1a2d896fca4527bb9971ddd80db0e85ddf162b6999",
-    "config": "sha256:65c7504679e327db5a86b0b26e4336ebddcd9f5f96183bd2585121354e4ee674",
+    "index": "sha256:1401b29a95bc430c59b65d327116315c20f16f54cdc0c94601204e7607382785",
+    "manifest": "sha256:5c7ee752acfcb8c3eb961eecb8ec4b489ba3a4fd908db01854d90d177f312acd",
+    "config": "sha256:4c8edce221867ed5d91302801be199ea6ef10cb54971e5cd5e7f9ab0a799407f",
     "tag": "21.0.13.1_2-jre-ubi9-minimal",
     "registry": "registry-1.docker.io",
     "repository": "library/eclipse-temurin"

@@ -22,6 +22,7 @@ def fixture(
     bad_diff=False,
     extra_layer=False,
     connect_version=None,
+    java_version=None,
 ):
     """本物のOCIと同じdescriptor関係を持つ最小の合成アーカイブ。"""
     layer_type = "application/vnd.oci.image.layer.v1.tar"
@@ -59,6 +60,8 @@ def fixture(
         config_fields["config"] = {
             "Env": [f"DEBEZIUM_VERSION={connect_version}"]
         }
+    if java_version is not None:
+        config_fields["config"] = {"Env": [f"JAVA_VERSION={java_version}"]}
     config = encode(config_fields)
     config_desc = blob(config, config_type)
     manifest = encode(
@@ -175,11 +178,86 @@ class RegistryTest(unittest.TestCase):
 
     def test_drift_does_not_follow_new_index(self):
         """同じタグが変われば以降の取得や暗黙の更新をしない。"""
-        lock, _, _, _ = fixture()
-        transport = Mock(return_value=b'{"new":"index"}')
-        with self.assertRaisesRegex(images.ImageError, "UPSTREAM_CHANGED"):
+        lock, files, _, _ = fixture()
+        observed = json.loads(files["index.json"])
+        observed["annotations"] = {"org.opencontainers.image.title": "test"}
+        transport = Mock(return_value=json.dumps(observed).encode())
+        with self.assertRaisesRegex(
+            images.ImageError, "UPSTREAM_CHANGED_INDEX"
+        ):
             images.verify_source("connect", lock, transport)
         self.assertEqual(transport.call_count, 1)
+
+    def test_locked_jre_requires_immutable_triplet(self):
+        """JREをDebeziumと同じ同梱タグの可変運用にしない。"""
+        for name in ("jre_alpine", "jre_ubi"):
+            network = Mock()
+            with self.assertRaisesRegex(
+                images.ImageError, "INVALID_SOURCE_LOCK"
+            ):
+                images.verify_source(name, {}, network)
+            network.assert_not_called()
+
+    def test_locked_jre_registry_diagnostics(self):
+        """期待版からの差と、応答や各強制ピンの差を区別する。"""
+        tag = images.SOURCES["jre_ubi"][2]
+        version = "jdk-" + tag.split("-jre-", 1)[0].replace("_", "+")
+        lock, files, manifest, config = fixture(java_version=version)
+        index = files["index.json"]
+        token = b'{"token":"synthetic"}'
+        responses = [token, index, index, manifest, config]
+        self.assertEqual(
+            images.verify_source("jre_ubi", lock, Mock(side_effect=responses)),
+            lock,
+        )
+        other = images.digest(b"different")
+        cases = (
+            ("UPSTREAM_CHANGED_INDEX", {**lock, "index": other}, {}),
+            ("INDEX_DIGEST_MISMATCH", lock, {2: b"invalid"}),
+            ("AMD64_MANIFEST_MISMATCH", {**lock, "manifest": other}, {}),
+            ("AMD64_MANIFEST_MISMATCH", lock, {3: b"invalid"}),
+            ("CONFIG_MISMATCH", {**lock, "config": other}, {}),
+            ("CONFIG_MISMATCH", lock, {4: b"invalid"}),
+            ("INVALID_REGISTRY_RESPONSE", lock, {0: b'{"token":null}'}),
+            ("INVALID_REGISTRY_RESPONSE", lock, {1: b"registry-error"}),
+            ("INVALID_INDEX", lock, {1: manifest}),
+        )
+        for reason, row, replacements in cases:
+            with self.subTest(reason=reason, replacements=replacements):
+                values = [
+                    replacements.get(i, response)
+                    for i, response in enumerate(responses)
+                ]
+                with self.assertRaisesRegex(images.ImageError, f"^{reason}$"):
+                    images.verify_source(
+                        "jre_ubi", row, Mock(side_effect=values)
+                    )
+
+    def test_locked_jre_rejects_wrong_runtime_platform_and_update(self):
+        """子manifestの表示だけでなくconfigの実体とJava版を照合。"""
+        tag = images.SOURCES["jre_ubi"][2]
+        version = "jdk-" + tag.split("-jre-", 1)[0].replace("_", "+")
+        for arch, java, reason in (
+            ("arm64", version, "PLATFORM_MISMATCH"),
+            ("amd64", version + "-other", "JAVA_VERSION_MISMATCH"),
+            ("amd64", None, "INVALID_REGISTRY_RESPONSE"),
+        ):
+            with self.subTest(arch=arch, java=java):
+                lock, files, manifest, config = fixture(
+                    arch=arch, java_version=java
+                )
+                index = files["index.json"]
+                mock = Mock(
+                    side_effect=[
+                        b'{"token":"synthetic"}',
+                        index,
+                        index,
+                        manifest,
+                        config,
+                    ]
+                )
+                with self.assertRaisesRegex(images.ImageError, f"^{reason}$"):
+                    images.verify_source("jre_ubi", lock, mock)
 
     def test_external_descriptor_rejected(self):
         """manifestの外部URLを信頼しない。"""
