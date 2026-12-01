@@ -47,6 +47,27 @@ amd64もレイヤーを再作成しています。旧・新のamd64 configは同
 実行JVM、SQL Serverプラグイン、両方のSQL TLSモードと、作ったイメージIDに
 紐づくOS/JAR検査・未評価範囲は隔離runnerで別に確認します。
 
+## 実行イメージの脆弱性検査
+
+同じ隔離受入でビルドしたKafkaとConnectを対象にします。SQLの証明書検証あり・
+PoC両モードで受入を行い、検証ありのジョブではOCI tarと、Dockerの
+linux/amd64 manifest・configの対応を再照合してから、同じ不変IDを
+Trivy 0.76.2で検査します。脆弱性DBとJava DBの更新時刻と有効期限も確認します。
+JAR一覧は両方、OS一覧はKafkaのAlpineで必須です。検出したCRITICALは修正版の
+有無にかかわらず0件が条件です。HIGHは修正版あり・記載なしを集計しますが、
+それだけで受入不可とはしません。
+
+例外は、このConnectイメージのFedora 44だけです。TrivyがOSを評価できない場合は
+**未評価**と記録し、同じイメージ内のFedora Project製RPMを、公式stable
+updateinfoの公開済みCritical・Important修正と照合します。適用対象は両方0件が
+条件です。公式メタリンクからのrepomd、updateinfoのSHA-256、取得時の鮮度と
+Fedoraの版を確認します。TrivyのDBは更新上限（脆弱性48時間、Java96時間）に加え
+配布元の次回更新期限を、Fedoraのupdateinfoは7日以内を条件とします。
+取得不能、応答形式の破損、別イメージ、他のOSまたはJARの未評価は停止します。
+非Fedora RPM、修正が未公開の問題、低い深刻度、実行時の到達性は、この補完の
+範囲外です。Fedora OS全体を評価した、脆弱性がない、とは扱いません。
+汎用イメージ検査の判定や除外規則は変更しません。
+
 ## 分離と容量
 
 Dokployの構成候補は専用の共通Composeと証明書照合用の追加Composeを、Coreとは異なる

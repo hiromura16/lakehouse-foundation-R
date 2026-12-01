@@ -29,7 +29,7 @@ jobs:
       matrix:
         sql-tls: [verified, poc]
     runs-on: ubuntu-26.04
-    timeout-minutes: 27
+    timeout-minutes: ${{ matrix.sql-tls == 'verified' && 38 || 27 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -61,3 +61,32 @@ jobs:
               CDC_INFRA_ARCHIVES_DIR="$CDC_INFRA_ARCHIVES_DIR" \
               bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
           fi
+
+      - name: SHA-256固定のTrivyとFedora補完で実行イメージを照合
+        if: ${{ matrix.sql-tls == 'verified' }}
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          tool=$(mktemp -d "$RUNNER_TEMP/cdc-trivy.XXXXXXXX")
+          trap 'rm -rf -- "$tool"' EXIT
+          archive="$tool/trivy.tar.gz"
+          release=https://github.com/aquasecurity/trivy/releases/download/v0.76.2
+          if ! env -i "PATH=$PATH" curl --fail --location --retry 3 --silent \
+            --output "$archive" "$release/trivy_0.76.2_Linux-64bit.tar.gz"; then
+            echo 'CDC_TRIVY_DOWNLOAD_FAILED' >&2
+            exit 1
+          fi
+          printf '%s  %s\n' \
+            bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf "$archive" \
+            | sha256sum --check --status
+          tar -xzf "$archive" -C "$tool" trivy
+          mkdir -m 700 "$tool/home"
+          env -i "PATH=$PATH" "HOME=$tool/home" "TMPDIR=$tool" \
+            "RUNNER_TEMP=$RUNNER_TEMP" "GITHUB_ACTIONS=$GITHUB_ACTIONS" \
+            "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "RUNNER_OS=$RUNNER_OS" \
+            "RUNNER_ARCH=$RUNNER_ARCH" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" \
+            "GITHUB_SHA=$GITHUB_SHA" "CDC_INFRA_ARCHIVES_DIR=$CDC_INFRA_ARCHIVES_DIR" \
+            "CDC_TRIVY=$tool/trivy" \
+            python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate
