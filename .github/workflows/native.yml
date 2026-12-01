@@ -142,8 +142,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           # Actions の env キーは大文字小文字を区別しないため Bash で設定する。
-          export NO_PROXY=ci-upper.invalid,ci-common.invalid
-          export no_proxy=ci-lower.invalid,ci-common.invalid
+          export NO_PROXY=ci-upper.invalid,ci-common.invalid,localhost,127.0.0.1,::1
+          export no_proxy=ci-lower.invalid,ci-common.invalid,localhost,127.0.0.1,::1
           site="$RUNNER_TEMP/native-site.env"
           tools="$RUNNER_TEMP/native-tools"
           proxy="$RUNNER_TEMP/native-proxy-tools.json"

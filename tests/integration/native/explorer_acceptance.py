@@ -32,8 +32,8 @@ SQL = (
 SERVERS = "/api/server-config"
 QUERY = "/api/query?limit=3&page=1"
 BYPASS = "influxdb3,influx-explorer"
-UPPER = "ci-upper.invalid,ci-common.invalid"
-LOWER = "ci-lower.invalid,ci-common.invalid"
+UPPER = "ci-upper.invalid,ci-common.invalid,localhost,127.0.0.1,::1"
+LOWER = "ci-lower.invalid,ci-common.invalid,localhost,127.0.0.1,::1"
 
 
 def compose(*args):

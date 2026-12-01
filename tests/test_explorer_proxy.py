@@ -1,5 +1,6 @@
 """Explorerだけのプロキシ除外とCIの検証条件を固定する。"""
 
+import re
 import unittest
 from unittest.mock import Mock, patch
 
@@ -13,7 +14,7 @@ from tests.integration.native.explorer_acceptance import (
     retained,
 )
 from tests.integration.native.standard_poc import fixture, require_ready
-from tests.test_standard_poc_compose import services
+from tests.test_standard_poc_compose import ROOT, services
 
 
 class ExplorerProxyTest(unittest.TestCase):
@@ -49,6 +50,24 @@ class ExplorerProxyTest(unittest.TestCase):
             )
             self.assertTrue(overlay["networks"]["proxy_probe"]["internal"])
             self.assertNotIn("ports", overlay["services"]["probe-proxy"])
+
+    def test_hosted_override_keeps_native_loopback_probe_without_targets(self):
+        """合成proxy上書きでも内蔵probeのループバックだけ直接接続する。"""
+        workflow = (ROOT / ".github/workflows/native.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotEqual(UPPER, LOWER)
+        for name, value in (("NO_PROXY", UPPER), ("no_proxy", LOWER)):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    re.findall(rf"^ +export {name}=(.+)$", workflow, re.M),
+                    [value],
+                )
+                entries = set(value.split(","))
+                self.assertLessEqual(
+                    {"localhost", "127.0.0.1", "::1"}, entries
+                )
+                self.assertFalse(entries & {*BYPASS.split(","), "*"})
 
     def test_resolved_case_sensitive_values_are_checked_independently(self):
         environment = {
