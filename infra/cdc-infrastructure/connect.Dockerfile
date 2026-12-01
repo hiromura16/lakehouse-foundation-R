@@ -1,5 +1,5 @@
 # Debeziumは公式の版タグを使い、取得時のダイジェストはCIで記録する。
-FROM eclipse-temurin:21.0.13.1_2-jre-ubi9-minimal@sha256:d143795277f77ebba5315b1a2d896fca4527bb9971ddd80db0e85ddf162b6999 AS jre
+FROM eclipse-temurin:21.0.13.1_2-jre-ubi9-minimal@sha256:5c7ee752acfcb8c3eb961eecb8ec4b489ba3a4fd908db01854d90d177f312acd AS jre
 FROM quay.io/debezium/connect:3.7.1.Final
 # JSON ConverterとSQL Server Connectorを残し、使用しない配布単位だけを除く。
 # 特定JARの差し替えは行わず、Kafka Connectの実行環境を維持する。

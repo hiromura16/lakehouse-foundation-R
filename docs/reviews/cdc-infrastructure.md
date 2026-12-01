@@ -32,7 +32,20 @@
   ここで合成環境の実測が通るまで未確認。
 * Debezium Connectは公式Quayの `3.7.1.Final` タグで取得する。取得時の
   linux/amd64実体とDebeziumの版を確認し、ダイジェストは証跡に記録する。
-  Kafka・JRE・BuildKitの既存の固定値と不一致の場合は `UPSTREAM_CHANGED` で停止する。
+  Kafka・JRE・BuildKitは固定参照です。タグのindexが変化した場合は
+  `UPSTREAM_CHANGED_INDEX` で停止し、新しい参照へ自動更新しません。
+  固定indexの実体、linux/amd64の子manifest、config、実プラットフォーム、
+  JREのJava更新版、応答の構造は別々に検査します。
+
+2026-12-01にConnect用の公式Temurin UBI 9 Minimalの同一タグを再照合し、
+index・linux/amd64 manifest・configを更新しました。上流はarm64を追加し、
+amd64もレイヤーを再作成しています。旧・新のamd64 configは同じ基底UBI、
+実行ユーザー設定、エントリポイント、Java更新版で、amd64用JRE配布物の
+宣言SHA-256と追加RPMの宣言も一致しています。実際のRPM一覧または
+組み立てたConnectの脆弱性が同一であることは、この上流メタデータだけでは
+言えません。Kafka用AlpineやDebeziumの版、配布済みイメージIDは変更しません。
+実行JVM、SQL Serverプラグイン、両方のSQL TLSモードと、作ったイメージIDに
+紐づくOS/JAR検査・未評価範囲は隔離runnerで別に確認します。
 
 ## 分離と容量
 

@@ -107,8 +107,8 @@ def checked_digest(value):
 
 def descriptor(record):
     """OCI descriptorは識別子と厳密な非負サイズを持つ。"""
-    ident = checked_digest(record["digest"])
-    size = record["size"]
+    ident = checked_digest(record.get("digest"))
+    size = record.get("size")
     if type(size) is not int or not 0 < size <= MAX_ARCHIVE:
         raise ImageError("INVALID_DESCRIPTOR_SIZE")
     if "urls" in record or "data" in record:
@@ -183,12 +183,19 @@ def request(url, token=None):
 
 def amd64_descriptor(index):
     """linux/amd64を一意に選択し、attestationと混同しない。"""
+    manifests = index.get("manifests")
+    if not isinstance(manifests, list) or any(
+        not isinstance(item, dict)
+        or not isinstance(item.get("platform", {}), dict)
+        for item in manifests
+    ):
+        raise ImageError("INVALID_REGISTRY_RESPONSE")
     choices = [
         item
-        for item in index["manifests"]
+        for item in manifests
         if item.get("platform", {}).get("os") == "linux"
         and item.get("platform", {}).get("architecture") == "amd64"
-        and item["mediaType"] in (OCI_MANIFEST, DOCKER_MANIFEST)
+        and item.get("mediaType") in (OCI_MANIFEST, DOCKER_MANIFEST)
     ]
     if len(choices) != 1:
         raise ImageError("AMBIGUOUS_PLATFORM")
@@ -221,9 +228,51 @@ def layer_diff_ids(config):
     return [checked_digest(layer) for layer in layers]
 
 
+def registry_metadata(raw):
+    """構文エラーに外部データの断片を含めない。"""
+    try:
+        return decode(raw)
+    except (ValueError, UnicodeError, RecursionError):
+        raise ImageError("INVALID_REGISTRY_RESPONSE") from None
+
+
+def registry_blob(raw, ident, reason, size=None):
+    """不整合がindex・子manifest・configのどこかを示す。"""
+    if (size is not None and len(raw) != size) or digest(raw) != ident:
+        raise ImageError(reason)
+    return registry_metadata(raw)
+
+
+def check_index(index):
+    """タグが単一manifestやレジストリのエラー文書なら拒否する。"""
+    if index.get("schemaVersion") != 2 or index.get("mediaType") not in (
+        OCI_INDEX,
+        DOCKER_INDEX,
+    ):
+        raise ImageError("INVALID_INDEX")
+
+
+def java_release(config, tag):
+    """公式JREの設定に採用した完全なJava更新版が一度だけあること。"""
+    runtime = config.get("config")
+    env = runtime.get("Env") if isinstance(runtime, dict) else None
+    if not isinstance(env, list) or not all(isinstance(x, str) for x in env):
+        raise ImageError("INVALID_REGISTRY_RESPONSE")
+    expected = "jdk-" + tag.split("-jre-", 1)[0].replace("_", "+")
+    if [x for x in env if x.startswith("JAVA_VERSION=")] != [
+        f"JAVA_VERSION={expected}"
+    ]:
+        raise ImageError("JAVA_VERSION_MISMATCH")
+
+
 def verify_source(name, row, fetch=request):
     """タグからindex・子manifest・configを照合し、観測した識別子を返す。"""
     host, repo, tag = SOURCES[name]
+    if (
+        name in {"jre_alpine", "jre_ubi"}
+        and not {"index", "manifest", "config"} <= row.keys()
+    ):
+        raise ImageError("INVALID_SOURCE_LOCK")
     token = None
     if host == "registry-1.docker.io":
         scope = urlencode(
@@ -232,35 +281,40 @@ def verify_source(name, row, fetch=request):
                 "scope": f"repository:{repo}:pull",
             }
         )
-        token = decode(fetch("https://auth.docker.io/token?" + scope))["token"]
+        token = registry_metadata(
+            fetch("https://auth.docker.io/token?" + scope)
+        ).get("token")
+        if not isinstance(token, str) or not token or not token.isascii():
+            raise ImageError("INVALID_REGISTRY_RESPONSE")
     root = f"https://{host}/v2/{repo}"
     by_tag = fetch(f"{root}/manifests/{tag}", token)
+    tag_data = registry_metadata(by_tag)
+    check_index(tag_data)
     index_id = digest(by_tag)
     if "index" in row and index_id != row["index"]:
-        raise ImageError("UPSTREAM_CHANGED")
+        raise ImageError("UPSTREAM_CHANGED_INDEX")
     raw = fetch(f"{root}/manifests/{index_id}", token)
-    index = exact_blob(raw, index_id)
-    if index.get("schemaVersion") != 2 or index.get("mediaType") not in (
-        OCI_INDEX,
-        DOCKER_INDEX,
-    ):
-        raise ImageError("INVALID_INDEX")
+    index = registry_blob(raw, index_id, "INDEX_DIGEST_MISMATCH")
     selected, size = amd64_descriptor(index)
     if "manifest" in row and selected != row["manifest"]:
-        raise ImageError("PLATFORM_MISMATCH")
+        raise ImageError("AMD64_MANIFEST_MISMATCH")
     raw = fetch(f"{root}/manifests/{selected}", token)
-    image = exact_blob(raw, selected, size)
+    image = registry_blob(raw, selected, "AMD64_MANIFEST_MISMATCH", size)
     if image.get("schemaVersion") != 2 or image.get("mediaType") not in (
         OCI_MANIFEST,
         DOCKER_MANIFEST,
     ):
         raise ImageError("INVALID_MANIFEST")
+    if not isinstance(image.get("config"), dict):
+        raise ImageError("INVALID_REGISTRY_RESPONSE")
     config, size = descriptor(image["config"])
     if "config" in row and config != row["config"]:
         raise ImageError("CONFIG_MISMATCH")
     raw = fetch(f"{root}/blobs/{config}", token)
-    config_data = exact_blob(raw, config, size)
+    config_data = registry_blob(raw, config, "CONFIG_MISMATCH", size)
     platform(config_data)
+    if name in {"jre_alpine", "jre_ubi"}:
+        java_release(config_data, tag)
     evidence = {"index": index_id, "manifest": selected, "config": config}
     if "index" not in row:
         env = config_data["config"]["Env"]
