@@ -61,19 +61,109 @@ archive=$(sed -n 's/^CDC_INFRA_ARCHIVES_DIR=//p' "$scratch/build.env")
   die ARCHIVE_SCOPE
 for name in kafka connect; do
   ref=$(python3 scripts/cdc_infrastructure_images.py local-tag "$name" archive)
-  id=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["config"])' \
-    "$archive/$name.json")
-  [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] || die ARCHIVE_ID
-  manifest=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["manifest"])' \
-    "$archive/$name.json")
-  [[ "$manifest" =~ ^sha256:[0-9a-f]{64}$ ]] || die ARCHIVE_MANIFEST
+  mapfile -t evidence < <(python3 -I - "$archive/$name.json" <<'PY2'
+import json
+import sys
+from pathlib import Path
+
+receipt = json.loads(Path(sys.argv[1]).read_bytes())
+for key in ("archive_sha256", "manifest", "config"):
+    print(receipt[key])
+PY2
+  )
+  [[ ${#evidence[@]} == 3 ]] || die ARCHIVE_RECEIPT
+  archive_sha=${evidence[0]}
+  manifest=${evidence[1]}
+  config=${evidence[2]}
+  for digest in "$archive_sha" "$manifest" "$config"; do
+    [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || die ARCHIVE_RECEIPT
+  done
+  # Recheck the complete archive: identity, index, exact manifest->config
+  # descriptor, config platform, and every referenced layer and diff ID.
+  python3 scripts/cdc_infrastructure_images.py archive "$archive/$name.tar" \
+    --sha256 "${archive_sha#sha256:}" --manifest "$manifest" \
+    --config "$config" >/dev/null || die ARCHIVE_LINKAGE
   "${docker_args[@]}" python3 scripts/cdc_infrastructure_images.py \
-    inspect-local "$ref" --manifest "$manifest" || die ENGINE_MANIFEST
-  actual=$("${docker_args[@]}" docker --context default image inspect \
-    --format '{{.Id}} {{.Os}}/{{.Architecture}}' "$ref")
-  [[ "$actual" == "$id linux/amd64" ]] || die ENGINE_ID
+    inspect-local "$ref" --manifest "$manifest" || die ENGINE_TAG_MANIFEST
+  observed=$("${docker_args[@]}" docker --context default image inspect \
+    --format '{{json .Id}} {{json .Os}} {{json .Architecture}} {{json .Descriptor}}' \
+    "$ref" 2>/dev/null) || die ENGINE_TARGET_INSPECT
+  identity=$(python3 -I - "$archive/$name.tar" "$manifest" "$config" \
+    3<<<"$observed" <<'PY2'
+import hashlib
+import json
+import os
+import re
+import sys
+import tarfile
+from pathlib import Path
+
+
+def identify(observed, manifest, config, index):
+    """Require an immutable known target with strict Docker platform fields."""
+    decoder = json.JSONDecoder()
+    values = []
+    for _ in range(4):
+        data, end = decoder.raw_decode(observed.lstrip())
+        values.append(data)
+        observed = observed.lstrip()[end:]
+    if observed.strip():
+        raise ValueError("ENGINE_TARGET_FORMAT")
+    ident, os_name, arch, desc = values
+    if (
+        not isinstance(ident, str)
+        or not re.fullmatch(r"sha256:[0-9a-f]{64}", ident)
+        or (os_name, arch) != ("linux", "amd64")
+    ):
+        raise ValueError("ENGINE_TARGET_PLATFORM")
+    if ident == config and desc is None:
+        return ident, "config"
+    media = {
+        manifest: ("application/vnd.oci.image.manifest.v1+json", "manifest"),
+        index: ("application/vnd.oci.image.index.v1+json", "index"),
+    }.get(ident)
+    if (
+        media is None
+        or not isinstance(desc, dict)
+        or (desc.get("digest"), desc.get("mediaType")) != (ident, media[0])
+    ):
+        raise ValueError("ENGINE_TARGET_NOT_ARCHIVE")
+    plat = desc.get("platform")
+    if plat is not None and (
+        not isinstance(plat, dict)
+        or (plat.get("os"), plat.get("architecture")) != ("linux", "amd64")
+    ):
+        raise ValueError("ENGINE_DESCRIPTOR_PLATFORM")
+    return ident, media[1]
+
+
+try:
+    path, manifest, config = sys.argv[1:]
+    # The full archive validator above already requires one exact manifest.
+    # Hash the raw outer index; never accept an unrelated Store index.
+    with tarfile.open(Path(path), mode="r:") as archive:
+        names = [m for m in archive if m.name in ("index.json", "./index.json")]
+        if len(names) != 1 or not 0 < names[0].size <= 4 * 1024 * 1024:
+            raise ValueError("ARCHIVE_INDEX_UNVERIFIED")
+        with archive.extractfile(names[0]) as stream:
+            index = "sha256:" + hashlib.sha256(stream.read()).hexdigest()
+    with os.fdopen(3, encoding="utf-8") as stream:
+        observed = stream.read(16385)
+    if len(observed) > 16384:
+        raise ValueError("ENGINE_TARGET_FORMAT")
+    print(*identify(observed, manifest, config, index))
+except (OSError, ValueError, TypeError, tarfile.TarError):
+    sys.exit(1)
+PY2
+  ) || die ENGINE_TARGET_NOT_ARCHIVE
+  read -r id mode <<<"$identity"
+  # The scanner opens this exact ID, not the alias. Independently verify
+  # the scanner's lookup selects the same Linux/amd64 manifest beforehand.
+  "${docker_args[@]}" python3 scripts/cdc_infrastructure_images.py \
+    inspect-local "$id" --manifest "$manifest" || die ENGINE_ID_MANIFEST
   printf '%s\n' "$id" >> "$scratch/ids.txt"
-  printf 'CDC_IMAGE_IDENTITY_%s=%s %s\n' "$name" "$manifest" "$id"
+  printf 'CDC_IMAGE_IDENTITY_%s=%s %s %s %s\n' \
+    "$name" "$mode" "$manifest" "$config" "$id"
 done
 tool="$scratch/trivy.tgz"
 url="https://github.com/aquasecurity/trivy/releases/download"

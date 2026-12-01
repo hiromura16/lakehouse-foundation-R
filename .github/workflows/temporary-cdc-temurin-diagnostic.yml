@@ -43,7 +43,7 @@ jobs:
           set -Eeuo pipefail
           kit="$GITHUB_WORKSPACE/orchestration/tests/diagnostics"
           printf '%s  %s\n' \
-            b79f31610966b2e48f9d5694d4a8bdd2471cc87b2a0a0c6b84e0ccc8535f3818 "$kit/verify_cdc_temurin_images.sh" \
+            b042a1829727c9f516562e95046264610e7696cc2562cdb0493813a3a98d53fd "$kit/verify_cdc_temurin_images.sh" \
             def0bb0ea5dac1de9987272f968707704a47aa8a8931ce6052932a31de8be457 "$kit/fedora44_connect_supplement.py" \
             | sha256sum --check --status
           env -i "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" \
