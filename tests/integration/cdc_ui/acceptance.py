@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import re
+import socket
 import subprocess
 import time
 import urllib.error
@@ -24,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 UI = cdc_ui.REPOSITORY / "compose.cdc.ui.yaml"
 UI_MANIFEST = cdc_ui_scan.IMAGE.split("@", 1)[1]
 UI_REF = "ghcr.io/kafbat/kafka-ui@" + UI_MANIFEST
+INGRESS_SERVICE = "cdc-ui-ingress"
 BROKER = HERE / "compose.broker.yaml"
 SERVICE = "synthetic-broker"
 CLUSTER = "Foundation R CDC"
@@ -80,66 +82,151 @@ def wait_for(probe, label, timeout=90):
 
 def identity_diagnostic(code, ident, os_name=None, architecture=None):
     """公開済みdigest・既知のplatform以外を出力しない。"""
-    safe_id = ident if ident in (UI_MANIFEST, cdc_ui_scan.CONFIG) else "other"
+    safe_id = (
+        ident
+        if ident
+        in (
+            UI_MANIFEST,
+            cdc_ui_scan.CONFIG,
+            cdc_ui_scan.INGRESS_MANIFEST,
+            cdc_ui_scan.INGRESS_CONFIG,
+        )
+        else "other"
+    )
     safe_os = os_name if os_name == "linux" else "other"
     safe_arch = architecture if architecture in ("amd64", "arm64") else "other"
     return f"{code} id={safe_id} os={safe_os} arch={safe_arch}"
 
 
-def verify_pulled_identity(observed):
+def verify_pulled_identity(observed, *, ingress=False):
     """containerdのmanifest IDと従来ストアのconfig IDを個別に照合する。"""
+    manifest = cdc_ui_scan.INGRESS_MANIFEST if ingress else UI_MANIFEST
+    config = cdc_ui_scan.INGRESS_CONFIG if ingress else cdc_ui_scan.CONFIG
+    refs = cdc_ui_scan.INGRESS_REFS if ingress else {UI_REF}
     ident = observed.get("Id")
     descriptor = observed.get("Descriptor")
     os_name = observed.get("Os")
     architecture = observed.get("Architecture")
     label = identity_diagnostic(
-        "UI_EXACT_AMD64_DIGEST", ident, os_name, architecture
+        "INGRESS_EXACT_AMD64_DIGEST" if ingress else "UI_EXACT_AMD64_DIGEST",
+        ident,
+        os_name,
+        architecture,
     )
     require(
         (os_name, architecture) == ("linux", "amd64")
-        and UI_REF in (observed.get("RepoDigests") or [])
-        and ident in (UI_MANIFEST, cdc_ui_scan.CONFIG),
+        and isinstance(observed.get("RepoDigests"), list)
+        and bool(refs.intersection(observed["RepoDigests"]))
+        and ident in (manifest, config),
         label,
     )
     # manifest IDの場合は、Dockerが記録した実行manifestも必須。
     # config IDの従来ストアはdescriptorを公開しないことがある。
-    if ident == UI_MANIFEST or descriptor is not None:
+    if ident == manifest or descriptor is not None:
         try:
             require_manifest_descriptor(
-                descriptor, UI_MANIFEST, platform_required=False
+                descriptor, manifest, platform_required=False
             )
         except (ImageError, ValueError):
             raise AcceptanceError(label) from None
     return ident, descriptor is not None
 
 
-def verify_running_identity(observed, receipt, reference):
+def verify_running_identity(observed, receipt, reference, *, ingress=False):
     """実際に起動したサービスをpull済みの固定イメージと結合する。"""
+    manifest = cdc_ui_scan.INGRESS_MANIFEST if ingress else UI_MANIFEST
+    config = cdc_ui_scan.INGRESS_CONFIG if ingress else cdc_ui_scan.CONFIG
+    image = cdc_ui_scan.INGRESS_IMAGE if ingress else cdc_ui_scan.IMAGE
     ident = observed.get("Image")
     descriptor = observed.get("ImageManifestDescriptor")
     inspected_id, manifest_witness = receipt
-    label = identity_diagnostic("RUNNING_UI_ID", ident)
+    label = identity_diagnostic(
+        "RUNNING_INGRESS_ID" if ingress else "RUNNING_UI_ID", ident
+    )
     require(
-        reference == cdc_ui_scan.IMAGE
+        reference == image
         and observed.get("Config", {}).get("Image") == reference,
         label,
     )
     if descriptor is not None or manifest_witness:
         try:
             require_manifest_descriptor(
-                descriptor, UI_MANIFEST, platform_required=True
+                descriptor, manifest, platform_required=True
             )
         except (ImageError, ValueError):
             raise AcceptanceError(label) from None
-        require(ident in (UI_MANIFEST, cdc_ui_scan.CONFIG), label)
+        require(ident in (manifest, config), label)
     else:
-        require(ident == inspected_id == cdc_ui_scan.CONFIG, label)
+        require(ident == inspected_id == config, label)
+
+
+def port_scope(bindings):
+    """inspectの公開境界を固定ラベルへ要約する。"""
+    expected = {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": "18513"}]}
+    if bindings is None:
+        return "absent"
+    if not isinstance(bindings, dict):
+        return "other"
+    active = {
+        key: value
+        for key, value in bindings.items()
+        if value not in (None, [])
+    }
+    if active == expected:
+        return "loopback"
+    return "other" if active else "absent"
+
+
+def verify_port_publication(observed, result, *, unpublished=None):
+    """要求、実状態とdocker portの三つを照合する。"""
+    configured = port_scope(observed.get("HostConfig", {}).get("PortBindings"))
+    runtime = port_scope(observed.get("NetworkSettings", {}).get("Ports"))
+    lines = result.decode("ascii").splitlines()
+    if lines == ["8080/tcp -> 127.0.0.1:18513"]:
+        published = "loopback"
+    elif not lines:
+        published = "absent"
+    else:
+        published = "other"
+    expected = "absent" if unpublished else "loopback"
+    code = unpublished or "UI_LOOPBACK_ONLY"
+    require(
+        (configured, runtime, published) == (expected,) * 3,
+        f"{code} config={configured} runtime={runtime} live={published}",
+    )
+
+
+def verify_no_nonloopback_listener():
+    """runnerに割り当てられたIPv4アドレスで18513が開いていないことを確認。"""
+    addresses = json.loads(
+        subprocess.check_output(
+            ["ip", "-j", "-4", "address", "show", "scope", "global"],
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+    )
+    local = {
+        address["local"]
+        for interface in addresses
+        for address in interface.get("addr_info", [])
+        if address.get("family") == "inet"
+    }
+    require(bool(local), "UI_NONLOOPBACK_PROBE_UNAVAILABLE")
+    for host in local:
+        try:
+            with socket.create_connection((host, 18513), timeout=1):
+                raise AcceptanceError("UI_NONLOOPBACK_TRANSPORT_OPEN")
+        except OSError:
+            continue
 
 
 def check_scan(work):
     """通常起動と同じ判定で、正式な生JSONを照合する。"""
     return cdc_ui.selected_image(
-        "up", isolated_poc=True, scan_report=work / "scan.json"
+        "up",
+        isolated_poc=True,
+        scan_report=work / "scan.json",
+        ingress_report=work / "ingress-scan.json",
     )
 
 
@@ -243,6 +330,8 @@ class Fixture:
         self.project = f"r-cdc-ui-{run}-{attempt}"
         self.network = f"{self.project}-broker"
         self.client_network = f"{self.project}-browser"
+        self.edge_network = f"{self.project}-edge"
+        self.ingress_network = f"{self.project}-ingress"
         self.auth = work / "auth"
         runner = Path(os.environ["RUNNER_TEMP"]).resolve()
         require(
@@ -261,7 +350,7 @@ class Fixture:
             "CDC_UI_PORT": "18513",
         }
 
-    def docker(self, *args, stdin=None, timeout=120):
+    def docker(self, *args, stdin=None, timeout=120, label=None):
         """コマンド結果は検査用に返し、失敗内容や秘密を出さない。"""
         result = subprocess.run(
             ["docker", *args],
@@ -273,7 +362,9 @@ class Fixture:
             env=self.env,
             cwd=self.work,
         )
-        require(result.returncode == 0, "FIXTURE_DOCKER_COMMAND")
+        if label is None:
+            label = "FIXTURE_DOCKER_COMMAND"
+        require(result.returncode == 0, label)
         return result.stdout
 
     def compose(self, component, *args, stdin=None, timeout=120):
@@ -293,6 +384,7 @@ class Fixture:
             *args,
             stdin=stdin,
             timeout=timeout,
+            label=f"FIXTURE_{component.upper()}_{args[0].upper()}",
         )
 
     def kafka(self, tool, *args, stdin=None):
@@ -321,11 +413,15 @@ class Fixture:
             == f"{self.project}-{component}"
             and labels["com.docker.compose.service"] == service
             and set(inspected["NetworkSettings"]["Networks"])
-            == (
-                {self.network, self.client_network}
-                if component == "ui"
-                else {self.network}
-            ),
+            == {
+                SERVICE: {self.network},
+                "cdc-ui": {self.network, self.edge_network},
+                INGRESS_SERVICE: {
+                    self.edge_network,
+                    self.ingress_network,
+                    self.client_network,
+                },
+            }[service],
             "CONTAINER_SCOPE",
         )
         return inspected
@@ -339,8 +435,12 @@ class Fixture:
             json.dumps(
                 {
                     "services": {
-                        "cdc-ui": {
-                            "networks": ["r_cdc_broker", "fixture_browser"],
+                        INGRESS_SERVICE: {
+                            "networks": [
+                                "ui_edge",
+                                "ui_ingress",
+                                "fixture_browser",
+                            ],
                         },
                         "fixture-browser": {
                             "image": CLIENT_IMAGE,
@@ -370,6 +470,8 @@ class Fixture:
                     },
                     "networks": {
                         "r_cdc_broker": {"name": self.network},
+                        "ui_edge": {"name": self.edge_network},
+                        "ui_ingress": {"name": self.ingress_network},
                         "fixture_browser": {
                             "name": self.client_network,
                             "internal": True,
@@ -386,6 +488,12 @@ class Fixture:
         self.docker("pull", "--platform", "linux/amd64", image, timeout=300)
         observed = json.loads(self.docker("image", "inspect", image))[0]
         self.ui_receipt = verify_pulled_identity(observed)
+        reference = cdc_ui_scan.INGRESS_IMAGE
+        self.docker(
+            "pull", "--platform", "linux/amd64", reference, timeout=300
+        )
+        observed = json.loads(self.docker("image", "inspect", reference))[0]
+        self.ingress_receipt = verify_pulled_identity(observed, ingress=True)
 
     def cleanup(self):
         """自分が作成開始したプロジェクトだけを削除する。"""
@@ -442,7 +550,7 @@ class Fixture:
             "--wait",
             "--wait-timeout",
             "150",
-            "cdc-ui",
+            INGRESS_SERVICE,
             timeout=180,
         )
         ui = self.identify("ui", "cdc-ui")
@@ -451,11 +559,45 @@ class Fixture:
             ui["State"]["Health"]["Status"] == "healthy",
             "UI_HEALTH_STATUS",
         )
-        require(
-            ui["NetworkSettings"]["Ports"].get("8080/tcp")
-            == [{"HostIp": "127.0.0.1", "HostPort": "18513"}],
-            "UI_LOOPBACK_ONLY",
+        verify_port_publication(
+            ui,
+            self.docker("port", ui["Id"], label="UI_PORT_QUERY"),
+            unpublished="NO_UI_DIRECT_HOST_PORT",
         )
+        proxy = self.identify("ui", INGRESS_SERVICE)
+        verify_running_identity(
+            proxy,
+            self.ingress_receipt,
+            cdc_ui_scan.INGRESS_IMAGE,
+            ingress=True,
+        )
+        require(
+            proxy["State"]["Health"]["Status"] == "healthy", "INGRESS_HEALTH"
+        )
+        verify_port_publication(
+            proxy, self.docker("port", proxy["Id"], label="INGRESS_PORT_QUERY")
+        )
+        for name, internal in (
+            (self.network, True),
+            (self.edge_network, True),
+            (self.client_network, True),
+            (self.ingress_network, False),
+        ):
+            config = json.loads(
+                self.docker(
+                    "network", "inspect", name, label="FIXTURE_NETWORK"
+                )
+            )[0]
+            require(
+                config["Driver"] == "bridge"
+                and config["Internal"] is internal,
+                "FIXTURE_NETWORK_ISOLATION",
+            )
+        require(
+            Client().request("/actuator/health")[0] == 200,
+            "UI_LOOPBACK_TRANSPORT",
+        )
+        verify_no_nonloopback_listener()
 
 
 def matching_cluster(client):
@@ -569,7 +711,7 @@ def anonymous_blocked(client):
 
 def browser_probe(private_path):
     """専用クライアントの名前空間でブラウザー相当の正常系を確認する。"""
-    url = "http://cdc-ui:8080"
+    url = "http://cdc-ui-ingress:8080"
     anonymous_blocked(Client(url))
     client, _ = authenticate(private_path, url)
     wait_for(lambda: matching_cluster(client), "ISOLATED_BROWSER_CLUSTER")
@@ -597,9 +739,10 @@ def acceptance(fixture, image):
             "1",
         )
     broker = fixture.identify("broker", SERVICE)
-    require(
-        not any((broker["NetworkSettings"].get("Ports") or {}).values()),
-        "NO_BROKER_OR_CONTROLLER_HOST_PORT",
+    verify_port_publication(
+        broker,
+        fixture.docker("port", broker["Id"], label="BROKER_PORT_QUERY"),
+        unpublished="NO_BROKER_OR_CONTROLLER_HOST_PORT",
     )
     fixture.activate_ui()
     anonymous_blocked(Client())
@@ -679,7 +822,7 @@ def acceptance(fixture, image):
     )
     wait_for(lambda: matching_cluster(client), "UI_RESTART_CLUSTER")
     require(client.json(section)["name"] == TOPIC, "UI_RESTART_TOPIC")
-    fixture.compose("ui", "stop", "cdc-ui")
+    fixture.compose("ui", "stop", INGRESS_SERVICE, "cdc-ui")
     marker = b"synthetic-while-ui-stopped"
     fixture.kafka(
         "kafka-console-producer", "--topic", TOPIC, stdin=marker + b"\n"

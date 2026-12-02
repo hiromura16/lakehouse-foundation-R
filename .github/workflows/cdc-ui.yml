@@ -48,7 +48,13 @@ jobs:
             --ignorefile /dev/null --pkg-types os,library --image-src remote \
             --platform linux/amd64 --scanners vuln --list-all-pkgs \
             --format json --output "$work/scan.json" "$ref"
-          chmod 600 "$work/scan.json"
+          ingress_ref=$(python3 -c 'from scripts.cdc_ui_scan import INGRESS_SCAN_REF; print(INGRESS_SCAN_REF)')
+          env -i PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work" \
+            "$work/trivy" image --config "" --cache-dir "$work/cache" \
+            --ignorefile /dev/null --pkg-types os,library --image-src remote \
+            --platform linux/amd64 --scanners vuln --list-all-pkgs \
+            --format json --output "$work/ingress-scan.json" "$ingress_ref"
+          chmod 600 "$work/scan.json" "$work/ingress-scan.json"
           python3 -m tests.integration.cdc_ui.acceptance scan "$work"
       - name: 正常系を合成Kafkaと認証付きUIで確認
         shell: bash

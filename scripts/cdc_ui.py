@@ -12,9 +12,9 @@ import subprocess
 from pathlib import Path
 
 if __package__:
-    from .cdc_ui_scan import ScanRejected, validate_scan
+    from .cdc_ui_scan import ScanRejected, validate_ingress_scan, validate_scan
 else:
-    from cdc_ui_scan import ScanRejected, validate_scan
+    from cdc_ui_scan import ScanRejected, validate_ingress_scan, validate_scan
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 IMAGE_LOCK = REPOSITORY / "infra" / "cdc-ui" / "image.lock.json"
@@ -113,7 +113,9 @@ def compose_environment(directory, source):
     }
 
 
-def selected_image(action, *, scan_report=None, isolated_poc=False):
+def selected_image(
+    action, *, scan_report=None, ingress_report=None, isolated_poc=False
+):
     """固定候補を検査し、未承認のイメージでは起動させない。"""
     record = json.loads(IMAGE_LOCK.read_text(encoding="utf-8"))
     image = record["image"]
@@ -127,14 +129,19 @@ def selected_image(action, *, scan_report=None, isolated_poc=False):
     ):
         raise ValueError("イメージの固定情報が不正です。")
     if action == "up":
-        if not isolated_poc or scan_report is None:
+        if not isolated_poc or scan_report is None or ingress_report is None:
             raise ImageNotApproved("隔離PoCの明示と検査証跡が必要です。")
         try:
-            private_path(scan_report, directory=False)
-            if scan_report.stat().st_size > 8 * 1024 * 1024:
-                raise ScanRejected("検査証跡のサイズが上限を超えています。")
-            report = json.loads(scan_report.read_text(encoding="utf-8"))
-            validate_scan(record, report)
+            reports = []
+            for path in (scan_report, ingress_report):
+                private_path(path, directory=False)
+                if path.stat().st_size > 8 * 1024 * 1024:
+                    raise ScanRejected(
+                        "検査証跡のサイズが上限を超えています。"
+                    )
+                reports.append(json.loads(path.read_text(encoding="utf-8")))
+            validate_scan(record, reports[0])
+            validate_ingress_scan(reports[1])
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             raise ImageNotApproved(
                 "イメージの検査証跡が不適合です。"
@@ -154,6 +161,7 @@ def main(argv=None):
         default=Path.home() / ".config" / "lakehouse-foundation-r" / "cdc-ui",
     )
     parser.add_argument("--scan-report", type=Path)
+    parser.add_argument("--ingress-scan-report", type=Path)
     parser.add_argument("--isolated-poc", action="store_true")
     options = parser.parse_args(argv)
     try:
@@ -165,6 +173,7 @@ def main(argv=None):
         environment["CDC_UI_IMAGE"] = selected_image(
             options.action,
             scan_report=options.scan_report,
+            ingress_report=options.ingress_scan_report,
             isolated_poc=options.isolated_poc,
         )
     except FileExistsError:
@@ -179,7 +188,14 @@ def main(argv=None):
         parser.exit(2, "CDC UIのローカル設定を確認してください。\n")
     actions = {
         "check": ["config", "--quiet"],
-        "up": ["up", "-d", "--wait", "--wait-timeout", "180", "cdc-ui"],
+        "up": [
+            "up",
+            "-d",
+            "--wait",
+            "--wait-timeout",
+            "180",
+            "cdc-ui-ingress",
+        ],
         "ps": ["ps", "cdc-ui"],
         "stop": ["down"],
     }

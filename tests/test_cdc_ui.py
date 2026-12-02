@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import yaml
 
-from scripts import cdc_ui
+from scripts import cdc_ui, cdc_ui_scan
 
 
 class PrivateCredentialsTest(unittest.TestCase):
@@ -117,27 +117,33 @@ class OverlayTest(unittest.TestCase):
         """KafkaまたはConnectを管理対象として定義しない。"""
         file = cdc_ui.REPOSITORY / "compose.cdc.ui.yaml"
         configured = yaml.safe_load(file.read_text(encoding="utf-8"))
-        self.assertEqual(set(configured["services"]), {"cdc-ui"})
-        self.assertEqual(configured["name"], "foundation-r-cdc-ui")
         self.assertEqual(
-            configured["networks"],
-            {
-                "r_cdc_broker": {
-                    "external": True,
-                    "name": "foundation-r-cdc-stage3_broker",
-                },
-            },
+            set(configured["services"]), {"cdc-ui", "cdc-ui-ingress"}
         )
+        self.assertEqual(configured["name"], "foundation-r-cdc-ui")
+        networks = configured["networks"]
+        self.assertEqual(
+            networks["r_cdc_broker"],
+            {"external": True, "name": "foundation-r-cdc-stage3_broker"},
+        )
+        self.assertIs(networks["ui_edge"]["internal"], True)
+        self.assertNotIn("internal", networks["ui_ingress"])
         self.assertNotIn("volumes", configured)
         service = configured["services"]["cdc-ui"]
-        self.assertEqual(service["networks"], ["r_cdc_broker"])
+        self.assertEqual(service["networks"], ["r_cdc_broker", "ui_edge"])
         self.assertEqual(service["platform"], "linux/amd64")
         self.assertTrue(service["image"].startswith("${CDC_UI_IMAGE:?"))
         self.assertRegex(
             cdc_ui.selected_image("check"), r"@sha256:[a-f0-9]{64}$"
         )
+        self.assertNotIn("ports", service)
+        ingress = configured["services"]["cdc-ui-ingress"]
+        self.assertEqual(ingress["image"], cdc_ui_scan.INGRESS_IMAGE)
+        self.assertEqual(ingress["networks"], ["ui_edge", "ui_ingress"])
+        self.assertIs(ingress["read_only"], True)
+        self.assertNotIn("environment", ingress)
         self.assertEqual(
-            service["ports"],
+            ingress["ports"],
             ["${LAKEHOUSE_BIND_IP:-127.0.0.1}:${CDC_UI_PORT:-18513}:8080"],
         )
         (mount,) = service["volumes"]

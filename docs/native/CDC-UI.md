@@ -17,14 +17,15 @@
 Kafbat UIは、Foundation RのKafkaだけをブラウザーで確認・操作する管理者向けツールです。CDC基盤に重ねず、別のComposeプロジェクト `foundation-r-cdc-ui` で起動します。
 
 ```text
-管理ブラウザー → cdc-ui（ログイン必須、ホスト18513 → コンテナ8080）
+管理ブラウザー → cdc-ui-ingress（ホスト18513 → コンテナ8080）
+                         → cdc-ui（ログイン必須、内部8080のみ）
                        ↓ Kafka内部通信
                      stage3-broker:9092 ← Connect・CDC Consumer
 ```
 
 この構成は認証付きの内部LANに限定する短期PoC専用です。外部公開、本番、全社展開、恒久運用には使いません。起動には下記の固定イメージだけを対象にした新しいTrivy証跡が必要です。
 
-接続先は既存の外部ネットワーク `foundation-r-cdc-stage3_broker` にある `stage3-broker:9092` だけです。無印側のコンテナ、ネットワーク、ボリュームや資格情報は使いません。Kafka 9092、controller 9093、Connect REST 8083は追加公開しません。Connect管理画面はこの初版の対象外です。
+接続先は既存の外部ネットワーク `foundation-r-cdc-stage3_broker` にある `stage3-broker:9092` だけです。無印側のコンテナ、ネットワーク、ボリュームや資格情報は使いません。Kafka 9092、controller 9093、Connect REST 8083は追加公開しません。 Dockerの内部ネットワークだけではホストへ公開できないため、入口は固定宛先のnginx経由です。Kafbatは外向き通信のないbroker・UI間閉域にのみ参加します。入口は別のブリッジに接続し、brokerネットワークに参加せず、Git外の認証ファイルを持ちません。Connect管理画面はこの初版の対象外です。
 
 ## 準備、起動、停止
 
@@ -55,6 +56,13 @@ env -i PATH=/usr/bin:/bin HOME="$scan_dir" TMPDIR="$scan_dir" \
   --ignorefile /dev/null --pkg-types os,library --image-src remote \
   --platform linux/amd64 --scanners vuln --list-all-pkgs --format json \
   --output "$scan_dir/scan.json" "ghcr.io/kafbat/kafka-ui@$digest"
+ingress_digest="sha256:0616b208d25086f7a903e993626c56193787307fec4423bf7d3ce77194d2b1c5"
+env -i PATH=/usr/bin:/bin HOME="$scan_dir" TMPDIR="$scan_dir" \
+  "$trivy_bin" image --config "" --cache-dir "$scan_dir/cache" \
+  --ignorefile /dev/null --pkg-types os,library --image-src remote \
+  --platform linux/amd64 --scanners vuln --list-all-pkgs --format json \
+  --output "$scan_dir/ingress-scan.json" "docker.io/library/nginx@$ingress_digest"
+chmod 600 "$scan_dir/scan.json" "$scan_dir/ingress-scan.json"
 ```
 
 スキャン完了後、隔離されたインターフェースまたはファイアウォールでアクセス元を制限し、外部公開がないことを実機で確認してから、同じシェルで起動します。`--isolated-poc` は運用者が境界を確認したことの申告であり、スクリプトがネットワーク分離を証明するものではありません。
@@ -62,7 +70,8 @@ env -i PATH=/usr/bin:/bin HOME="$scan_dir" TMPDIR="$scan_dir" \
 **Bash / Zsh共通**
 
 ```bash
-python3 scripts/cdc_ui.py up --isolated-poc --scan-report "$scan_dir/scan.json"
+python3 scripts/cdc_ui.py up --isolated-poc --scan-report "$scan_dir/scan.json" \
+  --ingress-scan-report "$scan_dir/ingress-scan.json"
 ```
 
 既定のアクセス先は `http://127.0.0.1:18513` です。別端末からのみ使う隔離LANのPoCでは、ホスト側のGit管理外設定に `LAKEHOUSE_BIND_IP=0.0.0.0` を設定し、起動スクリプトの環境に渡します。`http://<VMのLANアドレス>:18513` に接続します。必要なら `CDC_UI_PORT` を変更できます。明示しない環境変数はローカル既定に戻り、リポジトリの `.env` は読まれません。運用の起動・停止は同じ設定で行ってください。
@@ -88,7 +97,7 @@ python3 scripts/cdc_ui.py up --isolated-poc --scan-report "$scan_dir/scan.json"
 
 - UI停止はUI専用Composeだけに作用し、Kafka、Connect、Connector、Consumerは停止しません。UI停止後も合成CDCの変更が流れることを隔離受入で確認します。
 - UIのクラスタ設定はComposeにあり、再起動後も同じです。永続ボリュームは追加しません。復旧に必要なUI用のGit外ファイルは認証ファイルとサイトのbind設定です。認証ファイルのバックアップは暗号化し、復元時に所有者と0700／0600を確認します。brokerデータのバックアップは既存CDC基盤側で管理します。
-- `python3 scripts/cdc_ui.py check` で設定を検証します。Docker上で `cdc-ui` の接続先が専用networkだけ、追加ホスト公開が18513だけ、無印のリソースが参照されないことを確認します。
+- `python3 scripts/cdc_ui.py check` で設定を検証します。Docker上で `cdc-ui` の接続先が専用brokerとUI間閉域だけ、追加ホスト公開が入口の18513だけ、無印のリソースが参照されないことを確認します。
 - v1.5.0には[上流が公表した重大な脆弱性](https://github.com/kafbat/kafka-ui/security/advisories/GHSA-g5jv-4pv5-fwjq)があります。対象候補は修正版v1.5.1の固定linux/amd64 manifestだけです。上流の修正とは別に、TrivyがSpring WebFlux 6.2.19に報告するCVE-2026-47890とCVE-2026-47892の2件を、短期PoCの残留リスクとして個別に扱います。評価を変更したり、スキャナーから除外したりしません。照合したイメージ・設定digest、OSとJAR両方の証跡、24時間以内の検査を要求し、別のCRITICAL、重大度不明、証跡の欠落を拒否します。証跡の作成元や最新のDBは運用者も確認してください。
 - [CISA KEVカタログ](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)の2026-12-03 JST確認では両IDの掲載はありませんでした。未掲載という結果だけで悪用や安全性の有無は判断できません。掲載された場合は運用を中断して更新を検討し、[Kafbatの新しい公式リリース](https://github.com/kafbat/kafka-ui/releases)や公開範囲・利用目的の変更があった場合も再評価します。
 

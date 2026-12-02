@@ -104,3 +104,44 @@ class CdcUiScanTest(unittest.TestCase):
         findings[0]["PkgName"] = "another-pkg"
         with self.assertRaises(cdc_ui_scan.ScanRejected):
             cdc_ui_scan.validate_scan(self.record, self.report, now=self.now)
+
+
+class IngressScanTest(unittest.TestCase):
+    """入口にはKafbatの限定例外を適用しない。"""
+
+    def setUp(self):
+        """正常な入口OSの合成証跡を用意する。"""
+        self.now = datetime(2026, 12, 3, 0, tzinfo=UTC)
+        self.report = {
+            "SchemaVersion": 2,
+            "Trivy": {"Version": "0.76.2"},
+            "ArtifactType": "container_image",
+            "ArtifactName": cdc_ui_scan.INGRESS_SCAN_REF,
+            "CreatedAt": "2026-12-02T23:50:00Z",
+            "Metadata": {
+                "RepoDigests": [cdc_ui_scan.INGRESS_SCAN_REF],
+                "ImageID": cdc_ui_scan.INGRESS_CONFIG,
+                "ImageConfig": {"os": "linux", "architecture": "amd64"},
+                "OS": {"Family": "alpine", "Name": "3.24.4"},
+            },
+            "Results": [
+                {
+                    "Class": "os-pkgs",
+                    "Type": "alpine",
+                    "Packages": [{"Name": "nginx", "Version": "fixture"}],
+                },
+            ],
+        }
+
+    def test_strict_ingress_pass_and_no_exceptions(self):
+        """別コンポーネントの重大・不明は不合格にする。"""
+        cdc_ui_scan.validate_ingress_scan(self.report, now=self.now)
+        for severity in ("CRITICAL", "UNKNOWN"):
+            self.report["Results"][0]["Vulnerabilities"] = [
+                {"VulnerabilityID": "CVE-2026-47890", "Severity": severity},
+            ]
+            with self.subTest(severity=severity):
+                with self.assertRaises(cdc_ui_scan.ScanRejected):
+                    cdc_ui_scan.validate_ingress_scan(
+                        self.report, now=self.now
+                    )

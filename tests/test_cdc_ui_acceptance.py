@@ -167,3 +167,48 @@ class ImageIdentityTest(unittest.TestCase):
                 }
             )
         self.assertNotIn("fixture-private-string", str(caught.exception))
+
+
+class PortScopeTest(unittest.TestCase):
+    """宣言されたmappingと実在するmappingを区別する。"""
+
+    def setUp(self):
+        """Docker inspectとportの形式の合成値を用意する。"""
+        self.bind = {
+            "8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": "18513"}]
+        }
+        self.inspect = {
+            "HostConfig": {"PortBindings": self.bind},
+            "NetworkSettings": {"Ports": {**self.bind, "80/tcp": None}},
+        }
+        self.live = b"8080/tcp -> 127.0.0.1:18513\n"
+
+    def test_loopback_verified(self):
+        """明示ループバックにのみ実マッピングがある。"""
+        ui.verify_port_publication(self.inspect, self.live)
+
+    def test_internal_only_recorded_not_published(self):
+        """内部bridgeで宣言だけが残る状態は拒否する。"""
+        self.inspect["NetworkSettings"]["Ports"] = {"8080/tcp": None}
+        with self.assertRaisesRegex(
+            ui.AcceptanceError, "config=loopback runtime=absent live=absent"
+        ):
+            ui.verify_port_publication(self.inspect, b"")
+
+    def test_unpublished_needs_all_three(self):
+        """UI本体とbrokerは宣言も実マッピングも持たない。"""
+        empty = {
+            "HostConfig": {"PortBindings": {}},
+            "NetworkSettings": {"Ports": {"8080/tcp": None}},
+        }
+        ui.verify_port_publication(empty, b"", unpublished="NO_DIRECT_PORT")
+        with self.assertRaisesRegex(ui.AcceptanceError, "NO_DIRECT_PORT"):
+            ui.verify_port_publication(
+                empty, self.live, unpublished="NO_DIRECT_PORT"
+            )
+
+    def test_broad_live_mapping_fails(self):
+        """0.0.0.0や追加ポートが実際に公開されると拒否する。"""
+        broad = b"8080/tcp -> 0.0.0.0:18513\n"
+        with self.assertRaises(ui.AcceptanceError):
+            ui.verify_port_publication(self.inspect, broad)

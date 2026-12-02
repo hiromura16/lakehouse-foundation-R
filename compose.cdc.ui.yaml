@@ -26,8 +26,6 @@ services:
       JAVA_OPTS: -XX:MaxRAMPercentage=55.0
       NO_PROXY: "${CDC_UI_NO_PROXY:?run scripts/cdc_ui.py}"
       no_proxy: "${CDC_UI_NO_PROXY_LOWER:?run scripts/cdc_ui.py}"
-    ports:
-      - "${LAKEHOUSE_BIND_IP:-127.0.0.1}:${CDC_UI_PORT:-18513}:8080"
     volumes:
       - type: bind
         source: "${CDC_UI_AUTH_FILE:?run scripts/cdc_ui.py init}"
@@ -35,7 +33,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
-    networks: [r_cdc_broker]
+    networks: [r_cdc_broker, ui_edge]
     healthcheck:
       test: [CMD, wget, '-Y', 'off', '-q', '-O', /dev/null, 'http://127.0.0.1:8080/actuator/health']
       interval: 15s
@@ -45,7 +43,48 @@ services:
     logging:
       driver: json-file
       options: {max-size: 10m, max-file: '3'}
+  cdc-ui-ingress:
+    image: docker.io/library/nginx:stable-alpine@sha256:0616b208d25086f7a903e993626c56193787307fec4423bf7d3ce77194d2b1c5
+    platform: linux/amd64
+    user: '101:101'
+    read_only: true
+    entrypoint: [nginx, -g, 'daemon off;']
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.25
+    mem_limit: 64m
+    depends_on:
+      cdc-ui:
+        condition: service_healthy
+    ports:
+      - "${LAKEHOUSE_BIND_IP:-127.0.0.1}:${CDC_UI_PORT:-18513}:8080"
+    volumes:
+      - type: bind
+        source: ./infra/cdc-ui/ingress.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=16777216,mode=1777
+    networks: [ui_edge, ui_ingress]
+    healthcheck:
+      test: [CMD, wget, '-Y', 'off', '-q', '-O', /dev/null, 'http://127.0.0.1:8080/actuator/health']
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
 networks:
+  ui_edge:
+    internal: true
+  ui_ingress:
+    driver: bridge
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: nat
   r_cdc_broker:
     name: foundation-r-cdc-stage3_broker
     external: true

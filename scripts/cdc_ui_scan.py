@@ -9,6 +9,15 @@ IMAGE = (
 CONFIG = (
     "sha256:cfa41d562775ac133c5f2b55683bdc73f6075435cf67c39013552b42dbe0cf1b"
 )
+INGRESS_MANIFEST = (
+    "sha256:0616b208d25086f7a903e993626c56193787307fec4423bf7d3ce77194d2b1c5"
+)
+INGRESS_CONFIG = (
+    "sha256:0f08911480c0dd1430bf13985cd24b372c3d7e4a5e2e81856e8cfdc6f420a60f"
+)
+INGRESS_IMAGE = "docker.io/library/nginx:stable-alpine@" + INGRESS_MANIFEST
+INGRESS_SCAN_REF = "docker.io/library/nginx@" + INGRESS_MANIFEST
+INGRESS_REFS = frozenset({INGRESS_SCAN_REF, "nginx@" + INGRESS_MANIFEST})
 INDEX = (
     "sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1"
 )
@@ -104,3 +113,37 @@ def validate_scan(record, report, *, now=None):
                 )
                 accepted.add(cve)
     require(seen == expected and accepted == IDS)
+
+
+def validate_ingress_scan(report, *, now=None):
+    """固定NginxのOS証跡を検査し、例外なしで重大・不明を拒否する。"""
+    meta = report["Metadata"]
+    results = report["Results"]
+    created = datetime.fromisoformat(report["CreatedAt"])
+    now = now or datetime.now(UTC)
+    require(
+        report["SchemaVersion"] == 2
+        and report["Trivy"]["Version"] == "0.76.2"
+        and report["ArtifactType"] == "container_image"
+        and report["ArtifactName"] in INGRESS_REFS
+        and bool(INGRESS_REFS.intersection(meta["RepoDigests"]))
+        and meta["ImageID"] == INGRESS_CONFIG
+        and meta["ImageConfig"]["os"] == "linux"
+        and meta["ImageConfig"]["architecture"] == "amd64"
+        and meta["OS"]["Family"] == "alpine"
+        and meta["OS"]["Name"] == "3.24.4"
+        and meta["OS"].get("EOSL", False) is False
+        and created.tzinfo is not None
+        and now - timedelta(hours=24) <= created <= now
+        and isinstance(results, list)
+        and len(results) == 1
+    )
+    (result,) = results
+    require(
+        (result["Class"], result["Type"]) == ("os-pkgs", "alpine")
+        and bool(result["Packages"])
+        and any(p["Name"] == "nginx" for p in result["Packages"])
+    )
+    findings = result.get("Vulnerabilities", [])
+    require(isinstance(findings, list))
+    require(all(v["Severity"] in {"LOW", "MEDIUM", "HIGH"} for v in findings))
