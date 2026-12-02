@@ -422,6 +422,21 @@
       "status": "active"
     },
     {
+      "path": "docs/native/CDC-UI.md",
+      "title": "Foundation R CDCのKafka管理画面（PoC）",
+      "purpose": "独立した管理UIの認証付き構成と隔離受入の条件を説明する。",
+      "audience": [
+        "CDC基盤の運用担当者"
+      ],
+      "when_to_use": "Foundation R専用Kafkaのtopic・offset・lagをPoCで確認するとき。",
+      "category": "05 運用・検証",
+      "prerequisites": [
+        "docs/reviews/cdc-infrastructure.md"
+      ],
+      "next": [],
+      "status": "active"
+    },
+    {
       "path": "docs/native/CDC-SHADOW.md",
       "title": "標準CDCのRawから隔離復元する",
       "purpose": "汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。",

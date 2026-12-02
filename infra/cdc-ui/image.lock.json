@@ -1,0 +1,11 @@
+{
+  "image": "ghcr.io/kafbat/kafka-ui:v1.5.1@sha256:c27b26c5f42cb3c9dca61c0f05dbd7cde1854b0f82f0c7536f2946f753d72063",
+  "platform": "linux/amd64",
+  "index": "sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1",
+  "config": "sha256:cfa41d562775ac133c5f2b55683bdc73f6075435cf67c39013552b42dbe0cf1b",
+  "approval": "isolated-poc-exception",
+  "excepted_cves": [
+    "CVE-2026-47890",
+    "CVE-2026-47892"
+  ]
+}

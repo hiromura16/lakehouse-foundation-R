@@ -1,0 +1,103 @@
+# Foundation R CDCのKafka管理画面（PoC）
+
+<!-- doc-purpose:start -->
+> **役割:** 独立した管理UIの認証付き構成と隔離受入の条件を説明する。
+>
+> **対象読者:** CDC基盤の運用担当者
+>
+> **読むタイミング:** Foundation R専用Kafkaのtopic・offset・lagをPoCで確認するとき。
+>
+> **前提となる資料:** [Foundation R CDC Infrastructure](<../reviews/cdc-infrastructure.md>)
+>
+> **次に読む資料:** 目的別一覧から必要な資料を選びます。
+>
+> **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
+<!-- doc-purpose:end -->
+
+Kafbat UIは、Foundation RのKafkaだけをブラウザーで確認・操作する管理者向けツールです。CDC基盤に重ねず、別のComposeプロジェクト `foundation-r-cdc-ui` で起動します。
+
+```text
+管理ブラウザー → cdc-ui（ログイン必須、ホスト18513 → コンテナ8080）
+                       ↓ Kafka内部通信
+                     stage3-broker:9092 ← Connect・CDC Consumer
+```
+
+この構成は認証付きの内部LANに限定する短期PoC専用です。外部公開、本番、全社展開、恒久運用には使いません。起動には下記の固定イメージだけを対象にした新しいTrivy証跡が必要です。
+
+接続先は既存の外部ネットワーク `foundation-r-cdc-stage3_broker` にある `stage3-broker:9092` だけです。無印側のコンテナ、ネットワーク、ボリュームや資格情報は使いません。Kafka 9092、controller 9093、Connect REST 8083は追加公開しません。Connect管理画面はこの初版の対象外です。
+
+## 準備、起動、停止
+
+[CDC基盤の分離運用](../reviews/cdc-infrastructure.md)に従ってFoundation R CDCだけを先に起動します。UI起動はネットワークやKafkaを新規作成しません。以下は非rootのDocker利用者で実行します。
+
+**Bash / Zsh共通**
+
+```bash
+python3 scripts/cdc_ui.py init
+python3 scripts/cdc_ui.py check
+python3 scripts/cdc_ui.py ps
+python3 scripts/cdc_ui.py stop
+```
+
+`init` は `~/.config/lakehouse-foundation-r/cdc-ui/`（0700）に専用の `auth.properties`（0600）を作ります。生成済みのファイルは上書きせず、資格情報は環境変数や標準出力に展開しません。安全なローカル画面でこのファイルを開き、`spring.security.user.name` と `spring.security.user.password` に記載された値でログインしてください。画面共有、CIログ、Gitに貼らないでください。
+
+運用者は配布元とチェックサムを確認したTrivy 0.76.2を使用します。既存の設定やキャッシュを読み込まないよう、新しい0700の作業ディレクトリを作り、環境を初期化して下記を実行します。ignoreやseverityの絞り込みは使わず、OSとJARの両方を最新の脆弱性DB／Java DBで検査します。失敗時に古い証跡を転用せず、正常終了時の生JSON（0600）を改変せず保管してください。このJSONの型・内容の照合は署名や実行証明の検証ではありません。ツールおよびDBの出所と検査の正常終了は運用者が確認します。
+
+**Bash / Zsh共通**
+
+```bash
+umask 077
+trivy_bin="$(command -v trivy)"
+scan_dir="$(mktemp -d "$HOME/.config/lakehouse-foundation-r/cdc-ui/scan.XXXXXXXX")"
+digest="sha256:c27b26c5f42cb3c9dca61c0f05dbd7cde1854b0f82f0c7536f2946f753d72063"
+env -i PATH=/usr/bin:/bin HOME="$scan_dir" TMPDIR="$scan_dir" \
+  "$trivy_bin" image --config "" --cache-dir "$scan_dir/cache" \
+  --ignorefile /dev/null --pkg-types os,library --image-src remote \
+  --platform linux/amd64 --scanners vuln --list-all-pkgs --format json \
+  --output "$scan_dir/scan.json" "ghcr.io/kafbat/kafka-ui@$digest"
+```
+
+スキャン完了後、隔離されたインターフェースまたはファイアウォールでアクセス元を制限し、外部公開がないことを実機で確認してから、同じシェルで起動します。`--isolated-poc` は運用者が境界を確認したことの申告であり、スクリプトがネットワーク分離を証明するものではありません。
+
+**Bash / Zsh共通**
+
+```bash
+python3 scripts/cdc_ui.py up --isolated-poc --scan-report "$scan_dir/scan.json"
+```
+
+既定のアクセス先は `http://127.0.0.1:18513` です。別端末からのみ使う隔離LANのPoCでは、ホスト側のGit管理外設定に `LAKEHOUSE_BIND_IP=0.0.0.0` を設定し、起動スクリプトの環境に渡します。`http://<VMのLANアドレス>:18513` に接続します。必要なら `CDC_UI_PORT` を変更できます。明示しない環境変数はローカル既定に戻り、リポジトリの `.env` は読まれません。運用の起動・停止は同じ設定で行ってください。
+
+`0.0.0.0` はLANだけでなく全IPv4インターフェースにバインドします。ホスト側で許可する送信元を絞り、外部転送や公開はしないでください。HTTPは資格情報、セッション、データを暗号化しないため、この設定は合成データだけの隔離PoC用です。共有・実データ用途では、外部にTCPポートを直接公開せず、組織管理下のHTTPS出口とアクセス制御を使用してください。Kafka情報を取得するにはログインが必要です。上流のログイン実装は専用のCSRF検査を行わないため、ブラウザーのセッションCookieをSameSite=Strictにしても、同一サイト内の別オリジンからの書込みを完全には防げません。共有ネットワーク用途では、HTTPSに加えて、書込み元のOriginを検査する認証ゲートなどが必要です。ヘルスチェックはプロキシを通らず、Kafkaへ書き込みません。
+
+## 画面の読み方
+
+- **Topics** の一覧からトピックを選ぶと、分割単位であるpartitionと各パーティションの開始・終了offset（レコード位置）を確認できます。終了offsetは一般に次に書き込む位置です。
+- **Messages** で、partitionと開始条件を選んで検索します。payloadはメッセージ本体、keyは振り分け・識別に使う値、headersは付加情報、timestampは記録時刻です。Debeziumの変更データでは `before`、`after`、`op` を見ると変更の意味を把握できます。
+- **Consumer groups** のlag（未処理の目安）は終了offsetとグループが確定したoffsetの差です。比較するときは同じpartitionと測定時点を使います。
+- 診断時はConnect内部トピックやDebezium schema historyを**読むだけ**にしてください。内部トピックの内容には設定情報が含まれ得ます。外部へコピーしないでください。
+
+## 合成データで書き込みを試す
+
+管理者としてログインし、**Topics → Add a Topic** で専用の試験名（例：`poc-ui-synthetic`、partition 1、replication factor 1）を作成します。作成したトピックの **Messages → Produce Message** から、キー `demo-key` と合成JSON（例：`{"kind":"synthetic","value":1}`）を送信します。検索条件を調整して、同じキーと本文を再読取します。設定確認は試験トピックの **Settings** で行います。
+
+試験後に消す場合は削除対象名を再確認してください。既存の専用brokerは `delete.topic.enable=false` のため、UIが削除操作を表示してもbrokerが拒否します。評価のためにこの保護を変更してはいけません。掃除が必要な隔離受入環境では、試験に使った使い捨てスタックとデータ領域を、その環境の手順で破棄します。
+
+**危険操作:** topic削除、groupのoffset変更、message削除は、データ喪失・欠落・再処理につながります。実行前に対象と影響を確認し、試験トピック以外では行わないでください。`__consumer_offsets`、`foundation-r-cdc-stage3-connect-config`、`foundation-r-cdc-stage3-connect-offset`、`foundation-r-cdc-stage3-connect-status`、Debezium schema historyを変更・削除するとCDCが停止したり再開位置やテーブル定義を失ったりします。Connectorの削除・再設定もこのUIから行いません。ログイン利用者には書込み機能があるため、管理者専用にしてください。
+
+## 分離、バックアップ、確認
+
+- UI停止はUI専用Composeだけに作用し、Kafka、Connect、Connector、Consumerは停止しません。UI停止後も合成CDCの変更が流れることを隔離受入で確認します。
+- UIのクラスタ設定はComposeにあり、再起動後も同じです。永続ボリュームは追加しません。復旧に必要なUI用のGit外ファイルは認証ファイルとサイトのbind設定です。認証ファイルのバックアップは暗号化し、復元時に所有者と0700／0600を確認します。brokerデータのバックアップは既存CDC基盤側で管理します。
+- `python3 scripts/cdc_ui.py check` で設定を検証します。Docker上で `cdc-ui` の接続先が専用networkだけ、追加ホスト公開が18513だけ、無印のリソースが参照されないことを確認します。
+- v1.5.0には[上流が公表した重大な脆弱性](https://github.com/kafbat/kafka-ui/security/advisories/GHSA-g5jv-4pv5-fwjq)があります。対象候補は修正版v1.5.1の固定linux/amd64 manifestだけです。上流の修正とは別に、TrivyがSpring WebFlux 6.2.19に報告するCVE-2026-47890とCVE-2026-47892の2件を、短期PoCの残留リスクとして個別に扱います。評価を変更したり、スキャナーから除外したりしません。照合したイメージ・設定digest、OSとJAR両方の証跡、24時間以内の検査を要求し、別のCRITICAL、重大度不明、証跡の欠落を拒否します。証跡の作成元や最新のDBは運用者も確認してください。
+- [CISA KEVカタログ](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)の2026-12-03 JST確認では両IDの掲載はありませんでした。未掲載という結果だけで悪用や安全性の有無は判断できません。掲載された場合は運用を中断して更新を検討し、[Kafbatの新しい公式リリース](https://github.com/kafbat/kafka-ui/releases)や公開範囲・利用目的の変更があった場合も再評価します。
+
+## 隔離受入
+
+1. 合成データ専用で、無印を起動していない使い捨て環境を使います。固定digestの検査証跡を作成し、独立レビューと必要なCIを確認します。Foundation RのCDC基盤を起動し、broker・Connect・Consumerの状態を記録します。
+2. UIだけを起動し、`healthy` と唯一のクラスタ `Foundation R CDC` を確認します。隔離LAN上の別ブラウザーで18513に接続し、ログインなしではKafka画面とAPIが利用できず、正常なログイン後は利用できることを確認します。レスポンスでセッションCookieの `HttpOnly` と `SameSite=Strict` を確認します。
+3. Connect内部トピック、schema history、合成CDCトピックを表示します。partitionの開始・終了offset、メッセージのkey、payload、headers、timestamp、groupとlagを確認します。
+4. UIから専用試験トピックを作成し、合成メッセージを送信・検索・再読取します。内部トピック、schema history、CDCトピックへは書き込みません。
+5. UI再起動後にクラスタ設定が残り、UI停止中にも合成CDCデータが流れることを確認します。ホスト公開はUIだけ、追加の9092・9093・8083公開や無印リソースの参照がないことを確認します。最後にStandardと既存CDCの回帰検査を行います。
+
+GitHub Actionsの `Foundation R CDC UI 隔離受入` は、専用Linux amd64 runnerの合成brokerとこのUI定義を用い、通常のログイン、topic/message操作、lag、UI再作成および停止中のbroker独立性を検査します。実行ID・試行番号でDocker資源を区別し、合成brokerはホストへ公開せず、ホスト側のUIバインドはrunnerのループバックに限定し、別クライアントはbrokerと分離した閉域ネットワークから同じUIへ接続します。このジョブは実環境でのLAN到達性や実Connectの動作を保証しません。既存のStandard／CDCジョブの結果も別途確認します。イメージ検査が不合格なら、UIを起動する前にジョブが失敗します。

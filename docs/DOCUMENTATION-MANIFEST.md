@@ -66,6 +66,7 @@
 | 文書 | 何のために読むか | 読むタイミング | 区分 |
 | --- | --- | --- | --- |
 | [標準CDCのRawから隔離復元する](<native/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。 | 固定したRawスナップショットからの復元を、稼働中の保存先に影響を与えず検証するとき。 | active |
+| [Foundation R CDCのKafka管理画面（PoC）](<native/CDC-UI.md>) | 独立した管理UIの認証付き構成と隔離受入の条件を説明する。 | Foundation R専用Kafkaのtopic・offset・lagをPoCで確認するとき。 | active |
 | [ネイティブ処理系の比較試験](<native/EVALUATION.md>) | Sail、RisingWave、GreptimeDB、DataFusion、Ballista、Cometを合成データで起動・検証します。 | ネイティブ製品を分けて実行し、結果を確認するとき。 | active |
 | [運用ポータルと追加ツール](<native/TOOLS.md>) | n8n、OpenObserve、InfluxDBの設置と初回操作を確認します。 | 運用自動化、監視調査、設備時系列を追加するとき。 | active |
 
@@ -88,6 +89,12 @@
 | [WAN断の継続・容量・再送設計](<reviews/zero-trust-dokploy-wan-recovery.md>) | WAN断中のローカル処理、容量の仮定、復旧時の再送と検証を設計する。 | Foundation Rの配備とアクセス分離を設計・レビューするとき。 | active |
 
 ## 読者から探す
+
+### CDC基盤の運用担当者
+
+| 文書 | 目的 |
+| --- | --- |
+| [Foundation R CDCのKafka管理画面（PoC）](<native/CDC-UI.md>) | 独立した管理UIの認証付き構成と隔離受入の条件を説明する。 |
 
 ### データ利用担当
 

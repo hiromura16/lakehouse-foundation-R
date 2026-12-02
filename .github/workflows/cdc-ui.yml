@@ -1,0 +1,65 @@
+name: Foundation R CDC UI 隔離受入
+
+on:  # yamllint disable-line rule:truthy
+  push:
+    paths: &cdc_ui_paths
+      - .github/workflows/cdc-ui.yml
+      - compose.cdc.ui.yaml
+      - infra/cdc-ui/**
+      - scripts/cdc_ui*.py
+      - tests/test_cdc_ui*.py
+      - tests/integration/cdc_ui/**
+  pull_request:
+    paths: *cdc_ui_paths
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-cdc-ui:
+    if: >-
+      github.repository == 'hiromura16/lakehouse-foundation-R' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 公式固定イメージと限定例外を照合
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/cdc-ui-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -m 700 "$work" "$work/home"
+          release=https://github.com/aquasecurity/trivy/releases/download/v0.76.2
+          curl --fail --location --retry 3 --silent --output "$work/trivy.tar.gz" \
+            "$release/trivy_0.76.2_Linux-64bit.tar.gz"
+          printf '%s  %s\n' \
+            bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf \
+            "$work/trivy.tar.gz" | sha256sum --check --status
+          tar -xzf "$work/trivy.tar.gz" -C "$work" trivy
+          ref=$(python3 -c 'from scripts.cdc_ui_scan import IMAGE; print(IMAGE.replace(":v1.5.1", ""))')
+          env -i PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work" \
+            "$work/trivy" image --config "" --cache-dir "$work/cache" \
+            --ignorefile /dev/null --pkg-types os,library --image-src remote \
+            --platform linux/amd64 --scanners vuln --list-all-pkgs \
+            --format json --output "$work/scan.json" "$ref"
+          chmod 600 "$work/scan.json"
+          python3 -m tests.integration.cdc_ui.acceptance scan "$work"
+      - name: 正常系を合成Kafkaと認証付きUIで確認
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 -m tests.integration.cdc_ui.acceptance run \
+            "$RUNNER_TEMP/cdc-ui-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+      - name: 専用実行の一時リソースを破棄
+        if: always()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 -m tests.integration.cdc_ui.acceptance cleanup \
+            "$RUNNER_TEMP/cdc-ui-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
