@@ -15,9 +15,15 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts import cdc_ui, cdc_ui_scan
+from scripts.cdc_infrastructure_images import (
+    ImageError,
+    require_manifest_descriptor,
+)
 
 HERE = Path(__file__).resolve().parent
 UI = cdc_ui.REPOSITORY / "compose.cdc.ui.yaml"
+UI_MANIFEST = cdc_ui_scan.IMAGE.split("@", 1)[1]
+UI_REF = "ghcr.io/kafbat/kafka-ui@" + UI_MANIFEST
 BROKER = HERE / "compose.broker.yaml"
 SERVICE = "synthetic-broker"
 CLUSTER = "Foundation R CDC"
@@ -70,6 +76,64 @@ def wait_for(probe, label, timeout=90):
             pass
         time.sleep(2)
     raise AcceptanceError(label)
+
+
+def identity_diagnostic(code, ident, os_name=None, architecture=None):
+    """公開済みdigest・既知のplatform以外を出力しない。"""
+    safe_id = ident if ident in (UI_MANIFEST, cdc_ui_scan.CONFIG) else "other"
+    safe_os = os_name if os_name == "linux" else "other"
+    safe_arch = architecture if architecture in ("amd64", "arm64") else "other"
+    return f"{code} id={safe_id} os={safe_os} arch={safe_arch}"
+
+
+def verify_pulled_identity(observed):
+    """containerdのmanifest IDと従来ストアのconfig IDを個別に照合する。"""
+    ident = observed.get("Id")
+    descriptor = observed.get("Descriptor")
+    os_name = observed.get("Os")
+    architecture = observed.get("Architecture")
+    label = identity_diagnostic(
+        "UI_EXACT_AMD64_DIGEST", ident, os_name, architecture
+    )
+    require(
+        (os_name, architecture) == ("linux", "amd64")
+        and UI_REF in (observed.get("RepoDigests") or [])
+        and ident in (UI_MANIFEST, cdc_ui_scan.CONFIG),
+        label,
+    )
+    # manifest IDの場合は、Dockerが記録した実行manifestも必須。
+    # config IDの従来ストアはdescriptorを公開しないことがある。
+    if ident == UI_MANIFEST or descriptor is not None:
+        try:
+            require_manifest_descriptor(
+                descriptor, UI_MANIFEST, platform_required=False
+            )
+        except (ImageError, ValueError):
+            raise AcceptanceError(label) from None
+    return ident, descriptor is not None
+
+
+def verify_running_identity(observed, receipt, reference):
+    """実際に起動したサービスをpull済みの固定イメージと結合する。"""
+    ident = observed.get("Image")
+    descriptor = observed.get("ImageManifestDescriptor")
+    inspected_id, manifest_witness = receipt
+    label = identity_diagnostic("RUNNING_UI_ID", ident)
+    require(
+        reference == cdc_ui_scan.IMAGE
+        and observed.get("Config", {}).get("Image") == reference,
+        label,
+    )
+    if descriptor is not None or manifest_witness:
+        try:
+            require_manifest_descriptor(
+                descriptor, UI_MANIFEST, platform_required=True
+            )
+        except (ImageError, ValueError):
+            raise AcceptanceError(label) from None
+        require(ident in (UI_MANIFEST, cdc_ui_scan.CONFIG), label)
+    else:
+        require(ident == inspected_id == cdc_ui_scan.CONFIG, label)
 
 
 def check_scan(work):
@@ -320,17 +384,8 @@ class Fixture:
             "pull", "--platform", "linux/amd64", CLIENT_IMAGE, timeout=300
         )
         self.docker("pull", "--platform", "linux/amd64", image, timeout=300)
-        im = json.loads(self.docker("image", "inspect", image))[0]
-        require(
-            im["Id"] == cdc_ui_scan.CONFIG
-            and im["Os"] == "linux"
-            and im["Architecture"] == "amd64"
-            and any(
-                d.split("@")[-1] == image.split("@")[-1]
-                for d in im["RepoDigests"]
-            ),
-            "UI_EXACT_AMD64_DIGEST",
-        )
+        observed = json.loads(self.docker("image", "inspect", image))[0]
+        self.ui_receipt = verify_pulled_identity(observed)
 
     def cleanup(self):
         """自分が作成開始したプロジェクトだけを削除する。"""
@@ -391,7 +446,7 @@ class Fixture:
             timeout=180,
         )
         ui = self.identify("ui", "cdc-ui")
-        require(ui["Image"] == cdc_ui_scan.CONFIG, "RUNNING_UI_ID")
+        verify_running_identity(ui, self.ui_receipt, self.env["CDC_UI_IMAGE"])
         require(
             ui["State"]["Health"]["Status"] == "healthy",
             "UI_HEALTH_STATUS",

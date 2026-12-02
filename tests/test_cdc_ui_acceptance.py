@@ -79,3 +79,91 @@ class ContractTest(unittest.TestCase):
                 return f"CreateTime:1796256000000\t{ui.VALUE}\n".encode()
 
         ui.check_write_read(Broker(), Dummy(), section)
+
+
+class ImageIdentityTest(unittest.TestCase):
+    """実行イメージ照合をDockerの両ストア形式で固定する。"""
+
+    def setUp(self):
+        """公式固定のmanifest/configを使う合成inspectを初期化する。"""
+        self.descriptor = {
+            "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "digest": ui.UI_MANIFEST,
+            "platform": {"os": "linux", "architecture": "amd64"},
+        }
+        self.inspect = {
+            "Id": ui.UI_MANIFEST,
+            "Descriptor": self.descriptor,
+            "Os": "linux",
+            "Architecture": "amd64",
+            "RepoDigests": [ui.UI_REF],
+        }
+        self.running = {
+            "Config": {"Image": ui.cdc_ui_scan.IMAGE},
+            "Image": ui.UI_MANIFEST,
+            "ImageManifestDescriptor": self.descriptor,
+        }
+
+    def test_containerd_manifest_store(self):
+        """manifest IDに加えて、実行時descriptorも必須にする。"""
+        receipt = ui.verify_pulled_identity(self.inspect)
+        self.assertEqual(receipt, (ui.UI_MANIFEST, True))
+        ui.verify_running_identity(self.running, receipt, ui.cdc_ui_scan.IMAGE)
+        self.running["Image"] = ui.cdc_ui_scan.CONFIG
+        ui.verify_running_identity(self.running, receipt, ui.cdc_ui_scan.IMAGE)
+        self.running.pop("ImageManifestDescriptor")
+        with self.assertRaises(ui.AcceptanceError):
+            ui.verify_running_identity(
+                self.running, receipt, ui.cdc_ui_scan.IMAGE
+            )
+
+    def test_classic_config_store(self):
+        """従来ストアはRepoDigestと正確なconfig IDを組み合わせる。"""
+        self.inspect["Id"] = ui.cdc_ui_scan.CONFIG
+        self.inspect.pop("Descriptor")
+        self.running["Image"] = ui.cdc_ui_scan.CONFIG
+        self.running.pop("ImageManifestDescriptor")
+        receipt = ui.verify_pulled_identity(self.inspect)
+        self.assertEqual(receipt, (ui.cdc_ui_scan.CONFIG, False))
+        ui.verify_running_identity(self.running, receipt, ui.cdc_ui_scan.IMAGE)
+
+    def test_wrong_target_ids_and_repository_rejected(self):
+        """同名別digestや別レポジトリを許容しない。"""
+        wrong_id = "sha256:" + "1" * 64
+        for key, value in (
+            ("Id", wrong_id),
+            ("Descriptor", {**self.descriptor, "digest": wrong_id}),
+            ("Descriptor", None),
+            ("RepoDigests", ["ghcr.io/other/name@" + ui.UI_MANIFEST]),
+            ("Architecture", "arm64"),
+        ):
+            with self.subTest(key=key), self.assertRaises(ui.AcceptanceError):
+                ui.verify_pulled_identity({**self.inspect, key: value})
+        receipt = ui.verify_pulled_identity(self.inspect)
+        for key, value in (
+            ("Image", wrong_id),
+            (
+                "ImageManifestDescriptor",
+                {**self.descriptor, "digest": ui.cdc_ui_scan.CONFIG},
+            ),
+            ("Config", {"Image": "ghcr.io/other/name@" + ui.UI_MANIFEST}),
+        ):
+            with self.subTest(key=key), self.assertRaises(ui.AcceptanceError):
+                ui.verify_running_identity(
+                    {**self.running, key: value}, receipt, ui.cdc_ui_scan.IMAGE
+                )
+
+    def test_diagnostics_only_show_known_public_values(self):
+        """不明入力値やinspect全体を例外に残さない。"""
+        with self.assertRaisesRegex(
+            ui.AcceptanceError, "id=other os=other arch=other"
+        ) as caught:
+            ui.verify_pulled_identity(
+                {
+                    "Id": "fixture-private-string",
+                    "Os": "unknown",
+                    "Architecture": "unknown",
+                    "Config": {"secret": "fixture-private-string"},
+                }
+            )
+        self.assertNotIn("fixture-private-string", str(caught.exception))
