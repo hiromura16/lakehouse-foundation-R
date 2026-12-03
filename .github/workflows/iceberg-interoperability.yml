@@ -2,6 +2,7 @@ name: RisingWaveとIceberg V2の相互運用
 
 on:  # yamllint disable-line rule:truthy
   push:
+    branches: [main]
     paths:
       - native/requirements.lock
       - native/evaluation/risingwave.toml
@@ -11,6 +12,7 @@ on:  # yamllint disable-line rule:truthy
       - .github/workflows/iceberg-interoperability.yml
       - .github/actions/setup-pinned-uv/action.yml
   pull_request:
+    branches: [main]
     paths:
       - native/requirements.lock
       - native/evaluation/risingwave.toml
@@ -24,8 +26,18 @@ on:  # yamllint disable-line rule:truthy
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   append:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     # 固定イメージの取得を最長2回とし、受入と後片付けの時間を確保する。
     timeout-minutes: 50
@@ -45,6 +57,9 @@ jobs:
           "$iceberg/bin/python" tests/integration/iceberg/acceptance.py
 
   upsert:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     # 固定イメージの取得を最長2回とし、受入と後片付けの時間を確保する。
     timeout-minutes: 50

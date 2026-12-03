@@ -3,14 +3,25 @@ name: Validate public source
 on:  # yamllint disable-line rule:truthy
   push:
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 # 検査には読取権限だけを使い、デプロイトークンや会社の秘密情報は使わない。
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   source:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -63,8 +74,39 @@ jobs:
         echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $tools/gitleaks.tar.gz" | sha256sum --check
         tar -xzf "$tools/gitleaks.tar.gz" -C "$tools" gitleaks
         printf '%s\n' "$tools" "$tools/shellcheck-v0.11.0" >> "$GITHUB_PATH"
-    - name: Check every YAML and shell source including hidden directories
-      run: python scripts/check_ci_sources.py
+    - name: Check every YAML, JSON and shell source including hidden directories
+      run: |
+        python scripts/check_ci_sources.py
+        python - <<'PY'
+        import json
+        import os
+        from pathlib import Path
+
+        def unreadable(error):
+            raise error
+
+        def invalid_constant(_):
+            raise ValueError("invalid JSON constant")
+
+        count = 0
+        try:
+            for current, folders, names in os.walk(".", onerror=unreadable):
+                folders[:] = [name for name in folders if name != ".git"]
+                for name in names:
+                    if Path(name).suffix.lower() != ".json":
+                        continue
+                    source = Path(current) / name
+                    if source.is_symlink():
+                        raise ValueError("JSON symlink")
+                    json.loads(
+                        source.read_text(encoding="utf-8"),
+                        parse_constant=invalid_constant,
+                    )
+                    count += 1
+        except (OSError, ValueError):
+            raise SystemExit("FAIL: JSON source syntax.") from None
+        print(f"PASS: {count} JSON files checked.")
+        PY
     - name: Scan complete target history and current files with Gitleaks
       # HEADの全祖先を検査する。PR差分限定でも別のローカル枝全体でもない。
       # 値を全redactし、秘密値を含み得るreport/artifactは作成しない。
@@ -116,3 +158,16 @@ jobs:
         docker compose --env-file "$site" --env-file "$tools/tools.env" \
           --profile tools-metrics -f compose.yaml -f compose.gui.yaml \
           -f compose.tools.yaml config --quiet
+        docker compose --env-file "$site" \
+          -f compose.yaml -f compose.observability.yaml config --quiet
+        # ここでは構成解決だけ。実OCIや非公開設定は隔離受入側が検証する。
+        export CDC_INFRA_KAFKA_IMAGE=static-ci-kafka:fixture
+        export CDC_INFRA_CONNECT_IMAGE=static-ci-connect:fixture
+        export CDC_INFRA_CLUSTER_ID=static-ci-only
+        export CDC_INFRA_SQL_PROPERTIES_FILE="$tools/static-ci-sql.properties"
+        export CDC_INFRA_TRUSTSTORE_FILE="$tools/static-ci-truststore.p12"
+        docker compose --env-file "$site" --profile cdc-infrastructure \
+          -f compose.cdc.infrastructure.yaml config --quiet
+        docker compose --env-file "$site" --profile cdc-infrastructure \
+          -f compose.cdc.infrastructure.yaml \
+          -f compose.cdc.infrastructure.verified-tls.yaml config --quiet

@@ -2,16 +2,45 @@ name: 外部CDCの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
-    paths: ['compose*.yaml', 'native/**', 'infra/cdc/**', 'tests/integration/native/**', '.github/workflows/cdc.yml', '.github/actions/setup-pinned-uv/action.yml']
+    branches: [main]
+    paths: &external_cdc_paths
+      - 'compose*.yaml'
+      - native/**
+      - infra/cdc/**
+      - tests/integration/native/**
+      - .github/workflows/cdc.yml
+      - .github/workflows/cdc-infrastructure.yml
+      - .github/actions/setup-pinned-uv/**
+      - .dockerignore
+      - compose.cdc.infrastructure*.yaml
+      - infra/cdc-infrastructure/**
+      - scripts/cdc_infrastructure*.py
+      - scripts/cdc_sql_contract.py
+      - tests/test_cdc_infrastructure*.py
+      - tests/test_cdc_host_uid_probe.py
+      - tests/integration/sqlserver/**
+      - '!**/*.md'
+      - '!**/*.mdx'
   pull_request:
-    paths: ['compose*.yaml', 'native/**', 'infra/cdc/**', 'tests/integration/native/**', '.github/workflows/cdc.yml', '.github/actions/setup-pinned-uv/action.yml']
+    branches: [main]
+    paths: *external_cdc_paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   replay:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

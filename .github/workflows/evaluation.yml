@@ -2,6 +2,7 @@ name: ネイティブ処理系の合成データ比較
 
 on:  # yamllint disable-line rule:truthy
   push:
+    branches: [main]
     paths: &engine_paths
       - .github/workflows/evaluation.yml
       - .github/actions/setup-pinned-uv/action.yml
@@ -16,14 +17,25 @@ on:  # yamllint disable-line rule:truthy
       - scripts/generate-demo.py
       - scripts/raw_file_input.py
   pull_request:
+    branches: [main]
     paths: *engine_paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   engines:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -100,6 +112,9 @@ jobs:
 
 
   business-sql:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -121,6 +136,9 @@ jobs:
           "$eval_env/bin/python" -m native.evaluation.typed_gold_benchmark --orders 200
 
   factory-timeseries:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
