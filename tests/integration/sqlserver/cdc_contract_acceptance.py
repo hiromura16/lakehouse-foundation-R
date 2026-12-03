@@ -507,14 +507,20 @@ def ensure_absent(settings):
     ) == [(None, None, None)]
 
 
-def put_accounts(master, admin):
+def put_accounts(master, admin, *, fixture_passwords=None):
     """固定合成ログインを作り、明示した専用ロールだけに所属させる。"""
+    if fixture_passwords is not None:
+        assert set(fixture_passwords) == {READER, WRITER}
     users = {}
     for login, role in (
         (READER, CONTRACT.READER_ROLE),
         (WRITER, CONTRACT.WRITER_ROLE),
     ):
-        password = "Aa9!" + token_hex(24)
+        password = (
+            "Aa9!" + token_hex(24)
+            if fixture_passwords is None
+            else fixture_passwords[login]
+        )
         execute(master, f"CREATE LOGIN [{login}] WITH PASSWORD = '{password}'")
         execute(admin, f"CREATE USER [{login}] FOR LOGIN [{login}]")
         execute(admin, f"ALTER ROLE [{role}] ADD MEMBER [{login}]")

@@ -41,6 +41,58 @@ def record(*, op="u", database="FixtureStageThree", commit="0001:0002:0003"):
 class HostedEvidenceTest(unittest.TestCase):
     """不正な再生や旧JVMをpositiveチェック済みとみなさない。"""
 
+    def test_container_top_requires_pid_and_full_command_rows(self):
+        """Mobyが要求するPIDヘッダーを省いた失敗を回帰検査する。"""
+        self.assertTrue(
+            evidence.process_argv_rows(
+                b"    PID COMMAND\n     42 java -jar synthetic.jar\n"
+                b"    127 /bin/bash -c synthetic task with arguments\n"
+            )
+        )
+        for invalid in (
+            b"COMMAND\njava -jar synthetic.jar\n",
+            b"PID COMMAND\n",
+            b"PID COMMAND\n42\n",
+            b"PID COMMAND\n0 command\n",
+        ):
+            self.assertFalse(evidence.process_argv_rows(invalid))
+
+    def test_private_log_match_returns_only_fixed_categories(self):
+        """完全な合成値のどちらに一致したかだけを返す。"""
+        reader = "reader synthetic canary"
+        trust = "different TLS synthetic canary"
+        for logs, tls, expected in (
+            (b"ordinary log", trust, None),
+            (b"reader synthetic", trust, None),
+            (b"reader synthetic canary", None, "SQL_READER"),
+            (b"reader synthetic canary", trust, "SQL_READER"),
+            (b"different TLS synthetic canary", trust, "TLS_STORE"),
+            (b"different TLS synthetic canary", None, None),
+            (f"{reader}\n{trust}".encode(), trust, "BOTH"),
+        ):
+            self.assertEqual(
+                evidence.private_log_match(logs, reader, tls), expected
+            )
+
+    def test_tls_private_origin_reports_fixed_labels(self):
+        """複数行と未知のログを値なしで識別し、既存検出には影響しない。"""
+        tls = "fixture-tls-marker"
+        logs = (
+            b"cdc-connect | 2026-01-01 00:00:00 INFO first\n"
+            b"cdc-connect | key = fixture-tls-marker\n"
+            b"cdc-connect | end [io.debezium.jdbc.JdbcConnection]\n"
+            b"cdc-connect | [2026-01-01 00:00:00] fixture-tls-marker "
+            b"(org.apache.kafka.connect.runtime.Worker:42)\n"
+            b"cdc-connect | 2026-01-01 00:00:00 INFO fixture-tls-marker "
+            b"[user.private.Logger]\n"
+        )
+        self.assertEqual(
+            evidence.private_log_origins(logs, tls),
+            ("DBZ_JDBC", "KAFKA_CONNECT", "UNKNOWN"),
+        )
+        self.assertEqual(evidence.private_log_origins(logs, "absent"), ())
+        self.assertEqual(evidence.private_log_origins(logs, None), ())
+
     def test_actual_event_and_tombstone(self):
         """実効キー・before・after・commit と tombstone を別々に読む。"""
         encoded = (
