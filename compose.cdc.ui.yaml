@@ -35,7 +35,15 @@ services:
           create_host_path: false
     networks: [r_cdc_broker, ui_edge]
     healthcheck:
-      test: [CMD, wget, '-Y', 'off', '-q', '-O', /dev/null, 'http://127.0.0.1:8080/actuator/health']
+      test:
+        - CMD
+        - wget
+        - '-Y'
+        - 'off'
+        - '-q'
+        - '-O'
+        - /dev/null
+        - http://127.0.0.1:8080/actuator/health
       interval: 15s
       timeout: 5s
       start_period: 60s
@@ -69,7 +77,15 @@ services:
       - /tmp:rw,nosuid,nodev,noexec,size=16777216,mode=1777
     networks: [ui_edge, ui_ingress]
     healthcheck:
-      test: [CMD, wget, '-Y', 'off', '-q', '-O', /dev/null, 'http://127.0.0.1:8080/actuator/health']
+      test:
+        - CMD
+        - wget
+        - '-Y'
+        - 'off'
+        - '-q'
+        - '-O'
+        - /dev/null
+        - http://127.0.0.1:8080/actuator/health
       interval: 15s
       timeout: 5s
       start_period: 15s

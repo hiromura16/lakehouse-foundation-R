@@ -81,6 +81,39 @@ class ContractTest(unittest.TestCase):
         ui.check_write_read(Broker(), Dummy(), section)
 
 
+class HealthFixtureTest(unittest.TestCase):
+    """合成ランナーの実行前検査が緩くならないようにする。"""
+
+    def test_both_services_require_direct_wget_and_proxy(self):
+        """単一文字列、角括弧付きURL、localhost除外をすべて拒否する。"""
+        for service in ("cdc-ui", ui.INGRESS_SERVICE):
+            for invalid in (
+                "CMD wget -Y off -q -O /dev/null /actuator/health",
+                [*ui.HEALTH_TEST[:-1], f"[{ui.HEALTH_TEST[-1]}]"],
+                None,
+            ):
+                with self.subTest(service=service, invalid=invalid):
+                    model = {
+                        "services": {
+                            key: {
+                                "healthcheck": {"test": ui.HEALTH_TEST.copy()},
+                                "environment": ui.PROXY_FIXTURE_ENV.copy(),
+                            }
+                            for key in ("cdc-ui", ui.INGRESS_SERVICE)
+                        }
+                    }
+                    ui.verify_fixture_health(model)
+                    definition = model["services"][service]
+                    if invalid:
+                        definition["healthcheck"]["test"] = invalid
+                        label = "HEALTHCHECK_COMPOSE_ARGV"
+                    else:
+                        definition["environment"]["no_proxy"] = "127.0.0.1"
+                        label = "HEALTHCHECK_COMPOSE_PROXY"
+                    with self.assertRaisesRegex(ui.AcceptanceError, label):
+                        ui.verify_fixture_health(model)
+
+
 class BrokerRecordTest(unittest.TestCase):
     """合成brokerの全文照合と値を公開しない診断を固定する。"""
 

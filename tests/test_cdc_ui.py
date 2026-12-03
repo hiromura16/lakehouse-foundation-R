@@ -1,6 +1,8 @@
 """Foundation R専用UIの設定境界を検査する。"""
 
+import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -170,6 +172,63 @@ class OverlayTest(unittest.TestCase):
         )
         self.assertNotIn("SERVER_REACTIVE_SESSION_COOKIE_SAME_SITE", settings)
         self.assertNotIn("SERVER_REACTIVE_SESSION_COOKIE_HTTP_ONLY", settings)
-        self.assertEqual(
-            service["healthcheck"]["test"][0:4], ["CMD", "wget", "-Y", "off"]
+
+    def assert_healthcheck_argv(self, model):
+        """URLやオプションを一つの文字列・リストとして解釈させない。"""
+        for service in ("cdc-ui", "cdc-ui-ingress"):
+            with self.subTest(service=service):
+                self.assertEqual(
+                    model["services"][service]["healthcheck"]["test"],
+                    [
+                        "CMD",
+                        "wget",
+                        "-Y",
+                        "off",
+                        "-q",
+                        "-O",
+                        "/dev/null",
+                        "http://127.0.0.1:8080/actuator/health",
+                    ],
+                )
+
+    def test_healthcheck_source_argv(self):
+        """YAMLパーサーで全引数が文字列8個になる。"""
+        path = cdc_ui.REPOSITORY / "compose.cdc.ui.yaml"
+        self.assert_healthcheck_argv(yaml.safe_load(path.read_text("utf-8")))
+
+    @unittest.skipUnless(shutil.which("docker"), "Docker CLIがない")
+    def test_healthcheck_compose_argv(self):
+        """Dockerデーモンなしの実Compose configで全引数を確認する。"""
+        version = subprocess.run(
+            ["docker", "compose", "version"], capture_output=True, check=False
         )
+        if version.returncode:
+            self.skipTest("Docker Composeプラグインがない")
+        with tempfile.TemporaryDirectory() as temp:
+            docker = subprocess.run(
+                [
+                    "docker",
+                    "compose",
+                    "--env-file",
+                    "/dev/null",
+                    "-f",
+                    str(cdc_ui.REPOSITORY / "compose.cdc.ui.yaml"),
+                    "config",
+                    "--format",
+                    "json",
+                ],
+                env={
+                    "PATH": os.environ["PATH"],
+                    "HOME": temp,
+                    "CDC_UI_IMAGE": cdc_ui.selected_image("check"),
+                    "CDC_UI_UID": "1000",
+                    "CDC_UI_GID": "1000",
+                    "CDC_UI_AUTH_FILE": str(Path(temp) / "render-only"),
+                    "CDC_UI_NO_PROXY": "localhost",
+                    "CDC_UI_NO_PROXY_LOWER": "localhost",
+                },
+                capture_output=True,
+                check=True,
+                timeout=20,
+            )
+        self.assert_healthcheck_argv(json.loads(docker.stdout))
