@@ -20,8 +20,8 @@ Foundation Rの既存Prometheusが収集し、既存の認証付きGrafanaが表
 
 | 対象 | 役割と範囲 | 制限 |
 | --- | --- | --- |
-| Node Exporter | Docker内で見えるVMのCPU、負荷、物理メモリの集計値 | ホストのディスク一覧、デバイス、プロセスを収集しない。実VM側の値との一致は配備先で別途確認 |
-| cAdvisor | 自分に割り当てられたprivate cgroupのCPU・メモリ | Docker全体やコンテナ別の名前が見える構成ではない。ホスト側cgroupやDocker APIに接続しない |
+| Node Exporter | Docker内で見えるCPU・負荷・メモリ集計、コンテナ内のルートファイルシステムの空き、専用ネットワークの送受信 | ホストのディスク一覧やNIC、プロセスは収集しない。空きはコンテナから見たルートマウント値で、会社VMの使用量ではない |
+| cAdvisor | 自身のprivate cgroupのCPU・メモリと、専用ネットワークの送受信・最終観測時刻 | 他のコンテナ、ホストのネットワークやDocker APIには接続しない |
 | 既存Prometheus | 2取得先に15秒間隔で接続。指標、サンプル数とタイムアウトを制限 | 新規HTTP公開なし。保持15日／2GBの既存設定を変更しない |
 | 既存Grafana | 「Foundation R 基盤リソース（検証用）」を既存のデータソースで表示 | 匿名アクセスを追加しない。未取得値をゼロと見なさない |
 
@@ -52,7 +52,14 @@ docker compose -p foundation-r-observability --env-file "$site" \
   -f compose.yaml -f compose.observability.yaml stop infra-node infra-cadvisor
 ```
 
-GitHub CIは固有名の合成プロジェクトだけを起動し、標準との差分、両収集先の値とGrafana認証を検証します。検査後は同じ合成プロジェクトだけを削除します。会社環境での確認や配備は含みません。
+GitHub CIは先に追加構成なしで標準の取得先が有効であることを確認し、その後に固有名の合成プロジェクトで2つの収集先を起動します。実行イメージ参照、ホストに開かないポート、閉域HTTP 200、Prometheusでの `UP`、Grafanaの認証・データソース・ダッシュボードをそれぞれ確認します。出力は固定ラベル、公開済みのイメージ参照、検査名だけで、実際の試料・ラベル値や認証情報は出しません。
+
+| 合成環境で必須の実試料 | ファミリー（取得される指標の名前） |
+| --- | --- |
+| Node Exporter | `node_cpu_seconds_total`、`node_memory_MemAvailable_bytes`、`node_filesystem_avail_bytes`、`node_network_receive_bytes_total`、`node_network_transmit_bytes_total` |
+| cAdvisor | `container_cpu_usage_seconds_total`、`container_memory_working_set_bytes`、`container_network_receive_bytes_total`、`container_network_transmit_bytes_total`、`container_last_seen` |
+
+型宣言だけ、数値のない時系列、取得先が `UP` になっただけの状態は合格にしません。ホスト全体や他コンテナは `ci-environment-limited`（CI環境では未評価）であり、合成環境の合格は会社VMでの実測・受入を意味しません。検査後は同じ合成プロジェクトだけを削除します。会社環境への接続・配備は本PRに含みません。
 
 ## 次の比較は別PR
 
