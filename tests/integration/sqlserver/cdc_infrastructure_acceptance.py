@@ -53,6 +53,7 @@ from cdc_infrastructure_evidence import (
     poll,
     prepare_and_start_worker,
     private_log_match,
+    private_log_origins,
     worker_receipt,
 )
 
@@ -1196,6 +1197,8 @@ def verify_private_logs(runtime, reader, trust_password):
     )
     if matched is not None:
         print("CDC_INFRA_PRIVATE_LOG_MATCH=" + matched, flush=True)
+        for origin in private_log_origins(logs, trust_password):
+            print("CDC_INFRA_PRIVATE_LOG_ORIGIN=" + origin, flush=True)
         raise FixtureError("SQL_PRIVATE_VALUE_IN_LOGS")
 
 

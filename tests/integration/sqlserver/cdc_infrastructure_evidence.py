@@ -50,6 +50,57 @@ def private_log_match(logs, reader_value, trust_value):
     return None
 
 
+# Debeziumの [%c] とConnectの (%c:%L) だけを解釈する。
+_LOG_RECORD = re.compile(
+    rb"^(?:[^|\r\n]{1,100}\|\s*)?\[?\d{4}-\d{2}-\d{2}[ T]"
+)
+_LOG_SOURCE = re.compile(
+    rb" (?:\[([A-Za-z0-9_.$]+)\]|\(([A-Za-z0-9_.$]+):\d+\))\s*$",
+    re.MULTILINE,
+)
+_LOG_SOURCE_PREFIXES = (
+    (b"io.debezium.jdbc.JdbcConnection", "DBZ_JDBC"),
+    (b"io.debezium.connector.sqlserver.", "DBZ_SQLSERVER"),
+    (b"io.debezium.", "DBZ_OTHER"),
+    (b"com.microsoft.sqlserver.jdbc.", "MSSQL_JDBC"),
+    (b"org.apache.kafka.connect.", "KAFKA_CONNECT"),
+    (b"org.apache.kafka.", "KAFKA_OTHER"),
+)
+
+
+def private_log_origins(logs, trust_value):
+    """合成TLS値のあるレコードを固定の発生元ラベルだけに写す。"""
+    if not trust_value:
+        return ()
+    marker = trust_value.encode("ascii")
+    labels = set()
+    # 複数行設定ダンプでは、ロガー名が値を含む行の後ろに現れる。
+    record = []
+
+    def classify(lines):
+        payload = b"\n".join(lines)
+        if marker not in payload:
+            return
+        sources = list(_LOG_SOURCE.finditer(payload))
+        if not sources:
+            labels.add("UNKNOWN")
+            return
+        source = sources[-1].group(1) or sources[-1].group(2)
+        for prefix, label in _LOG_SOURCE_PREFIXES:
+            if source.lower().startswith(prefix.lower()):
+                labels.add(label)
+                return
+        labels.add("UNKNOWN")
+
+    for line in logs.splitlines():
+        if _LOG_RECORD.match(line) and record:
+            classify(record)
+            record.clear()
+        record.append(line)
+    classify(record)
+    return tuple(sorted(labels or ({"UNKNOWN"} if marker in logs else set())))
+
+
 def poll(observe, accept, *, seconds):
     """観測値が条件を満たすまでのみ、上限付きで待つ。"""
     end = monotonic() + seconds

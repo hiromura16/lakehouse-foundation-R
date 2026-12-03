@@ -58,6 +58,25 @@ class HostedEvidenceTest(unittest.TestCase):
                 evidence.private_log_match(logs, reader, tls), expected
             )
 
+    def test_tls_private_origin_reports_fixed_labels(self):
+        """複数行と未知のログを値なしで識別し、既存検出には影響しない。"""
+        tls = "fixture-tls-marker"
+        logs = (
+            b"cdc-connect | 2026-01-01 00:00:00 INFO first\n"
+            b"cdc-connect | key = fixture-tls-marker\n"
+            b"cdc-connect | end [io.debezium.jdbc.JdbcConnection]\n"
+            b"cdc-connect | [2026-01-01 00:00:00] fixture-tls-marker "
+            b"(org.apache.kafka.connect.runtime.Worker:42)\n"
+            b"cdc-connect | 2026-01-01 00:00:00 INFO fixture-tls-marker "
+            b"[user.private.Logger]\n"
+        )
+        self.assertEqual(
+            evidence.private_log_origins(logs, tls),
+            ("DBZ_JDBC", "KAFKA_CONNECT", "UNKNOWN"),
+        )
+        self.assertEqual(evidence.private_log_origins(logs, "absent"), ())
+        self.assertEqual(evidence.private_log_origins(logs, None), ())
+
     def test_actual_event_and_tombstone(self):
         """実効キー・before・after・commit と tombstone を別々に読む。"""
         encoded = (
