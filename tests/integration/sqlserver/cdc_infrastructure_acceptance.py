@@ -1420,10 +1420,13 @@ def verify(stage_dir, port, site, directory, *, poc, scope):
                 poc=poc,
                 scope=scope,
             )
-            print(
-                "CDC_INFRA_SYNTHETIC_FINGERPRINTS=" + audit.fingerprints(),
-                flush=True,
-            )
+            if scope == "smoke":
+                audit.completeness(smoke=True)
+            else:
+                print(
+                    "CDC_INFRA_SYNTHETIC_FINGERPRINTS=" + audit.fingerprints(),
+                    flush=True,
+                )
             stage("FIXTURE_PASS")
     except SyntheticSecretFound:
         raise FixtureError("SYNTHETIC_PRIVATE_GATE_FAILED") from None

@@ -23,6 +23,23 @@ def fixture_gate():
 class SecretGateTest(unittest.TestCase):
     """肯定、各観測面の不一致とfail-closedを確認する。"""
 
+    def test_smoke_requires_its_rest_and_owned_connect_observations(self):
+        """軽い受入も実際の登録と停止前ログの照合を必要とする。"""
+        gate = fixture_gate()
+        for counters in gate.rest_methods.values():
+            counters.update(request=1, response=1)
+        gate.connect_logs_seen("before_register", "running")
+        with self.assertRaisesRegex(
+            SyntheticSecretFound, "^SYNTHETIC_LOG_CHECKPOINT_MISSING$"
+        ):
+            gate.completeness(smoke=True)
+        gate.connect_logs_seen("before_final_down", "running")
+        gate.completeness(smoke=True)
+        with self.assertRaisesRegex(
+            SyntheticSecretFound, "^SYNTHETIC_LOG_CHECKPOINT_MISSING$"
+        ):
+            gate.completeness()
+
     def test_every_surface_and_redacted_receipt(self):
         """異なる全ての観測種別と固定結果を確認する。"""
         for surface in FIELDS:
