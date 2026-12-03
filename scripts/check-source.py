@@ -581,12 +581,40 @@ def cdc_infra_jvm_ip_text(name, text, *, history=False):
     return "".join(masked)
 
 
+def cdc_infra_fedora_rpm_ip_text(name, text):
+    """公式Koji URLと4件の固定表で、Java RPM版だけをIPv4対象外にする。"""
+    previous = r"25\.0\.5\.0\.8"
+    patched = r"25\.0\.5\.1\.2"
+    rpm_name = r"java-25-openjdk(?:-crypto-adapter|-headless)?"
+    if name == "infra/cdc-infrastructure/connect.Dockerfile":
+        pattern = (
+            r"^ADD --checksum=sha256:[0-9a-f]{64} "
+            r"https://kojipkgs\.fedoraproject\.org/packages/java-25-openjdk/"
+            rf"({patched})/1\.1\.fc44/data/signed/6d9f90a6/x86_64/"
+            rf"{rpm_name}-({patched})-1\.1\.fc44\.x86_64\.rpm /rpms/$"
+        )
+    elif name == "infra/cdc-infrastructure/verify-fedora-rpms.sh":
+        pattern = (
+            rf"^{rpm_name}\|1\|({previous})-3\.1\.fc44"
+            rf"\|({patched})-1\.1\.fc44$"
+        )
+    else:
+        return text
+    masked = list(text)
+    for match in re.finditer(pattern, text, re.MULTILINE):
+        for group in (1, 2):
+            start, end = match.span(group)
+            masked[start:end] = " " * (end - start)
+    return "".join(masked)
+
+
 def scan_text(name, text, terms, secrets, *, history=False):
     """該当したポリシーを、ソース行や値を表示せずに報告する。"""
     findings = []
     ip_lines = cdc_infra_jvm_ip_text(
         name, example_ip_text(name, svg_ip_text(name, text)), history=history
-    ).splitlines()
+    )
+    ip_lines = cdc_infra_fedora_rpm_ip_text(name, ip_lines).splitlines()
     for number, line in enumerate(text.splitlines(), 1):
         for rule, expression in RULES.items():
             if expression.search(line):

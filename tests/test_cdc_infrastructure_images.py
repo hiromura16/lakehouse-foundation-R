@@ -124,6 +124,34 @@ class RegistryTest(unittest.TestCase):
         self.assertNotIn("manifest", lock["connect"])
         self.assertIn("manifest", lock["kafka"])
 
+    def test_connect_requires_only_exact_scratch_middle_stage(self):
+        """別stage・追加FROM・外部ベース変更は従来どおり拒否する。"""
+        upstream = images.ASSETS
+        source = (upstream / "connect.Dockerfile").read_text()
+        scratch = "FROM scratch AS fedora_updates"
+        for variant in (
+            source.replace(scratch + "\n", ""),
+            source.replace(scratch, "FROM unrelated AS fedora_updates"),
+            source.replace(scratch, scratch + "\n  fRoM\tunrelated"),
+            source.replace(" AS jre", " AS other"),
+            source.replace(
+                "FROM quay.io/debezium/connect:", "FROM unrelated:"
+            ),
+        ):
+            with (
+                TemporaryDirectory() as folder,
+                patch.object(images, "ASSETS", Path(folder)),
+            ):
+                for file in ("images.lock.json", "kafka.Dockerfile"):
+                    (Path(folder) / file).write_bytes(
+                        (upstream / file).read_bytes()
+                    )
+                (Path(folder) / "connect.Dockerfile").write_text(variant)
+                with self.assertRaisesRegex(
+                    images.ImageError, "DOCKERFILE_LOCK_MISMATCH"
+                ):
+                    images.source_lock()
+
     def test_connect_resolves_version_tag_to_current_layers(self):
         """Connectは現行tagのバイトを検証し、アーカイブ照合用に記録する。"""
         lock, files, manifest, config = fixture(connect_version="3.7.1.Final")
