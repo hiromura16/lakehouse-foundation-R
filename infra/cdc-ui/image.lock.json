@@ -7,5 +7,50 @@
   "excepted_cves": [
     "CVE-2026-47890",
     "CVE-2026-47892"
-  ]
+  ],
+  "scope": "short-lived-authenticated-isolated-lan-poc",
+  "ingress": {
+    "image": "docker.io/library/nginx:stable-alpine@sha256:0616b208d25086f7a903e993626c56193787307fec4423bf7d3ce77194d2b1c5",
+    "platform": "linux/amd64",
+    "config": "sha256:0f08911480c0dd1430bf13985cd24b372c3d7e4a5e2e81856e8cfdc6f420a60f",
+    "scope": "os-pkgs/alpine",
+    "source": {
+      "id": "alpine",
+      "name": "Alpine Secdb"
+    },
+    "severity": "UNKNOWN",
+    "status": "fixed",
+    "excepted_rows": [
+      [
+        "CVE-2026-120666",
+        "libcrypto3",
+        "3.5.9-r1",
+        "3.5.10-r0"
+      ],
+      [
+        "CVE-2026-120666",
+        "libssl3",
+        "3.5.9-r1",
+        "3.5.10-r0"
+      ],
+      [
+        "CVE-2026-140044",
+        "busybox",
+        "1.37.0-r31",
+        "1.37.0-r32"
+      ],
+      [
+        "CVE-2026-140044",
+        "busybox-binsh",
+        "1.37.0-r31",
+        "1.37.0-r32"
+      ],
+      [
+        "CVE-2026-140044",
+        "ssl_client",
+        "1.37.0-r31",
+        "1.37.0-r32"
+      ]
+    ]
+  }
 }

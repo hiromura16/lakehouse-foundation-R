@@ -4,6 +4,7 @@ on:  # yamllint disable-line rule:truthy
   push:
     paths: &cdc_ui_paths
       - .github/workflows/cdc-ui.yml
+      - docs/native/CDC-UI.md
       - compose.cdc.ui.yaml
       - infra/cdc-ui/**
       - scripts/cdc_ui*.py
@@ -11,6 +12,8 @@ on:  # yamllint disable-line rule:truthy
       - tests/integration/cdc_ui/**
   pull_request:
     paths: *cdc_ui_paths
+  schedule:
+    - cron: '17 0 * * 2'  # 火曜09:17 JST、既定ブランチの再検査のみ
 
 permissions:
   contents: read
@@ -19,7 +22,7 @@ jobs:
   synthetic-cdc-ui:
     if: >-
       github.repository == 'hiromura16/lakehouse-foundation-R' &&
-      (github.event_name == 'push' ||
+      (github.event_name == 'push' || github.event_name == 'schedule' ||
        (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
@@ -57,13 +60,14 @@ jobs:
           chmod 600 "$work/scan.json" "$work/ingress-scan.json"
           python3 -m tests.integration.cdc_ui.acceptance scan "$work"
       - name: 正常系を合成Kafkaと認証付きUIで確認
+        if: github.event_name != 'schedule'
         shell: bash
         run: |
           set -Eeuo pipefail
           python3 -m tests.integration.cdc_ui.acceptance run \
             "$RUNNER_TEMP/cdc-ui-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
       - name: 専用実行の一時リソースを破棄
-        if: always()
+        if: always() && github.event_name != 'schedule'
         shell: bash
         run: |
           set -Eeuo pipefail

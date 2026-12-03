@@ -23,7 +23,7 @@ Kafbat UIは、Foundation RのKafkaだけをブラウザーで確認・操作す
                      stage3-broker:9092 ← Connect・CDC Consumer
 ```
 
-この構成は認証付きの内部LANに限定する短期PoC専用です。外部公開、本番、全社展開、恒久運用には使いません。起動には下記の固定イメージだけを対象にした新しいTrivy証跡が必要です。
+この構成は認証付きの内部LANに限定する短期PoC専用です。外部公開、本番、全社展開、恒久運用には使いません。通常起動では下記の固定イメージとGitでレビューした承認記録だけを確認します。
 
 接続先は既存の外部ネットワーク `foundation-r-cdc-stage3_broker` にある `stage3-broker:9092` だけです。無印側のコンテナ、ネットワーク、ボリュームや資格情報は使いません。Kafka 9092、controller 9093、Connect REST 8083は追加公開しません。 Dockerの内部ネットワークだけではホストへ公開できないため、入口は固定宛先のnginx経由です。Kafbatは外向き通信のないbroker・UI間閉域にのみ参加します。入口は別のブリッジに接続し、brokerネットワークに参加せず、Git外の認証ファイルを持ちません。Connect管理画面はこの初版の対象外です。
 
@@ -42,7 +42,7 @@ python3 scripts/cdc_ui.py stop
 
 `init` は `~/.config/lakehouse-foundation-r/cdc-ui/`（0700）に専用の `auth.properties`（0600）を作ります。生成済みのファイルは上書きせず、資格情報は環境変数や標準出力に展開しません。安全なローカル画面でこのファイルを開き、`spring.security.user.name` と `spring.security.user.password` に記載された値でログインしてください。画面共有、CIログ、Gitに貼らないでください。
 
-運用者は配布元とチェックサムを確認したTrivy 0.76.2を使用します。既存の設定やキャッシュを読み込まないよう、新しい0700の作業ディレクトリを作り、環境を初期化して下記を実行します。ignoreやseverityの絞り込みは使わず、OSとJARの両方を最新の脆弱性DB／Java DBで検査します。失敗時に古い証跡を転用せず、正常終了時の生JSON（0600）を改変せず保管してください。このJSONの型・内容の照合は署名や実行証明の検証ではありません。ツールおよびDBの出所と検査の正常終了は運用者が確認します。
+ダイジェスト変更時、関係PRの検証時、定期再評価時にスキャンします。毎回の起動・再起動前には行いません。手動で再評価する運用者は配布元とチェックサムを確認したTrivy 0.76.2を使用します。既存の設定やキャッシュを読み込まないよう、新しい0700の作業ディレクトリを作り、環境を初期化して下記を実行します。ignoreやseverityの絞り込みは使わず、OSとJARの両方を最新の脆弱性DB／Java DBで検査します。失敗時に古い証跡を転用せず、正常終了時の生JSON（0600）を改変せず保管してください。このJSONの型・内容の照合は署名や実行証明の検証ではありません。ツールおよびDBの出所と検査の正常終了は運用者が確認します。
 
 入口nginxの臨時例外は、下記の固定AMD64イメージ上で、Trivyが
 `UNKNOWN` とした次の2 CVE・最大5パッケージ行だけです。Alpine Secdb
@@ -82,16 +82,17 @@ env -i PATH=/usr/bin:/bin HOME="$scan_dir" TMPDIR="$scan_dir" \
 chmod 600 "$scan_dir/scan.json" "$scan_dir/ingress-scan.json"
 ```
 
-スキャン完了後、隔離されたインターフェースまたはファイアウォールでアクセス元を制限し、外部公開がないことを実機で確認してから、同じシェルで起動します。`--isolated-poc` は運用者が境界を確認したことの申告であり、スクリプトがネットワーク分離を証明するものではありません。
+起動前に、隔離されたインターフェースまたはファイアウォールでアクセス元を制限し、外部公開がないことを実機で確認します。`--isolated-poc` は運用者が境界を確認したことの申告であり、スクリプトがネットワーク分離を証明するものではありません。
 
 **Bash / Zsh共通**
 
 ```bash
-python3 scripts/cdc_ui.py up --isolated-poc --scan-report "$scan_dir/scan.json" \
-  --ingress-scan-report "$scan_dir/ingress-scan.json"
+python3 scripts/cdc_ui.py up --isolated-poc
 ```
 
-既定のアクセス先は `http://127.0.0.1:18513` です。別端末からのみ使う隔離LANのPoCでは、ホスト側のGit管理外設定に `LAKEHOUSE_BIND_IP=0.0.0.0` を設定し、起動スクリプトの環境に渡します。`http://<VMのLANアドレス>:18513` に接続します。必要なら `CDC_UI_PORT` を変更できます。明示しない環境変数はローカル既定に戻り、リポジトリの `.env` は読まれません。運用の起動・停止は同じ設定で行ってください。
+`up` はGitでレビューした `infra/cdc-ui/image.lock.json`、照合コード、Composeに実際に渡る両イメージの固定ダイジェストとAMD64設定を確認します。承認記録が欠落・失効・不一致の場合は起動しません。信頼できるレビュー済みの版を使ってください。これはファイルの電子署名や実行証明ではありません。起動のためにTrivyのDBやCISA KEVを参照せず、古い起動手順の `--scan-report` と `--ingress-scan-report` は互換のため受理しますが廃止予定で、読込みや検証はしません。固定済みイメージがローカルに揃っていれば、通常起動にスキャン用の外部通信は不要です。不足時はDockerが固定ダイジェストだけを配布元から取得するため、完全なオフライン運用では承認済みのイメージを事前に用意してください。
+
+既定のアクセス先は `http://127.0.0.1:18513` です。別端末からのみ使う隔離LANのPoCでは、ホスト側のGit管理外設定で `LAKEHOUSE_BIND_IP` に隔離LAN側のIPv4アドレスを指定することを推奨します。全インターフェースでアクセス元が制限されると実機で確認した構成に限り、従来どおり `LAKEHOUSE_BIND_IP=0.0.0.0` も使えます。`http://<VMのLANアドレス>:18513` に接続します。必要なら `CDC_UI_PORT` を変更できます。明示しない環境変数はローカル既定に戻り、リポジトリの `.env` は読まれません。運用の起動・停止は同じ設定で行ってください。
 
 `0.0.0.0` はLANだけでなく全IPv4インターフェースにバインドします。ホスト側で許可する送信元を絞り、外部転送や公開はしないでください。HTTPは資格情報、セッション、データを暗号化しないため、この設定は合成データだけの隔離PoC用です。共有・実データ用途では、外部にTCPポートを直接公開せず、組織管理下のHTTPS出口とアクセス制御を使用してください。Kafka情報を取得するにはログインが必要です。上流のログイン実装は専用のCSRF検査を行わないため、ブラウザーのセッションCookieをSameSite=Strictにしても、同一サイト内の別オリジンからの書込みを完全には防げません。共有ネットワーク用途では、HTTPSに加えて、書込み元のOriginを検査する認証ゲートなどが必要です。ヘルスチェックはプロキシを通らず、Kafkaへ書き込みません。
 
@@ -112,11 +113,11 @@ python3 scripts/cdc_ui.py up --isolated-poc --scan-report "$scan_dir/scan.json" 
 
 ## 分離、バックアップ、確認
 
-- UI停止はUI専用Composeだけに作用し、Kafka、Connect、Connector、Consumerは停止しません。UI停止後も合成CDCの変更が流れることを隔離受入で確認します。
+- UI停止はUI専用Composeだけに作用し、Kafka、Connect、Connector、Consumerは停止しません。承認失効後も `stop` / `ps` は使えますが、従来どおり認証ファイルとローカル設定は必要です。UI停止後も合成CDCの変更が流れることを隔離受入で確認します。
 - UIのクラスタ設定はComposeにあり、再起動後も同じです。永続ボリュームは追加しません。復旧に必要なUI用のGit外ファイルは認証ファイルとサイトのbind設定です。認証ファイルのバックアップは暗号化し、復元時に所有者と0700／0600を確認します。brokerデータのバックアップは既存CDC基盤側で管理します。
 - `python3 scripts/cdc_ui.py check` で設定を検証します。Docker上で `cdc-ui` の接続先が専用brokerとUI間閉域だけ、追加ホスト公開が入口の18513だけ、無印のリソースが参照されないことを確認します。
-- v1.5.0には[上流が公表した重大な脆弱性](https://github.com/kafbat/kafka-ui/security/advisories/GHSA-g5jv-4pv5-fwjq)があります。対象候補は修正版v1.5.1の固定linux/amd64 manifestだけです。上流の修正とは別に、TrivyがSpring WebFlux 6.2.19に報告するCVE-2026-47890とCVE-2026-47892の2件を、短期PoCの残留リスクとして個別に扱います。評価を変更したり、スキャナーから除外したりしません。照合したイメージ・設定digest、OSとJAR両方の証跡、24時間以内の検査を要求し、別のCRITICAL、重大度不明、証跡の欠落を拒否します。証跡の作成元や最新のDBは運用者も確認してください。
-- [CISA KEVカタログ](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)の2026-12-03 JST確認では両IDの掲載はありませんでした。未掲載という結果だけで悪用や安全性の有無は判断できません。掲載された場合は運用を中断して更新を検討し、[Kafbatの新しい公式リリース](https://github.com/kafbat/kafka-ui/releases)や公開範囲・利用目的の変更があった場合も再評価します。
+- v1.5.0には[上流が公表した重大な脆弱性](https://github.com/kafbat/kafka-ui/security/advisories/GHSA-g5jv-4pv5-fwjq)があります。対象候補は修正版v1.5.1の固定linux/amd64 manifestだけです。上流の修正とは別に、TrivyがSpring WebFlux 6.2.19に報告するCVE-2026-47890とCVE-2026-47892の2件を、短期PoCの残留リスクとして個別に扱います。評価を変更したり、スキャナーから除外したりしません。CIと再評価では照合したイメージ・設定digest、OSとJAR両方の証跡、24時間以内の検査を要求し、別のCRITICAL、重大度不明、証跡の欠落を拒否します。証跡の作成元や最新のDBは運用者も確認してください。
+- [CISA KEVカタログ](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)の2026-12-03 JST確認では両IDの掲載はありませんでした。未掲載という結果だけで悪用や安全性の有無は判断できません。運用者は定期再評価時に入口の2件も含めKEVを確認します。いずれかが新たに掲載された場合や公開範囲を広げる場合、本番・恒久運用に移す場合は、現承認を無効とし、稼働中のUIを止めて再承認まで起動しません。固定ダイジェストの変更や[Kafbatの新しい公式リリース](https://github.com/kafbat/kafka-ui/releases)も再評価の対象です。記録はGitレビューで更新し、古い承認版を再利用しないでください。
 
 ## 隔離受入
 
@@ -126,4 +127,4 @@ python3 scripts/cdc_ui.py up --isolated-poc --scan-report "$scan_dir/scan.json" 
 4. UIから専用試験トピックを作成し、合成メッセージを送信・検索・再読取します。内部トピック、schema history、CDCトピックへは書き込みません。
 5. UI再起動後にクラスタ設定が残り、UI停止中にも合成CDCデータが流れることを確認します。ホスト公開はUIだけ、追加の9092・9093・8083公開や無印リソースの参照がないことを確認します。最後にStandardと既存CDCの回帰検査を行います。
 
-GitHub Actionsの `Foundation R CDC UI 隔離受入` は、専用Linux amd64 runnerの合成brokerとこのUI定義を用い、通常のログイン、topic/message操作、lag、UI再作成および停止中のbroker独立性を検査します。実行ID・試行番号でDocker資源を区別し、合成brokerはホストへ公開せず、ホスト側のUIバインドはrunnerのループバックに限定し、別クライアントはbrokerと分離した閉域ネットワークから同じUIへ接続します。このジョブは実環境でのLAN到達性や実Connectの動作を保証しません。既存のStandard／CDCジョブの結果も別途確認します。イメージ検査が不合格なら、UIを起動する前にジョブが失敗します。
+GitHub Actionsの `Foundation R CDC UI 隔離受入` は、専用Linux amd64 runnerの合成brokerとこのUI定義を用い、通常のログイン、topic/message操作、lag、UI再作成および停止中のbroker独立性を検査します。実行ID・試行番号でDocker資源を区別し、合成brokerはホストへ公開せず、ホスト側のUIバインドはrunnerのループバックに限定し、別クライアントはbrokerと分離した閉域ネットワークから同じUIへ接続します。このジョブは実環境でのLAN到達性や実Connectの動作を保証しません。既存のStandard／CDCジョブの結果も別途確認します。隔離受入ランナーに限り、UI起動前に同じ実行で取得した証跡を読み直し、欠落・不適合なら起動しません（Trivyの再実行はしません）。通常運用の `up` は証跡を読みません。既定ブランチでは毎週火曜09:17 JSTを目安に同じ固定イメージを自動で再スキャンします。定期ジョブではDockerサービスは起動しません。担当者は新規検出・未評価・検査失敗・定期実行の欠落を確認し、判断が済むまで現承認での運用を中断します。

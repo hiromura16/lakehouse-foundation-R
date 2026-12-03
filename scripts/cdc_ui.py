@@ -12,9 +12,9 @@ import subprocess
 from pathlib import Path
 
 if __package__:
-    from .cdc_ui_scan import ScanRejected, validate_ingress_scan, validate_scan
+    from . import cdc_ui_scan
 else:
-    from cdc_ui_scan import ScanRejected, validate_ingress_scan, validate_scan
+    import cdc_ui_scan
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 IMAGE_LOCK = REPOSITORY / "infra" / "cdc-ui" / "image.lock.json"
@@ -113,40 +113,98 @@ def compose_environment(directory, source):
     }
 
 
-def selected_image(
-    action, *, scan_report=None, ingress_report=None, isolated_poc=False
-):
-    """固定候補を検査し、未承認のイメージでは起動させない。"""
-    record = json.loads(IMAGE_LOCK.read_text(encoding="utf-8"))
-    image = record["image"]
-    if (
-        not re.fullmatch(
-            r"ghcr\.io/kafbat/kafka-ui:v[0-9]+\.[0-9]+\.[0-9]+"
-            r"@sha256:[0-9a-f]{64}",
-            image,
-        )
-        or record["platform"] != "linux/amd64"
-    ):
-        raise ValueError("イメージの固定情報が不正です。")
-    if action == "up":
-        if not isolated_poc or scan_report is None or ingress_report is None:
-            raise ImageNotApproved("隔離PoCの明示と検査証跡が必要です。")
-        try:
-            reports = []
-            for path in (scan_report, ingress_report):
-                private_path(path, directory=False)
-                if path.stat().st_size > 8 * 1024 * 1024:
-                    raise ScanRejected(
-                        "検査証跡のサイズが上限を超えています。"
+def runtime_record():
+    """Gitでレビューした短期例外を、コード内の厳密な照合条件と結ぶ。"""
+    try:
+        if IMAGE_LOCK.is_symlink() or IMAGE_LOCK.stat().st_size > 8192:
+            raise ValueError("画像固定記録の型または容量が不正です。")
+        record = json.loads(IMAGE_LOCK.read_text(encoding="utf-8"))
+        expected = {
+            "image": cdc_ui_scan.IMAGE,
+            "platform": "linux/amd64",
+            "index": cdc_ui_scan.INDEX,
+            "config": cdc_ui_scan.CONFIG,
+            "approval": "isolated-poc-exception",
+            "excepted_cves": sorted(cdc_ui_scan.IDS),
+            "scope": "short-lived-authenticated-isolated-lan-poc",
+            "ingress": {
+                "image": cdc_ui_scan.INGRESS_IMAGE,
+                "platform": "linux/amd64",
+                "config": cdc_ui_scan.INGRESS_CONFIG,
+                "scope": "os-pkgs/alpine",
+                "source": {"id": "alpine", "name": "Alpine Secdb"},
+                "severity": "UNKNOWN",
+                "status": "fixed",
+                "excepted_rows": [
+                    [*key, *versions]
+                    for key, versions in sorted(
+                        cdc_ui_scan.INGRESS_UNKNOWN_ROWS.items()
                     )
-                reports.append(json.loads(path.read_text(encoding="utf-8")))
-            validate_scan(record, reports[0])
-            validate_ingress_scan(reports[1])
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            raise ImageNotApproved(
-                "イメージの検査証跡が不適合です。"
-            ) from None
-    return image
+                ],
+            },
+        }
+        if record != expected:
+            raise ValueError("画像固定記録が承認範囲と一致しません。")
+    except (OSError, ValueError):
+        raise ImageNotApproved("承認済みイメージ記録が不適合です。") from None
+    return record
+
+
+def selected_image(action, *, isolated_poc=False):
+    """起動はローカル記録のみを検証し、停止は承認失効後も許可する。"""
+    if action in ("ps", "stop"):
+        return cdc_ui_scan.IMAGE
+    if action == "up" and not isolated_poc:
+        raise ImageNotApproved("隔離PoCの明示が必要です。")
+    return runtime_record()["image"]
+
+
+def validate_poc_bind(bind):
+    """公開IPv4等を拒否し、ループバックと既存の隔離LAN設定を維持する。"""
+    address = ipaddress.IPv4Address(bind)
+    lan_ranges = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+    if not (
+        address.is_loopback
+        or address.is_unspecified  # 独立したアクセス制限を運用者が確認する。
+        or any(address in ipaddress.IPv4Network(net) for net in lan_ranges)
+    ):
+        raise ImageNotApproved("隔離LAN以外へのバインドを許可しません。")
+
+
+def validate_runtime_images(config):
+    """Composeに渡る両イメージとplatformが承認記録どおりか確認する。"""
+    expected = {
+        "cdc-ui": cdc_ui_scan.IMAGE,
+        "cdc-ui-ingress": cdc_ui_scan.INGRESS_IMAGE,
+    }
+    services = config["services"]
+    if set(services) != set(expected) or any(
+        services[service]["image"] != image
+        or services[service]["platform"] != "linux/amd64"
+        for service, image in expected.items()
+    ):
+        raise ImageNotApproved("Composeのイメージ固定情報が不適合です。")
+
+
+def verify_compose_images(command, environment):
+    """設定の描画のみ行い、不一致や不正な出力は起動前に拒否する。"""
+    try:
+        result = subprocess.run(
+            command + ["config", "--format", "json"],
+            env=environment,
+            cwd=REPOSITORY,
+            capture_output=True,
+            check=True,
+        )
+        validate_runtime_images(json.loads(result.stdout))
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        subprocess.CalledProcessError,
+    ):
+        raise ImageNotApproved("イメージ固定情報を確認できません。") from None
 
 
 def main(argv=None):
@@ -160,8 +218,10 @@ def main(argv=None):
         type=Path,
         default=Path.home() / ".config" / "lakehouse-foundation-r" / "cdc-ui",
     )
-    parser.add_argument("--scan-report", type=Path)
-    parser.add_argument("--ingress-scan-report", type=Path)
+    parser.add_argument("--scan-report", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--ingress-scan-report", type=Path, help=argparse.SUPPRESS
+    )
     parser.add_argument("--isolated-poc", action="store_true")
     options = parser.parse_args(argv)
     try:
@@ -172,16 +232,16 @@ def main(argv=None):
         environment = compose_environment(options.directory, os.environ)
         environment["CDC_UI_IMAGE"] = selected_image(
             options.action,
-            scan_report=options.scan_report,
-            ingress_report=options.ingress_scan_report,
             isolated_poc=options.isolated_poc,
         )
+        if options.action == "up":
+            validate_poc_bind(environment["LAKEHOUSE_BIND_IP"])
     except FileExistsError:
         parser.exit(2, "既存の資格情報は上書きしません。\n")
     except ImageNotApproved:
         parser.exit(
             2,
-            "隔離PoCの指定と適合するイメージ検査証跡がないため起動しません。\n",
+            "隔離PoCの指定または固定イメージの承認記録に問題があります。\n",
         )
     except (OSError, ValueError, KeyError, TypeError):
         # パスの内容や資格情報を端末・CIログに出さない。
@@ -209,6 +269,11 @@ def main(argv=None):
         "-f",
         str(REPOSITORY / "compose.cdc.ui.yaml"),
     ]
+    if options.action == "up":
+        try:
+            verify_compose_images(command, environment)
+        except ImageNotApproved:
+            parser.exit(2, "Composeのイメージ固定情報が不適合です。\n")
     return subprocess.run(
         command + actions[options.action],
         env=environment,

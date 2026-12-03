@@ -3,6 +3,7 @@
 import json
 import unittest
 from email.message import Message
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from tests.integration.cdc_ui import acceptance as ui
@@ -79,6 +80,24 @@ class ContractTest(unittest.TestCase):
                 return f"CreateTime:1796256000000\t{ui.VALUE}\n".encode()
 
         ui.check_write_read(Broker(), Dummy(), section)
+
+
+class HostedScanGateTest(unittest.TestCase):
+    """通常起動と違い、隔離受入では取得済み証跡を先に確認する。"""
+
+    def test_hosted_run_without_scan_receipts_does_not_start(self):
+        """ワークフロー以外から直接呼んでも証跡なしでは起動しない。"""
+        with (
+            patch("sys.argv", ["acceptance", "run", "/missing"]),
+            patch.object(ui, "Fixture") as fixture,
+            patch.object(ui, "check_scan", side_effect=FileNotFoundError),
+            patch.object(ui, "acceptance") as start,
+            self.assertRaises(SystemExit) as error,
+        ):
+            ui.main()
+        self.assertEqual(error.exception.code, 1)
+        fixture.assert_called_once()
+        start.assert_not_called()
 
 
 class HealthFixtureTest(unittest.TestCase):

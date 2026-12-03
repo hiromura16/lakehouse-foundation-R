@@ -1,5 +1,6 @@
 """Foundation R専用UIの設定境界を検査する。"""
 
+import ipaddress
 import json
 import os
 import shutil
@@ -99,6 +100,134 @@ class PrivateCredentialsTest(unittest.TestCase):
         self.assertIn("foundation-r-cdc-ui", command)
         self.assertTrue(command[-2].endswith("/compose.cdc.ui.yaml"))
         self.assertEqual(command[-1], "down")
+
+
+class RuntimePolicyTest(unittest.TestCase):
+    """起動時の承認照合と、証跡を読まない動作を固定する。"""
+
+    def test_record_changes_fail_closed(self):
+        """失効・他環境・ダイジェスト改変・例外拡張は起動を拒否する。"""
+        changes = (
+            ((), "approval", "revoked"),
+            ((), "scope", "production"),
+            ((), "image", cdc_ui_scan.IMAGE.replace("c27b", "d27b")),
+            ((), "platform", "linux/arm64"),
+            ((), "index", "wrong"),
+            ((), "excepted_cves", ["CVE-extra"]),
+            (("ingress",), "image", cdc_ui_scan.INGRESS_IMAGE + "0"),
+            (("ingress",), "config", "wrong"),
+            (("ingress",), "severity", "CRITICAL"),
+            (("ingress",), "excepted_rows", []),
+            (("ingress", "source"), "id", "nvd"),
+        )
+        for path, key, value in changes:
+            with (
+                self.subTest(path=path, key=key),
+                tempfile.TemporaryDirectory() as temp,
+            ):
+                candidate = Path(temp) / "lock.json"
+                record = cdc_ui.runtime_record()
+                target = record
+                for part in path:
+                    target = target[part]
+                target[key] = value
+                candidate.write_text(json.dumps(record))
+                with patch.object(cdc_ui, "IMAGE_LOCK", candidate):
+                    with self.assertRaises(cdc_ui.ImageNotApproved):
+                        cdc_ui.selected_image("up", isolated_poc=True)
+                    self.assertEqual(
+                        cdc_ui.selected_image("stop"), cdc_ui_scan.IMAGE
+                    )
+
+    def test_no_record_or_no_isolation_refuses_up(self):
+        """承認がなくても停止できるが、承認と隔離宣言なしでは起動しない。"""
+        with self.assertRaises(cdc_ui.ImageNotApproved):
+            cdc_ui.selected_image("up")
+        with tempfile.TemporaryDirectory() as temp:
+            missing = Path(temp) / "missing.json"
+            with patch.object(cdc_ui, "IMAGE_LOCK", missing):
+                with self.assertRaises(cdc_ui.ImageNotApproved):
+                    cdc_ui.selected_image("up", isolated_poc=True)
+                self.assertEqual(
+                    cdc_ui.selected_image("ps"), cdc_ui_scan.IMAGE
+                )
+
+    def test_effective_images_and_platform(self):
+        """実Composeの両イメージ固定、不明な追加サービスを照合する。"""
+        services = {
+            "cdc-ui": {"image": cdc_ui_scan.IMAGE, "platform": "linux/amd64"},
+            "cdc-ui-ingress": {
+                "image": cdc_ui_scan.INGRESS_IMAGE,
+                "platform": "linux/amd64",
+            },
+        }
+        cdc_ui.validate_runtime_images({"services": services})
+        for service in services:
+            for key, value in (
+                ("image", "unapproved"),
+                ("platform", "linux/arm64"),
+            ):
+                with self.subTest(service=service, key=key):
+                    modified = {
+                        name: entry.copy() for name, entry in services.items()
+                    }
+                    modified[service][key] = value
+                    with self.assertRaises(cdc_ui.ImageNotApproved):
+                        cdc_ui.validate_runtime_images({"services": modified})
+        with self.assertRaises(cdc_ui.ImageNotApproved):
+            cdc_ui.validate_runtime_images(
+                {"services": {**services, "unapproved": {}}}
+            )
+
+    def test_public_address_rejected(self):
+        """明示した公開先は拒否し、従来の隔離LAN指定は維持する。"""
+        for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"):
+            cdc_ui.validate_poc_bind(str(ipaddress.IPv4Network(net)[1]))
+        for bind in ("127.0.0.1", "0.0.0.0"):
+            cdc_ui.validate_poc_bind(bind)
+        # 合成の分類テスト。接続先・ホストの実アドレスを埋め込まない。
+        documentation = ipaddress.IPv4Address(bytes((192, 0, 2, 1)))
+        multicast = ipaddress.IPv4Address(bytes((224, 0, 0, 1)))
+        for bind in (documentation, multicast):
+            with self.assertRaises(cdc_ui.ImageNotApproved):
+                cdc_ui.validate_poc_bind(str(bind))
+
+    @unittest.skipIf(os.getuid() == 0, "実行者が非rootの場合を対象とする")
+    @unittest.skipUnless(shutil.which("docker"), "Docker CLIがない")
+    def test_runtime_entrypoint_without_scan(self):
+        """実Compose configの後、検査JSONなしでup引数へ進む。"""
+        run = subprocess.run
+        version = run(
+            ["docker", "compose", "version"], capture_output=True, check=False
+        )
+        if version.returncode:
+            self.skipTest("Docker Composeプラグインがない")
+        calls = []
+
+        def config_only(command, **kwargs):
+            """Composeの設定検査だけ実行し、Docker起動は代理する。"""
+            calls.append(command)
+            if "config" in command:
+                return run(command, **kwargs)
+            self.assertIn("up", command)
+            return subprocess.CompletedProcess(command, 0)
+
+        with tempfile.TemporaryDirectory() as temp:
+            auth = Path(temp) / "auth"
+            cdc_ui.initialize(auth)
+            args = ["up", "--directory", str(auth), "--isolated-poc"]
+            with patch(
+                "scripts.cdc_ui.subprocess.run", side_effect=config_only
+            ):
+                self.assertEqual(cdc_ui.main(args), 0)
+                compat = [
+                    "--scan-report",
+                    "/absent",
+                    "--ingress-scan-report",
+                    "/absent",
+                ]
+                self.assertEqual(cdc_ui.main(args + compat), 0)
+        self.assertEqual(len(calls), 4)
 
 
 class OverlayTest(unittest.TestCase):
