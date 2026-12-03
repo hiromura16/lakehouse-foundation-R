@@ -25,9 +25,21 @@
 
 InfluxDBの測定点は時系列の調査用データです。業務集計の公開範囲と版はIcebergのGoldで管理します。InfluxDB 3 Explorerには独自の利用条件があるため、会社で有効にする前に採用版の契約を確認します。[各コンポーネントの配布条件](REFERENCES.md#追加機能の配布条件) · [InfluxDB 3 Core](https://docs.influxdata.com/influxdb3/core/)
 
-![運用サービスの応答と作業別ナビゲーションを示す運用ポータルの実画面](images/operations-portal.png)
+![移管前の合成環境で撮影した運用ポータル](images/operations-portal.png)
 
-旧構成のn8nはFoundation AIへ移管します。既存の永続データやワークフローの確認を終えてから旧サービスを停止します。
+画像はn8n移管前の記録です。現在の運用ポータルには上の4アプリがあり、旧n8nの入口はFoundation AI側で管理します。
+
+## 既存のn8nを移管する前に
+
+旧n8nが稼働している環境では、**Foundation Rを更新する前に**、切替時間と保全先を決めます。新しいComposeは既存のDBとボリュームを移管先へコピーしません。利用履歴や資格情報がある環境では、次の順に確認します。
+
+1. Dokployの自動デプロイを使っている場合は切替まで一時停止します。Webhookの入口と新規のスケジュール実行を止め、公開中のフロー、実行中の処理、待機中の実行を記録します。実行中の処理を完了させ、待機中の実行を引き継ぐか終了するかを決めてから旧n8nを停止します。DBはバックアップが終わるまで参照できる状態にします。
+2. 同じ停止点から専用PostgreSQL（旧 `tools-db`）の論理バックアップ、n8nのユーザーディレクトリ（旧 `tools-n8n`）、旧 `TOOLS_N8N_KEY` の実値、外部にある実行データ・カスタムノードを保全します。Compose、環境設定、Webhookの公開設定も変更前の版と関連付けます。バックアップと鍵は認可された別の保管先に置きます。CLIのワークフロー書き出しだけでは実行履歴や利用者、インスタンス設定を復元できません。
+3. 移管先の別Composeプロジェクトに空のDBと空のボリュームを用意し、DBとユーザーディレクトリを復元します。移管先に運用中のデータがある場合は、その環境への上書きを避け、別環境で復元と統合方法を確認します。旧暗号鍵と同じ値を移管先の `N8N_ENCRYPTION_KEY` に設定します。復元した公開済みフローや待機中の実行が本番へ接続しないよう、入出力経路を隔離してから起動します。ログイン、資格情報での検証用接続、ワークフロー、履歴、合成Webhookの応答を確かめます。
+4. 旧ネットワーク内の `http://lakehouse:8080` を参照するフローは、用途の権限に合う承認済みの接続先に切り替え、合成データで再試験します。Gold参照のフローは認証付き読取入口を使います。Webhook、OAuthコールバック、TLS終端を確認し、旧・新の片方だけが入力と定期実行を受ける状態で切り替えます。
+5. 合格後にFoundation Rを更新します。切り戻しに備え、旧構成と旧ボリュームは保全期間中残します。切替に失敗した場合は、先に新側の入力とスケジュールを止め、切替後に新側で処理した内容を記録してから、旧構成と同じデータ・鍵・入口に戻します。旧ボリュームを削除する操作は保全と検証が済んでから別作業で行います。
+
+[n8n公式の完全バックアップと復元](https://docs.n8n.io/deploy/host-n8n/keep-n8n-running/backup-and-restore) · [Webhook URLとリバースプロキシ](https://docs.n8n.io/deploy/host-n8n/configure-n8n/basic-configuration/configuration-examples/configure-webhook-urls-with-reverse-proxy)
 
 ## 起動する
 
@@ -57,7 +69,7 @@ docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
 
 ポータルは `http://localhost:18506/` です。`operator.json` に記録された専用アカウントを使います。Explorerの入口でも同じ認証が必要です。OpenObserveは `tools.env` の `TOOLS_OBSERVE_USER` と `TOOLS_OBSERVE_PASSWORD` を使います。
 
-ホストのポートは `TOOLS_PORT`、`TOOLS_OBSERVE_PORT`、`TOOLS_EXPLORER_PORT`、`TOOLS_INFLUX_PORT` で変更できます。OpenObserveの準備・検査とInfluxDBの合成入力のCLIには、変更後のポートを `--port` で渡します。ポータルの接続先URLは、開いているホスト名と構成で指定したポートを使います。n8nをHTTPSで使う場合は `TOOLS_N8N_URL` を実際のHTTPS URLへ設定し、`TOOLS_SECURE_COOKIES=true` にします。リバースプロキシの段数は `TOOLS_N8N_PROXY_HOPS` で指定します。[Dokployの配置手順](COMPANY.md) · [n8nのリバースプロキシ](https://docs.n8n.io/deploy/host-n8n/configure-n8n/basic-configuration/configuration-examples/configure-webhook-urls-with-reverse-proxy)
+ホストのポートは `TOOLS_PORT`、`TOOLS_OBSERVE_PORT`、`TOOLS_EXPLORER_PORT`、`TOOLS_INFLUX_PORT` で変更できます。OpenObserveの準備・検査とInfluxDBの合成入力のCLIには、変更後のポートを `--port` で渡します。ポータルの接続先URLは、開いているホスト名と構成で指定したポートを使います。[Dokployの配置手順](COMPANY.md)
 
 ## OpenObserveに監視メトリクスを送る
 

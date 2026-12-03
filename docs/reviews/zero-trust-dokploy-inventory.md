@@ -139,23 +139,20 @@
 
 ### [compose.tools.yaml](../../compose.tools.yaml)
 
-- network定義: `automation_apps`, `automation_db`, `tools_apps`
-- volume定義: `tools-db`, `tools-explorer`, `tools-influx`, `tools-n8n`, `tools-observe`
+- network定義: `tools_apps`
+- volume定義: `tools-explorer`, `tools-influx`, `tools-observe`
 - config定義: `observe-forward`, `tools-ports`
 - secret定義: `influx-admin`, `observe-passcode`, `tools-htpasswd`
-- 参照するEnvironment変数名: `COMPOSE_PROJECT_NAME`, `LAKEHOUSE_API_PORT`, `LAKEHOUSE_BROWSER_PORT`, `LAKEHOUSE_CATALOG_PORT`, `LAKEHOUSE_GRAFANA_PORT`, `LAKEHOUSE_PROMETHEUS_PORT`, `LANDING_GID`, `LANDING_UID`, `N8N_IMAGE_REPO`, `OPENOBSERVE_IMAGE_PATH`, `TOOLS_DB_PASSWORD`, `TOOLS_EXPLORER_KEY`, `TOOLS_EXPLORER_PORT`, `TOOLS_HTPASSWD`, `TOOLS_INFLUX_PORT`, `TOOLS_INFLUX_TOKEN_FILE`, `TOOLS_N8N_KEY`, `TOOLS_N8N_PORT`, `TOOLS_N8N_PROXY_HOPS`, `TOOLS_N8N_URL`, `TOOLS_OBSERVE_PASSCODE_FILE`, `TOOLS_OBSERVE_PASSWORD`, `TOOLS_OBSERVE_PORT`, `TOOLS_OBSERVE_USER`, `TOOLS_PORT`, `TOOLS_SECURE_COOKIES`
+- 参照するEnvironment変数名: `COMPOSE_PROJECT_NAME`, `LAKEHOUSE_API_PORT`, `LAKEHOUSE_BROWSER_PORT`, `LAKEHOUSE_CATALOG_PORT`, `LAKEHOUSE_GRAFANA_PORT`, `LAKEHOUSE_PROMETHEUS_PORT`, `LANDING_GID`, `LANDING_UID`, `OPENOBSERVE_IMAGE_PATH`, `TOOLS_EXPLORER_KEY`, `TOOLS_EXPLORER_PORT`, `TOOLS_HTPASSWD`, `TOOLS_INFLUX_PORT`, `TOOLS_INFLUX_TOKEN_FILE`, `TOOLS_OBSERVE_PASSCODE_FILE`, `TOOLS_OBSERVE_PASSWORD`, `TOOLS_OBSERVE_PORT`, `TOOLS_OBSERVE_USER`, `TOOLS_PORT`
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
-| `tools-db` | 未設定 / 256 | `automation_db` | なし | `tools-db:/var/lib/postgresql` | `postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71` |
-| `n8n` | 未設定 / 1024 | `automation_db`, `automation_apps` | なし | `tools-n8n:/home/node/.n8n` | `${COMPOSE_PROJECT_NAME}-n8n` / `build:native/Dockerfile.configured:n8n` |
 | `openobserve` | 未設定 / 2048 | `tools_apps` | `loopback ${TOOLS_OBSERVE_PORT}:5080` | `tools-observe:/data` | ローカル生成 / `build:infra/openobserve/Dockerfile` |
 | `observe-forwarder` / tools-metrics | 未設定 / 256 | `tools_apps`, `metrics_view` | なし | `secret:observe-passcode` | `prom/prometheus:v3.16.0@sha256:89c1a644817e9ad70fa2af76c84898e327c1de7063735f962e8313b1e28672c3` |
 | `influxdb3` | 未設定 / 1536 | `tools_apps` | `loopback ${TOOLS_INFLUX_PORT}:8181` | `tools-influx:/var/lib/influxdb3/data`, `secret:influx-admin` | ローカル生成 / `build:native/tools/influx.Dockerfile` |
 | `influx-explorer` | 未設定 / 512 | `tools_apps` | なし | `tools-explorer:/db` | `docker.io/influxdata/influxdb3-ui:1.12.0@sha256:01a29e2e547574dbd112412af0ea81992f05457b0ce887d30453606b864d20e4` |
-| `tools-portal` | 未設定 / 96 | `tools_apps`, `automation_apps` | `loopback ${TOOLS_PORT}:8060`, `loopback ${TOOLS_N8N_PORT}:8061`, `loopback ${TOOLS_EXPLORER_PORT}:8062` | `secret:tools-htpasswd` | `${COMPOSE_PROJECT_NAME}-tools-portal` / `build:native/Dockerfile.configured:tools-portal` |
-| `read-api` | 基底継承 / 基底継承 | `automation_apps` | なし | なし | 基底継承 |
-| `health-relay` | 基底継承 / 基底継承 | `tools_apps`, `automation_apps` | なし | なし | 基底継承 |
+| `tools-portal` | 未設定 / 96 | `tools_apps` | `loopback ${TOOLS_PORT}:8060`, `loopback ${TOOLS_EXPLORER_PORT}:8062` | `secret:tools-htpasswd` | `${COMPOSE_PROJECT_NAME}-tools-portal` / `build:native/Dockerfile.configured:tools-portal` |
+| `health-relay` | 基底継承 / 基底継承 | `tools_apps` | なし | なし | 基底継承 |
 | `prometheus` | 基底継承 / 基底継承 | なし | なし | なし | 基底継承 / `build:native/Dockerfile.configured:prometheus` |
 
 ### [examples/marimo/compose.yaml](../../examples/marimo/compose.yaml)
@@ -227,7 +224,7 @@
 | DuckDB、PyIceberg、Python/uv | [DuckDB MIT](https://github.com/duckdb/duckdb/blob/main/LICENSE)、[PyIceberg Apache-2.0](https://github.com/apache/iceberg-python/blob/main/LICENSE)、Pythonは[PSF](https://docs.python.org/3/license.html)、uvは[MIT/Apache-2.0](https://github.com/astral-sh/uv) | local buildの内部依存。lockを完全SBOMとは呼ばない |
 | Prometheus、Blackbox Exporter、Alertmanager、NGINX | Prometheus系[Apache-2.0](https://github.com/prometheus/prometheus/blob/main/LICENSE)、[NGINXのBSD系](https://github.com/nginx/nginx/blob/master/LICENSE) | 局所監視・固定境界。コンテナ内の追加部品は別 |
 | Grafana OSS、OpenObserve OSS | [Grafana AGPL-3.0系](https://github.com/grafana/grafana/blob/main/LICENSING.md)、[OpenObserve AGPL-3.0](https://github.com/openobserve/openobserve#license) | 商用配布物／プラグインの条件を一括判断しない |
-| n8n、InfluxDB 3 Core、Explorer | [n8n Sustainable Use License](https://github.com/n8n-io/n8n/blob/master/LICENSE.md)、[InfluxDB Core MIT/Apache-2.0](https://github.com/influxdata/influxdb#license)、Explorer採用版は[公式配布手順](https://docs.influxdata.com/influxdb3/explorer/install/)と同梱条項を参照 | n8nとExplorerは無条件のOSS扱いにしない。アプリごとに組織の利用・改変・配布条件を確認 |
+| InfluxDB 3 Core、Explorer | [InfluxDB Core MIT/Apache-2.0](https://github.com/influxdata/influxdb#license)、Explorer採用版は[公式配布手順](https://docs.influxdata.com/influxdb3/explorer/install/)と同梱条項を参照 | Explorerの組織での利用・改変・配布条件は採用版で確認 |
 | MQTT収集、Telegraf、Vector、Nisshi | [Mosquitto EPL/EDL](https://mosquitto.org/)を配布版で照合、[Telegraf MIT](https://github.com/influxdata/telegraf/blob/master/LICENSE)、[Vector MPL系](https://github.com/vectordotdev/vector/blob/master/LICENSE)、[Nisshi v0.8.2](https://github.com/nisshi-io/solace-nisshi/releases/tag/v0.8.2)は既存台帳でApache-2.0 | Nisshiは別broker評価。装置側の使用許諾・通信許可も別 |
 | Redpanda、RisingWave、GreptimeDB、RustFS | [Redpandaの26.3.1](https://docs.redpanda.com/streaming/current/reference/releases/redpanda/)は現行engine/提供条件を確認し旧BSLの一律評価不可。[RisingWave Apache-2.0](https://github.com/risingwavelabs/risingwave/blob/main/LICENSE)、[GreptimeDB core Apache-2.0 / Enterprise別](https://github.com/GreptimeTeam/greptimedb/blob/main/README.md#license)、[RustFS 1.0.7](https://github.com/rustfs/rustfs/releases/tag/1.0.7)は既存台帳でApache-2.0 | 評価専用。option・配布バイナリの付属条項、正確なタグを採用前に確認 |
 | Sail、DataFusion/Ballista、Spark/Comet、marimo、Rill | [Sail Apache-2.0](https://github.com/lakehq/sail/blob/main/Cargo.toml)、[Ballista Apache-2.0](https://github.com/apache/datafusion-ballista)、[Comet Apache-2.0](https://github.com/apache/datafusion-comet/)、[marimo Apache-2.0](https://github.com/marimo-team/marimo/blob/main/LICENSE)、[Rill Apache-2.0](https://github.com/rilldata/rill) | 評価・個別例。採用前に固定版のLICENSE/NOTICEとイメージの追加依存確認 |
@@ -244,5 +241,5 @@
 | 人向けAccess（提案） | ブラウザーとAccess/IdPの到達、cloudflaredの外向き接続と鍵・名前解決。オリジンは固定Traefik入口以外に転送しない。端末やサービスが変わっても信頼済みと見なさない |
 | 既存Gold参照 | edge-goldのAccess鍵配布と検証、cloudflaredの外向き接続。許可されるデータとは別のhealthを保ち、失敗してもcore readinessを下げない |
 | R2搬出 | 現状は承認manifestを使う専用CLI。バケットに限定した別資格と外部HTTPSが必要。配送台帳・定期送信は将来。それまで単に到達不能をもって欠損と判定しない |
-| 定期処理・通知・任意tools | n8nのworkflow、webhook、メール／HTTP通知、設備プロトコルは選ぶ構成で異なる。宣言から現場の宛先や無通信を保証しない。ローカル監視と外部通知は分離 |
+| 定期処理・通知・任意tools | メール／HTTP通知、設備プロトコルは選ぶ構成で異なる。宣言から現場の宛先や無通信を保証しない。ローカル監視と外部通知は分離 |
 | 評価・代替storage | プロファイル定義上は別候補。外部の配布/診断・運用上の到達先を審査し、標準採用が決まるまで通常のネットワーク・資源と混ぜない |

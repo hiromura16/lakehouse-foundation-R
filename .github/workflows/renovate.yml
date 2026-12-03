@@ -1,16 +1,14 @@
-name: Renovate
+name: 依存管理 / Renovate
 
 on:  # yamllint disable-line rule:truthy
   pull_request:
     branches: [main]
-    paths:
+    paths: &renovate_paths
       - renovate.json
       - .github/workflows/renovate.yml
   push:
     branches: [main]
-    paths:
-      - renovate.json
-      - .github/workflows/renovate.yml
+    paths: *renovate_paths
   workflow_dispatch:
 
 permissions:

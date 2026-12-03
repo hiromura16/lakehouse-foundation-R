@@ -1,12 +1,12 @@
-name: Cloudflare連携の認証境界
+name: 入力・接続 / Cloudflare連携の認証境界
 
 on:  # yamllint disable-line rule:truthy
   push:
     branches: [main]
-    paths: ['compose.yaml', 'compose.cloudflare.yaml', 'native/edge/**', 'tests/integration/edge/**', '.github/workflows/edge.yml', '.github/actions/setup-pinned-uv/action.yml']
+    paths: &acceptance_paths ['compose.yaml', 'compose.cloudflare.yaml', 'native/edge/**', 'tests/integration/edge/**', '.github/workflows/edge.yml', '.github/actions/setup-pinned-uv/action.yml']
   pull_request:
     branches: [main]
-    paths: ['compose.yaml', 'compose.cloudflare.yaml', 'native/edge/**', 'tests/integration/edge/**', '.github/workflows/edge.yml', '.github/actions/setup-pinned-uv/action.yml']
+    paths: *acceptance_paths
   workflow_dispatch:
 
 permissions:

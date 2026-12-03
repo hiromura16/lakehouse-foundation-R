@@ -15,14 +15,14 @@ import yaml
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 STATIC = "validate"
 CORE = ("native", "cdc-infrastructure")
-PR_ONLY = (
+CDC_RECOVERY = (
     "cdc-consumer-pause",
     "cdc-continuity",
     "cdc-edge-outbox",
     "cdc-poison",
     "cdc-storage-failure",
-    "influx-local",
 )
+PR_ONLY = (*CDC_RECOVERY, "influx-local")
 FOCUSED = (
     "alerting",
     "archive-multipart",
@@ -164,6 +164,9 @@ class TriggerBoundaryTest(unittest.TestCase):
                 for event in ("push", "pull_request"):
                     self.assertEqual(events[event]["branches"], ["main"])
                     self.assertTrue(events[event]["paths"])
+                self.assertEqual(
+                    events["push"]["paths"], events["pull_request"]["paths"]
+                )
                 if name not in ("cdc-ui", "observability"):
                     self.assertIn("workflow_dispatch", events)
         for name in PR_ONLY:
@@ -175,6 +178,74 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertIn("workflow_dispatch", definition("native")["on"])
         self.assertIn("workflow_dispatch", definition(STATIC)["on"])
         self.assertTrue(definition("cdc-ui")["on"]["schedule"][0]["cron"])
+
+    def test_workflow_catalog_covers_every_file(self):
+        """Actionsの表示名から分類と試験の目的を一意に辿れる。"""
+        names = (STATIC, *CORE, *PR_ONLY, *FOCUSED)
+        self.assertCountEqual(
+            names, [path.stem for path in WORKFLOWS.glob("*.yml")]
+        )
+        labels = [definition(name)["name"] for name in names]
+        self.assertEqual(len(set(labels)), len(labels))
+        prefixes = {label.split(" / ", 1)[0] for label in labels}
+        self.assertEqual(
+            prefixes,
+            {
+                "品質",
+                "保存・処理",
+                "入力・接続",
+                "CDC",
+                "障害復旧",
+                "運用・UI",
+                "依存管理",
+            },
+        )
+
+    def test_cdc_recovery_triggers_follow_runtime_inputs(self):
+        """共有のビルド入力と各シナリオの固有入力で受入を選ぶ。"""
+        for name in ("cdc", *CDC_RECOVERY):
+            patterns = definition(name)["on"]["pull_request"]["paths"]
+            for path in (
+                "compose.yaml",
+                "compose.cdc.yaml",
+                "native/Dockerfile",
+                "native/api.py",
+                "native/kafka-settings.example.json",
+                "native/requirements.lock",
+                "infra/cdc/consumer.py",
+                "infra/proxy/uv_sync.py",
+                "infra/source/sqlserver-tables.example.json",
+                "contracts/native/data-products.json",
+                "medallion/03_gold.sql",
+                "scripts/landing_contract.py",
+                "tests/integration/native/compose.broker.yaml",
+            ):
+                with self.subTest(workflow=name, path=path):
+                    self.assertTrue(path_match(patterns, path))
+            for path in (
+                "compose.gui.yaml",
+                "compose.duckdb-ui.yaml",
+                "native/Dockerfile.configured",
+                "native/gui/nginx.conf",
+                "native/monitoring/prometheus.yml",
+                "native/telemetry/opcua.Dockerfile",
+                "tests/integration/native/monitoring_acceptance.py",
+                "infra/cdc/README.md",
+            ):
+                with self.subTest(workflow=name, path=path):
+                    self.assertFalse(path_match(patterns, path))
+            self.assertEqual(
+                path_match(patterns, "native/edge/outbox.py"),
+                name == "cdc-edge-outbox",
+            )
+            for path in (
+                "native/tools/setup.py",
+                "scripts/influx_equipment_fixture.py",
+            ):
+                with self.subTest(workflow=name, path=path):
+                    self.assertEqual(
+                        path_match(patterns, path), name in CDC_RECOVERY
+                    )
 
     def test_concurrency_permissions_and_trusted_pr(self):
         """ワークフローごとの取消、同一repoの通常PR、読取り権限だけ。"""

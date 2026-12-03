@@ -1,4 +1,4 @@
-name: Alertmanagerの通知・復旧受入検査
+name: 運用・UI / Alertmanagerの通知・復旧受入検査
 
 on:  # yamllint disable-line rule:truthy
   push:

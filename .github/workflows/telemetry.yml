@@ -1,9 +1,9 @@
-name: 工場MQTT・OPC UA・Modbusの隔離受入
+name: 入力・接続 / 工場MQTT・OPC UA・Modbusの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
     branches: [main]
-    paths:
+    paths: &acceptance_paths
       - compose.evaluation.yaml
       - compose.telemetry.yaml
       - compose.telemetry.nisshi.yaml
@@ -14,15 +14,7 @@ on:  # yamllint disable-line rule:truthy
       - .github/workflows/telemetry.yml
   pull_request:
     branches: [main]
-    paths:
-      - compose.evaluation.yaml
-      - compose.telemetry.yaml
-      - compose.telemetry.nisshi.yaml
-      - native/telemetry/**
-      - tests/integration/telemetry/**
-      - tests/integration/compose_images.py
-      - tests/integration/modbus/**
-      - .github/workflows/telemetry.yml
+    paths: *acceptance_paths
   workflow_dispatch:
 
 permissions:

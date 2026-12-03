@@ -1,4 +1,4 @@
-name: CDC基盤 KafkaとConnectの隔離受入
+name: CDC / CDC基盤 KafkaとConnectの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:

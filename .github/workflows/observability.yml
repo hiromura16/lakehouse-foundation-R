@@ -1,4 +1,4 @@
-name: 基盤リソース監視の隔離受入
+name: 運用・UI / 基盤リソース監視の隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:

@@ -1,4 +1,4 @@
-name: Foundation R 標準構成検証
+name: 品質 / Foundation R 標準構成検証
 
 on:  # yamllint disable-line rule:truthy
   push:

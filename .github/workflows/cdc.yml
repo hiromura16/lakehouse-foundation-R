@@ -1,13 +1,30 @@
-name: 外部CDCの隔離受入
+name: CDC / 外部CDCの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
     branches: [main]
     paths: &external_cdc_paths
-      - 'compose*.yaml'
-      - native/**
+      - compose.yaml
+      - compose.cdc.yaml
+      - tests/integration/native/compose.broker.yaml
+      - tests/integration/native/cdc_*.py
+      - tests/integration/native/prepare_cdc.py
+      - contracts/native/**
+      - medallion/**
+      - native/Dockerfile
+      - native/*.py
+      - native/openapi.json
+      - native/kafka-settings.example.json
+      - native/requirements*.lock
+      - native/requirements*.txt
       - infra/cdc/**
-      - tests/integration/native/**
+      - infra/proxy/**
+      - infra/source/sqlserver-tables.example.json
+      - scripts/raw_file_input.py
+      - scripts/landing_contract.py
+      - scripts/generate-demo.py
+      - scripts/source_scenarios.py
+      - scripts/sql_batch_worker.py
       - .github/workflows/cdc.yml
       - .github/workflows/cdc-infrastructure.yml
       - .github/actions/setup-pinned-uv/**

@@ -1,4 +1,4 @@
-name: 閉域CDCのconsumer単独停止と再開
+name: 障害復旧 / 閉域CDCのconsumer単独停止と再開
 
 on:  # yamllint disable-line rule:truthy
   pull_request:
@@ -6,13 +6,24 @@ on:  # yamllint disable-line rule:truthy
     paths:
       - .github/workflows/cdc-consumer-pause.yml
       - .dockerignore
-      - compose.yaml
-      - compose.cdc.yaml
       - contracts/native/**
       - medallion/**
-      - native/**
+      - native/Dockerfile
+      - native/*.py
+      - native/openapi.json
+      - native/kafka-settings.example.json
+      - native/requirements*.lock
+      - native/requirements*.txt
       - infra/cdc/**
       - infra/proxy/**
+      - infra/source/sqlserver-tables.example.json
+      - scripts/raw_file_input.py
+      - scripts/landing_contract.py
+      - scripts/generate-demo.py
+      - scripts/source_scenarios.py
+      - scripts/sql_batch_worker.py
+      - compose.yaml
+      - compose.cdc.yaml
       - tests/integration/native/compose.broker.yaml
       - tests/integration/native/compose.cdc-continuity.yaml
       - tests/integration/native/compose.cdc-storage-failure.yaml
@@ -24,11 +35,10 @@ on:  # yamllint disable-line rule:truthy
       - scripts/cdc_local_continuity.py
       - scripts/cdc_storage_failure.py
       - scripts/influx_local_acceptance.py
-      - scripts/raw_file_input.py
-      - scripts/landing_contract.py
-      - scripts/generate-demo.py
-      - scripts/source_scenarios.py
-      - scripts/sql_batch_worker.py
+      - native/tools/setup.py
+      - scripts/influx_equipment_fixture.py
+      - '!**/*.md'
+      - '!**/*.mdx'
 
 permissions:
   contents: read

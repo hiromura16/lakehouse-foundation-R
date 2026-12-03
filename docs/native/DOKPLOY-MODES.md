@@ -49,7 +49,7 @@ JSONの理論値は、順序付き `compose_files` と `profiles`、有効 `serv
 
 ## WAN受入に向けたローカル時系列の候補
 
-`core-local --local-influx` は既存のcoreにInfluxDB 3と専用の固定監視先だけを追加します。通常の `core-local`、Tools、既存デプロイは変えません。InfluxDBは既存の[Tools版](../../compose.tools.yaml)と同じビルド、起動設定、権限、コンテナ内の保管先、管理token形式を使います。全Tools overlayを参照するとn8nやOpenObserve等で使う鍵まで要求されるため、[ローカル専用overlay](../../compose.influx.local.yaml)は必要な定義だけを持ち、合成結果がTools版と一致するかを回帰検査します。これはTools、legacy Gold、評価MQTTとの併用や置き換えを認めるものではありません。
+`core-local --local-influx` は既存のcoreにInfluxDB 3と専用の固定監視先だけを追加します。通常の `core-local`、Tools、既存デプロイは変えません。InfluxDBは既存の[Tools版](../../compose.tools.yaml)と同じビルド、起動設定、権限、コンテナ内の保管先、管理token形式を使います。全Tools overlayを参照するとOpenObserve等で使う設定や秘密ファイルまで要求されるため、[ローカル専用overlay](../../compose.influx.local.yaml)は必要な定義だけを持ち、合成結果がTools版と一致するかを回帰検査します。これはTools、legacy Gold、評価MQTTとの併用や置き換えを認めるものではありません。
 
 **Bash / Zsh共通**
 

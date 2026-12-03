@@ -1,9 +1,9 @@
-name: RustFS・Icebergの隔離受入
+name: 保存・処理 / RustFS・Icebergの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
     branches: [main]
-    paths:
+    paths: &acceptance_paths
       - compose.yaml
       - compose.storage.rustfs.yaml
       - native/**
@@ -13,14 +13,7 @@ on:  # yamllint disable-line rule:truthy
       - .github/workflows/rustfs.yml
   pull_request:
     branches: [main]
-    paths:
-      - compose.yaml
-      - compose.storage.rustfs.yaml
-      - native/**
-      - tests/integration/native/rustfs_storage.py
-      - tests/integration/native/rustfs_archive.py
-      - tests/integration/native/snapshot_evidence.py
-      - .github/workflows/rustfs.yml
+    paths: *acceptance_paths
   workflow_dispatch:
 
 permissions:

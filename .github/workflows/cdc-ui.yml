@@ -1,4 +1,4 @@
-name: Foundation R CDC UI 隔離受入
+name: 運用・UI / Foundation R CDC UI 隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
