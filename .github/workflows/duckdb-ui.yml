@@ -26,7 +26,7 @@ jobs:
           fixture="$(dirname "$DUCKDB_UI_PUBLISHED_DB")"
           mkdir -m 755 "$fixture"
           docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
-            --volume "$fixture:/fixture" --interactive \
+            --volume "$fixture:/fixture" --interactive --entrypoint /duckdb \
             docker.io/duckdb/duckdb:2.0.1@sha256:81200e5c153c6380ddf187f39e1a55b13a2dbf4bcf4a552f54c9fb2d2d4945cf \
             /fixture/published.duckdb < tests/integration/duckdb-ui/fixture.sql
           chmod 444 "$DUCKDB_UI_PUBLISHED_DB"
@@ -36,8 +36,40 @@ jobs:
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:18514/info >/dev/null
           curl -fsS --retry 2 --retry-all-errors -o /dev/null \
             -w '公式 UI 初回 HTML: %{http_code} (%{time_total} 秒)\n' http://127.0.0.1:18514/
-          ! docker compose -f compose.duckdb-ui.yaml port engine 4213
-          ! docker compose -f compose.duckdb-ui.yaml port asset-relay 3128
+          python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+
+          loopback = {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": "18514"}]}
+          for service in ("engine", "asset-relay", "ingress"):
+              container = subprocess.check_output(
+                  ["docker", "compose", "-f", "compose.duckdb-ui.yaml",
+                   "ps", "-q", service], text=True,
+              ).strip()
+              if not re.fullmatch(r"[a-f0-9]{64}", container):
+                  raise SystemExit(f"DUCKDB_UI_CONTAINER_ID service={service}")
+              expected = loopback if service == "ingress" else {}
+              for field in ("HostConfig.PortBindings", "NetworkSettings.Ports"):
+                  bindings = json.loads(subprocess.check_output(
+                      ["docker", "inspect", "--type", "container", "--format",
+                       "{{json ." + field + "}}", container], text=True,
+                  ))
+                  if bindings is not None and not isinstance(bindings, dict):
+                      raise SystemExit(f"DUCKDB_UI_PORT_FORMAT service={service}")
+                  published = {
+                      port: bind for port, bind in (bindings or {}).items()
+                      if bind not in (None, [])
+                  }
+                  if published != expected:
+                      raise SystemExit(f"DUCKDB_UI_PUBLICATION service={service} field={field}")
+          PY
+          host_status=$(curl --noproxy '*' -sS --max-time 5 -o /dev/null -w '%{http_code}' \
+            -H 'Host: fixture.invalid:18514' http://127.0.0.1:18514/info)
+          test "$host_status" = 421 || { echo 'DUCKDB_UI_FOREIGN_HOST_NOT_REJECTED'; exit 1; }
+          origin_status=$(curl --noproxy '*' -sS --max-time 5 -o /dev/null -w '%{http_code}' \
+            -H 'Origin: http://fixture.invalid:18514' http://127.0.0.1:18514/info)
+          test "$origin_status" = 403 || { echo 'DUCKDB_UI_FOREIGN_ORIGIN_NOT_REJECTED'; exit 1; }
       - name: 公式画面操作、SQL、Notebook の再起動後の復元
         working-directory: tests/integration/duckdb-ui
         run: |
@@ -53,9 +85,17 @@ jobs:
           sha256sum --check "$RUNNER_TEMP/duckdb-ui-fixture.sha256"
           docker compose -f ../../../compose.duckdb-ui.yaml stop asset-relay
           curl -fsS http://127.0.0.1:18514/info >/dev/null
-          ! curl -fsS --max-time 30 http://127.0.0.1:18514/ -o /dev/null
+          asset_body="$RUNNER_TEMP/duckdb-ui-asset-outage.txt"
+          asset_status=$(curl --noproxy '*' -sS --max-time 30 -o "$asset_body" \
+            -w '%{http_code}' http://127.0.0.1:18514/)
+          if [[ "$asset_status" != 500 ]] || ! grep -Fq "Could not fetch: '/'" "$asset_body"; then
+            echo 'DUCKDB_UI_ASSET_OUTAGE_NOT_REPORTED'
+            exit 1
+          fi
           docker compose -f ../../../compose.duckdb-ui.yaml stop engine
-          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18514/info)" = 502
+          engine_status=$(curl --noproxy '*' -sS --max-time 30 -o /dev/null \
+            -w '%{http_code}' http://127.0.0.1:18514/info)
+          test "$engine_status" = 502 || { echo 'DUCKDB_UI_ENGINE_OUTAGE_NOT_REPORTED'; exit 1; }
       - name: 合成環境を削除
         if: always()
         run: docker compose -f compose.duckdb-ui.yaml down --volumes --remove-orphans

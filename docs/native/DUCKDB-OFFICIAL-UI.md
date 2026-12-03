@@ -30,7 +30,7 @@ Linux amd64、Docker Compose、公式拡張取得先と公式 UI 配信先への
 fixture=$(mktemp -d)
 chmod 755 "$fixture"
 docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
-  --volume "$fixture:/fixture" --interactive \
+  --volume "$fixture:/fixture" --interactive --entrypoint /duckdb \
   docker.io/duckdb/duckdb:2.0.1@sha256:81200e5c153c6380ddf187f39e1a55b13a2dbf4bcf4a552f54c9fb2d2d4945cf \
   /fixture/published.duckdb < tests/integration/duckdb-ui/fixture.sql
 chmod 444 "$fixture/published.duckdb"
