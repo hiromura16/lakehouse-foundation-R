@@ -11,6 +11,17 @@ def tests(app):
     assert not page.exception and not page.error
     assert page.segmented_control[0].value == "files"
     assert "設備の1分集計" in page.selectbox(key="dataset-files").options
+    page.button(key="duckdb-run-files").click().run()
+    assert not page.exception and not page.error and len(page.dataframe) == 2
+    results = page.dataframe[1].value
+    assert list(results["factory_id"]) == ["F-SYNTHETIC"]
+    first_release = page.session_state["release-files"]
+    assert first_release.isdigit()
+    page.selectbox(key="duckdb-query-files").set_value("quality").run()
+    page.button(key="duckdb-run-files").click().run()
+    assert not page.exception and not page.error and len(page.dataframe) == 2
+    assert "reject_pct" in page.dataframe[1].value
+    assert page.session_state["release-files"] == first_release
     page.selectbox(key="dataset-files").set_value("sensor_minute").run()
     assert not page.exception and not page.error and page.dataframe
     (file_table, files, _) = [element.value for element in page.code]

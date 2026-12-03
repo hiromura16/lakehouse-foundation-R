@@ -568,6 +568,7 @@ def check_gui(args):
     """同じ認証で3画面が開き、カタログの書込みが拒否されることを確認する。"""
     auth = gui_authorization(args.gui_env_file)
     checks = (
+        (args.browser_port, "/"),
         (args.browser_port, "/_stcore/health"),
         (args.catalog_port, "/ui/"),
         (args.prometheus_port, "/targets"),

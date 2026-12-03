@@ -63,6 +63,9 @@ jobs:
           docker compose --env-file "$site" -p native-ci \
             -f compose.yaml -f compose.gui.yaml exec -T data-browser python - \
             < tests/integration/native/data_browser.py
+          docker compose --env-file "$site" -p native-ci \
+            -f compose.yaml -f compose.gui.yaml exec -T data-browser python - \
+            < tests/integration/native/duckdb_gold_unit.py
           docker compose --env-file "$RUNNER_TEMP/native-site.env" -p native-ci \
             exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
           docker compose --env-file "$RUNNER_TEMP/native-site.env" -p native-ci \

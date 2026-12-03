@@ -15,6 +15,11 @@ from urllib.request import (
 
 import streamlit as st
 
+if __package__:
+    from .duckdb_gold import QUERY_LABELS, PartialGold, summarize
+else:
+    from duckdb_gold import QUERY_LABELS, PartialGold, summarize
+
 REGISTRY = Path(__file__).with_name("data-products.json")
 if not REGISTRY.is_file():
     # ソースから閲覧画面を起動する場合は、同じ契約をcheckoutから読む。
@@ -120,6 +125,67 @@ def get_dataset(name, limit, release, filters, *, channel="files"):
     except (AttributeError, KeyError, TypeError) as error:
         raise ValueError("Gold読取APIの応答形式が異なります。") from error
     return data, published_at.astimezone(timezone.utc)
+
+
+def show_duckdb_gold(data, channel, release):
+    """閲覧中の全該当日次生産を別枠で定型集計する。"""
+    import duckdb
+
+    with st.expander("DuckDBで日次生産を集計"):
+        st.caption(
+            "Foundation R独自の閲覧機能です。表示中の取込経路・公開世代・"
+            "絞り込みを使用し、外部接続や自由入力SQLは使いません。"
+        )
+        if len(data["rows"]) != data["total_rows"]:
+            st.info(
+                "表示上限で一部の行だけを取得しています。誤った集計を"
+                "避けるため、表示上限を上げるか条件を絞り込んでください。"
+            )
+            return
+        query = st.selectbox(
+            "定型集計",
+            list(QUERY_LABELS),
+            format_func=QUERY_LABELS.__getitem__,
+            key=f"duckdb-query-{channel}",
+        )
+        minimum = st.selectbox(
+            "工場ごとの最小生産日数",
+            [1, 3, 7],
+            key=f"duckdb-days-{channel}",
+        )
+        if not st.button("DuckDBで集計", key=f"duckdb-run-{channel}"):
+            return
+        try:
+            result = summarize(
+                data,
+                channel=channel,
+                release=release,
+                query=query,
+                minimum_days=minimum,
+            )
+        except PartialGold:
+            st.warning("全対象行が揃わないため集計しませんでした。")
+            return
+        except (ValueError, duckdb.Error):
+            st.error("この公開世代のGoldをDuckDBで集計できませんでした。")
+            return
+        st.caption(
+            f"公開世代ID {release} ／ 対象 {data['total_rows']} 行 ／ "
+            "日数はGoldに存在する日付のみを数えます。"
+        )
+        if result:
+            st.dataframe(
+                result,
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    **COLUMN_LABELS,
+                    "production_days": "生産日数",
+                    "reject_pct": "不良率（%）",
+                },
+            )
+        else:
+            st.info("指定した日数を満たす工場がありません。")
 
 
 def show():
@@ -268,6 +334,8 @@ def show():
         st.info(
             "条件に一致した行がありません。絞り込み条件と公開世代を確認してください。"
         )
+    if name == "factory_daily_production" and rows:
+        show_duckdb_gold(data, channel, st.session_state[release_key])
     with st.expander("データの出所・公開世代"):
         table, release_id, snapshot = st.columns([2, 1, 1])
         table.markdown("**Iceberg表**")
