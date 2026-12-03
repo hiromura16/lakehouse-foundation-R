@@ -41,6 +41,23 @@ def record(*, op="u", database="FixtureStageThree", commit="0001:0002:0003"):
 class HostedEvidenceTest(unittest.TestCase):
     """不正な再生や旧JVMをpositiveチェック済みとみなさない。"""
 
+    def test_private_log_match_returns_only_fixed_categories(self):
+        """完全な合成値のどちらに一致したかだけを返す。"""
+        reader = "reader synthetic canary"
+        trust = "different TLS synthetic canary"
+        for logs, tls, expected in (
+            (b"ordinary log", trust, None),
+            (b"reader synthetic", trust, None),
+            (b"reader synthetic canary", None, "SQL_READER"),
+            (b"reader synthetic canary", trust, "SQL_READER"),
+            (b"different TLS synthetic canary", trust, "TLS_STORE"),
+            (b"different TLS synthetic canary", None, None),
+            (f"{reader}\n{trust}".encode(), trust, "BOTH"),
+        ):
+            self.assertEqual(
+                evidence.private_log_match(logs, reader, tls), expected
+            )
+
     def test_actual_event_and_tombstone(self):
         """実効キー・before・after・commit と tombstone を別々に読む。"""
         encoded = (

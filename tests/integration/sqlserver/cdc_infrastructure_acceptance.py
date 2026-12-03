@@ -52,6 +52,7 @@ from cdc_infrastructure_evidence import (
     persisted,
     poll,
     prepare_and_start_worker,
+    private_log_match,
     worker_receipt,
 )
 
@@ -1190,10 +1191,11 @@ def verify_bad_store_before_register(runtime, stage_dir):
 def verify_private_logs(runtime, reader, trust_password):
     """合成パスワードをサービスログと比較し、値やログを返さない。"""
     logs = runtime.compose("logs", "--no-color", CONNECT)
-    values = [reader["SOURCE_SQLSERVER_PASSWORD"]]
-    if trust_password:
-        values.append(trust_password)
-    if any(value.encode("ascii") in logs for value in values):
+    matched = private_log_match(
+        logs, reader["SOURCE_SQLSERVER_PASSWORD"], trust_password
+    )
+    if matched is not None:
+        print("CDC_INFRA_PRIVATE_LOG_MATCH=" + matched, flush=True)
         raise FixtureError("SQL_PRIVATE_VALUE_IN_LOGS")
 
 

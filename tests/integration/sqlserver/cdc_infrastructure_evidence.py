@@ -37,6 +37,19 @@ def check(condition, code="EVIDENCE_MISSING"):
         raise FixtureError(code)
 
 
+def private_log_match(logs, reader_value, trust_value):
+    """完全一致の範囲を変えず、固定の分類だけを返す。"""
+    reader_found = reader_value.encode("ascii") in logs
+    trust_found = bool(trust_value) and trust_value.encode("ascii") in logs
+    if reader_found and trust_found:
+        return "BOTH"
+    if reader_found:
+        return "SQL_READER"
+    if trust_found:
+        return "TLS_STORE"
+    return None
+
+
 def poll(observe, accept, *, seconds):
     """観測値が条件を満たすまでのみ、上限付きで待つ。"""
     end = monotonic() + seconds
