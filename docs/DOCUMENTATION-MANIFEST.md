@@ -31,7 +31,7 @@
 | [Dokployと企業ネットワーク](<native/COMPANY.md>) | Git・Docker・BuildKitの通信を準備し、Dokployで配備します。 | 会社環境の準備と配置時。 | active |
 | [レイクハウスの設計思想](<native/DESIGN.md>) | データの保存、品質、所有、AI利用の考え方をFoundation Rの実装と照らし合わせます。 | 設計判断を理解するときや、用途に合わせて構成を変更するとき。 | active |
 | [Dokploy配備モードの合成プラン](<native/DOKPLOY-MODES.md>) | 既存Composeを合成値だけで展開し、配備モードごとの差を確認する。 | Dokployの配備構成を選ぶ前、またはレシピ変更をレビューするとき。 | active |
-| [公式 DuckDB UI 2.0.1 の隔離 PoC（Draft）](<native/DUCKDB-OFFICIAL-UI.md>) | 公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。 | 標準環境を変えず、隔離 PoC で公式画面と SQL を確認するとき。 | active |
+| [公式 DuckDB UI 2.0.1 の隔離 PoC（実験的）](<native/DUCKDB-OFFICIAL-UI.md>) | 公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。 | 標準環境を変えず、隔離 PoC で公式画面と SQL を確認するとき。 | active |
 | [データ閲覧と管理画面を追加する](<native/GUI.md>) | Gold・Lakekeeper・Prometheusの認証付き閲覧画面を用意します。 | ブラウザーで実データと運用状態を確認するとき。 | active |
 | [Grafanaの稼働監視を設定ファイルで管理する](<native/MONITORING.md>) | PrometheusとGrafanaの監視対象・パネルを変更します。 | 起動確認や監視対象の変更時。 | active |
 | [運用、バックアップ、受入試験](<native/OPERATIONS.md>) | 障害対応、状態の保全と合成データでの受入を行います。 | 導入先で検証・運用するとき。 | active |
@@ -102,7 +102,7 @@
 | 文書 | 目的 |
 | --- | --- |
 | [目的・読者から探す文書マニフェスト](<DOCUMENTATION-MANIFEST.md>) | 公開Markdown全件の固有の目的・読者・読む時点を、目的別と読者別に引く。 |
-| [公式 DuckDB UI 2.0.1 の隔離 PoC（Draft）](<native/DUCKDB-OFFICIAL-UI.md>) | 公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。 |
+| [公式 DuckDB UI 2.0.1 の隔離 PoC（実験的）](<native/DUCKDB-OFFICIAL-UI.md>) | 公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。 |
 | [工場のシフト暦で公開結果を照合する](<native/SHIFT-REPORT.md>) | 公開世代のSilverを工場の現地シフト暦と照合し、実績・停止報告の根拠を保存します。 |
 | [日次生産Goldをmarimoで再現する](<../examples/marimo/README.md>) | 承認済みのGoldを別環境で確認し、工場別の日次生産と歩留まりを再集計します。 |
 | [Rillで工場別の日次生産を探索する](<../examples/rill/README.md>) | 承認した日次生産Goldから、工場と期間を切り替えてKPIを確認します。 |
@@ -142,7 +142,7 @@
 | [Dokployと企業ネットワーク](<native/COMPANY.md>) | Git・Docker・BuildKitの通信を準備し、Dokployで配備します。 |
 | [レイクハウスの設計思想](<native/DESIGN.md>) | データの保存、品質、所有、AI利用の考え方をFoundation Rの実装と照らし合わせます。 |
 | [Dokploy配備モードの合成プラン](<native/DOKPLOY-MODES.md>) | 既存Composeを合成値だけで展開し、配備モードごとの差を確認する。 |
-| [公式 DuckDB UI 2.0.1 の隔離 PoC（Draft）](<native/DUCKDB-OFFICIAL-UI.md>) | 公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。 |
+| [公式 DuckDB UI 2.0.1 の隔離 PoC（実験的）](<native/DUCKDB-OFFICIAL-UI.md>) | 公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。 |
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<native/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |
 | [データ閲覧と管理画面を追加する](<native/GUI.md>) | Gold・Lakekeeper・Prometheusの認証付き閲覧画面を用意します。 |
 | [Grafanaの稼働監視を設定ファイルで管理する](<native/MONITORING.md>) | PrometheusとGrafanaの監視対象・パネルを変更します。 |

@@ -83,8 +83,19 @@ jobs:
             -w '公式 UI 再起動後 HTML: %{http_code} (%{time_total} 秒)\n' http://127.0.0.1:18514/
           node browser.mjs resume
           sha256sum --check "$RUNNER_TEMP/duckdb-ui-fixture.sha256"
-          docker compose -f ../../../compose.duckdb-ui.yaml stop asset-relay
-          curl -fsS http://127.0.0.1:18514/info >/dev/null
+          # Compose DNS と内部リレーを維持し、合成プロジェクトの外向き経路だけ切る。
+          # relayを先に止めると、extension側のDNS待ちが主な観測になってしまう。
+          relay_id=$(docker compose -f ../../../compose.duckdb-ui.yaml ps -q asset-relay)
+          [[ "$relay_id" =~ ^[a-f0-9]{64}$ ]]
+          outbound=foundation-r-duckdb-ui_outbound
+          net_labels=$(docker network inspect --format \
+            '{{index .Labels "com.docker.compose.project"}} {{index .Labels "com.docker.compose.network"}}' "$outbound")
+          test "$net_labels" = 'foundation-r-duckdb-ui outbound'
+          docker network disconnect "$outbound" "$relay_id"
+          remaining=$(docker inspect --type container --format \
+            '{{range $name, $settings := .NetworkSettings.Networks}}{{$name}} {{end}}' "$relay_id")
+          test "$remaining" = 'foundation-r-duckdb-ui_engine '
+          curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:18514/info >/dev/null
           asset_body="$RUNNER_TEMP/duckdb-ui-asset-outage.txt"
           asset_status=$(curl --noproxy '*' -sS --max-time 30 -o "$asset_body" \
             -w '%{http_code}' http://127.0.0.1:18514/)
@@ -92,6 +103,7 @@ jobs:
             echo 'DUCKDB_UI_ASSET_OUTAGE_NOT_REPORTED'
             exit 1
           fi
+          docker compose -f ../../../compose.duckdb-ui.yaml stop asset-relay
           docker compose -f ../../../compose.duckdb-ui.yaml stop engine
           engine_status=$(curl --noproxy '*' -sS --max-time 30 -o /dev/null \
             -w '%{http_code}' http://127.0.0.1:18514/info)

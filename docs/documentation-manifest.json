@@ -34,7 +34,7 @@
     },
     {
       "path": "docs/native/DUCKDB-OFFICIAL-UI.md",
-      "title": "公式 DuckDB UI 2.0.1 の隔離 PoC（Draft）",
+      "title": "公式 DuckDB UI 2.0.1 の隔離 PoC（実験的）",
       "purpose": "公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。",
       "audience": [
         "基盤構築担当",
