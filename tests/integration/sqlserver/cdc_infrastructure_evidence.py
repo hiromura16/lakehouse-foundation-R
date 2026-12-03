@@ -37,6 +37,70 @@ def check(condition, code="EVIDENCE_MISSING"):
         raise FixtureError(code)
 
 
+def private_log_match(logs, reader_value, trust_value):
+    """完全一致の範囲を変えず、固定の分類だけを返す。"""
+    reader_found = reader_value.encode("ascii") in logs
+    trust_found = bool(trust_value) and trust_value.encode("ascii") in logs
+    if reader_found and trust_found:
+        return "BOTH"
+    if reader_found:
+        return "SQL_READER"
+    if trust_found:
+        return "TLS_STORE"
+    return None
+
+
+# Debeziumの [%c] とConnectの (%c:%L) だけを解釈する。
+_LOG_RECORD = re.compile(
+    rb"^(?:[^|\r\n]{1,100}\|\s*)?\[?\d{4}-\d{2}-\d{2}[ T]"
+)
+_LOG_SOURCE = re.compile(
+    rb" (?:\[([A-Za-z0-9_.$]+)\]|\(([A-Za-z0-9_.$]+):\d+\))\s*$",
+    re.MULTILINE,
+)
+_LOG_SOURCE_PREFIXES = (
+    (b"io.debezium.jdbc.JdbcConnection", "DBZ_JDBC"),
+    (b"io.debezium.connector.sqlserver.", "DBZ_SQLSERVER"),
+    (b"io.debezium.", "DBZ_OTHER"),
+    (b"com.microsoft.sqlserver.jdbc.", "MSSQL_JDBC"),
+    (b"org.apache.kafka.connect.", "KAFKA_CONNECT"),
+    (b"org.apache.kafka.", "KAFKA_OTHER"),
+)
+
+
+def private_log_origins(logs, trust_value):
+    """合成TLS値のあるレコードを固定の発生元ラベルだけに写す。"""
+    if not trust_value:
+        return ()
+    marker = trust_value.encode("ascii")
+    labels = set()
+    # 複数行設定ダンプでは、ロガー名が値を含む行の後ろに現れる。
+    record = []
+
+    def classify(lines):
+        payload = b"\n".join(lines)
+        if marker not in payload:
+            return
+        sources = list(_LOG_SOURCE.finditer(payload))
+        if not sources:
+            labels.add("UNKNOWN")
+            return
+        source = sources[-1].group(1) or sources[-1].group(2)
+        for prefix, label in _LOG_SOURCE_PREFIXES:
+            if source.lower().startswith(prefix.lower()):
+                labels.add(label)
+                return
+        labels.add("UNKNOWN")
+
+    for line in logs.splitlines():
+        if _LOG_RECORD.match(line) and record:
+            classify(record)
+            record.clear()
+        record.append(line)
+    classify(record)
+    return tuple(sorted(labels or ({"UNKNOWN"} if marker in logs else set())))
+
+
 def poll(observe, accept, *, seconds):
     """観測値が条件を満たすまでのみ、上限付きで待つ。"""
     end = monotonic() + seconds
@@ -182,6 +246,18 @@ def assert_events(runtime, expected):
     check([event[:4] for event in got] == expected, "CDC_EVENT_VALUE_MISMATCH")
     return next(
         (event[4] for event in reversed(got) if event[4] is not None), None
+    )
+
+
+def process_argv_rows(payload):
+    """Engineが絞ったPIDと無省略のコマンド列だけ受け付ける。"""
+    rows = payload.splitlines()
+    return (
+        len(rows) >= 2
+        and rows[0].split() == [b"PID", b"COMMAND"]
+        and all(
+            re.fullmatch(rb"\s*[1-9][0-9]*[ \t]+\S.*", row) for row in rows[1:]
+        )
     )
 
 

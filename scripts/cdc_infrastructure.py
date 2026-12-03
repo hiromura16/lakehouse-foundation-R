@@ -47,6 +47,14 @@ BOOTSTRAP = "stage3-broker:9092"
 NODE_ID = "31"
 SQL_PROPERTIES = "/run/stage3/sql.properties"
 TRUSTSTORE = "/run/stage3/sql-truststore.p12"
+# Debezium 3.7.1.Finalは既定正規表現を再コンパイルする際に
+# CASE_INSENSITIVEを失う。既定の全候補を保ち、フラグを式に埋め込む。
+SQL_LOG_SANITIZE_PATTERN = (
+    r"(?i).*secret$|.*password$|.*sasl\.jaas\.config$|"
+    r".*basic\.auth\.user\.info|.*registry\.auth\.client-secret|"
+    r".*credentials\.json$|.*connectionstring$|.*connection\.string$"
+)
+SQL_INPUT_PROBE = ROOT / "infra/cdc-infrastructure/private-sql-check.sh"
 TLS_MODE_KEY = "SQL_TRUST_SERVER_CERTIFICATE"
 VERIFIED_TLS_KEYS = frozenset(("SQL_CERT_HOST", "TRUSTSTORE_FILE"))
 IMAGE_KEYS = ("KAFKA_IMAGE", "CONNECT_IMAGE")
@@ -108,7 +116,7 @@ def insist(condition, code):
         raise StageError(code)
 
 
-def private_file(path, code, *, owner=None):
+def private_file(path, code, *, owner=None, mode=None):
     """実ファイルを明示し、他のユーザーからの読書きを拒む。"""
     insist(path.is_absolute() and path.resolve() == path, code)
     attributes = path.lstat()
@@ -116,6 +124,7 @@ def private_file(path, code, *, owner=None):
         stat.S_ISREG(attributes.st_mode)
         and attributes.st_mode & stat.S_IRUSR
         and attributes.st_mode & 0o077 == 0
+        and (mode is None or stat.S_IMODE(attributes.st_mode) == mode)
         and attributes.st_uid == (os.getuid() if owner is None else owner),
         code,
     )
@@ -126,56 +135,6 @@ def trust_server_certificate(values):
     mode = values.get(TLS_MODE_KEY, "false")
     insist(mode in {"false", "true"}, "SQL_TLS_MODE_INVALID")
     return mode == "true"
-
-
-def private_properties(path, *, poc):
-    """未展開の秘密を標準出力や実行引数へ移さず読み取る。"""
-    fields = {}
-    allowed = {b"user", b"password"}
-    if not poc:
-        allowed.add(b"truststorePassword")
-    with path.open("rb") as stream:
-        data = stream.read(16385)
-    insist(len(data) <= 16384, "PRIVATE_SQL_PROPERTIES_INVALID")
-    for line in data.splitlines():
-        if not line.strip() or line.lstrip().startswith((b"#", b"!")):
-            continue
-        key, sep, value = line.partition(b"=")
-        slashes = len(value) - len(value.rstrip(b"\\"))
-        insist(
-            sep
-            and key in allowed
-            and key not in fields
-            and value.strip()
-            and slashes % 2 == 0
-            and b"\0" not in value,
-            "PRIVATE_SQL_PROPERTIES_INVALID",
-        )
-        fields[key] = value
-    insist(fields.keys() == allowed, "PRIVATE_SQL_PROPERTIES_INVALID")
-    return fields
-
-
-def verify_pkcs12(path, password):
-    """認証済みのPKCS#12に証明書があることをローカルだけで確認する。"""
-    # 改行・エスケープを含まない秘密に限定し、JavaとOpenSSLで同じ値を使う。
-    insist(
-        re.fullmatch(rb"[!-~]{1,1024}", password) and b"\\" not in password,
-        "PRIVATE_TRUSTSTORE_PASSWORD_UNSUPPORTED",
-    )
-    result = subprocess.run(  # noqa: S603
-        ["openssl", "pkcs12", "-in", str(path), "-nokeys", "-passin", "stdin"],
-        input=password + b"\n",
-        capture_output=True,
-        timeout=15,
-        check=False,
-    )
-    insist(
-        result.returncode == 0
-        and b"BEGIN CERTIFICATE" in result.stdout
-        and b"Warning: MAC is absent" not in result.stderr,
-        "PRIVATE_TRUSTSTORE_INVALID",
-    )
 
 
 def read_settings(path):
@@ -240,14 +199,10 @@ def read_settings(path):
         inputs += ("TRUSTSTORE_FILE",)
     for key in inputs:
         private_file(
-            Path(values[key]), "PRIVATE_SQL_INPUT_REQUIRED", owner=1001
-        )
-    properties = private_properties(
-        Path(values["SQL_PROPERTIES_FILE"]), poc=poc
-    )
-    if not poc:
-        verify_pkcs12(
-            Path(values["TRUSTSTORE_FILE"]), properties[b"truststorePassword"]
+            Path(values[key]),
+            "PRIVATE_SQL_INPUT_REQUIRED",
+            owner=1001,
+            mode=0o600,
         )
     return values
 
@@ -306,6 +261,7 @@ def connector_contract(values):
         "database.names": db,
         "database.user": "${file:" + SQL_PROPERTIES + ":user}",
         "database.password": "${file:" + SQL_PROPERTIES + ":password}",
+        "custom.sanitize.pattern": SQL_LOG_SANITIZE_PATTERN,
         "topic.prefix": PREFIX,
         "table.include.list": ",".join(captures),
         "column.include.list": ",".join(columns),
@@ -663,6 +619,37 @@ class Runtime:
         )
         code, output, errors = self.execute(service, ["java", "-version"])
         insist(code == 0 and java_safe(output + errors), "UNPATCHED_JVM")
+        return ident
+
+    def check_private_sql(self, ident):
+        """従来の内容検査を照合したConnectのUID 1001だけで実行する。"""
+        mode = "poc" if trust_server_certificate(self.values) else "verified"
+        code, output, _ = call(
+            [
+                *self.docker,
+                "exec",
+                "-i",
+                ident,
+                "/bin/sh",
+                "-s",
+                "--",
+                mode,
+                SQL_PROPERTIES,
+                TRUSTSTORE,
+            ],
+            self.environment,
+            data=SQL_INPUT_PROBE.read_text(encoding="utf-8"),
+        )
+        labels = {
+            21: "PRIVATE_SQL_PROPERTIES_INVALID",
+            22: "PRIVATE_TRUSTSTORE_PASSWORD_UNSUPPORTED",
+            23: "PRIVATE_TRUSTSTORE_INVALID",
+            24: "PRIVATE_SQL_CONTAINER_VALIDATOR_UNAVAILABLE",
+        }
+        insist(
+            code == 0 and not output,
+            labels.get(code, "PRIVATE_SQL_CONTAINER_VALIDATION_FAILED"),
+        )
 
     def execute(self, service, program, data=None, *, raw=False):
         """コマンド文字列のシェル評価なしで専用サービス内だけ実行する。"""
@@ -967,7 +954,10 @@ def connector_ready(runtime):
 def register(runtime, *, create):
     """未登録時のPOSTだけを許し、競合時も読み戻して判定する。"""
     topics(runtime, create=False)
-    runtime.container(CONNECT, "CONNECT_IMAGE", {"broker", "sql_egress"})
+    ident = runtime.container(
+        CONNECT, "CONNECT_IMAGE", {"broker", "sql_egress"}
+    )
+    runtime.check_private_sql(ident)
     wait_until(lambda: connect_ready(runtime), "CONNECT_NOT_READY")
     expected = connector_contract(runtime.values)
     if not registered_config(runtime, expected):

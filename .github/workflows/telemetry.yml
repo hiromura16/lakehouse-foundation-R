@@ -2,6 +2,7 @@ name: 工場MQTT・OPC UA・Modbusの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
+    branches: [main]
     paths:
       - compose.evaluation.yaml
       - compose.telemetry.yaml
@@ -12,6 +13,7 @@ on:  # yamllint disable-line rule:truthy
       - tests/integration/modbus/**
       - .github/workflows/telemetry.yml
   pull_request:
+    branches: [main]
     paths:
       - compose.evaluation.yaml
       - compose.telemetry.yaml
@@ -26,8 +28,18 @@ on:  # yamllint disable-line rule:truthy
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   equipment:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     name: ${{ matrix.scenario }}
     runs-on: ubuntu-latest
     # 固定イメージの取得を最長2回とし、受入と後片付けの時間を確保する。

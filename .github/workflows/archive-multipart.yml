@@ -2,6 +2,7 @@ name: 257 MiBのマルチパート原本保全
 
 on:  # yamllint disable-line rule:truthy
   push:
+    branches: [main]
     paths:
       - compose.yaml
       - compose.storage.rustfs.yaml
@@ -9,6 +10,7 @@ on:  # yamllint disable-line rule:truthy
       - tests/integration/native/*archive*
       - .github/workflows/archive-multipart.yml
   pull_request:
+    branches: [main]
     paths:
       - compose.yaml
       - compose.storage.rustfs.yaml
@@ -20,8 +22,18 @@ on:  # yamllint disable-line rule:truthy
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   archive:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

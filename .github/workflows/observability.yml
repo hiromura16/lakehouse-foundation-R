@@ -2,6 +2,7 @@ name: 基盤リソース監視の隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
+    branches: [main]
     paths: &observability_paths
       - .github/workflows/observability.yml
       - compose.yaml
@@ -10,10 +11,18 @@ on:  # yamllint disable-line rule:truthy
       - infra/observability/**
       - tests/integration/observability/**
   pull_request:
+    branches: [main]
     paths: *observability_paths
 
 permissions:
   contents: read
+
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   collectors:

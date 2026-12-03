@@ -1,13 +1,25 @@
 # Debeziumは公式の版タグを使い、取得時のダイジェストはCIで記録する。
 FROM eclipse-temurin:21.0.13.1_2-jre-ubi9-minimal@sha256:fa0a977a72b614d76ac4b73c740e87d3fa59ab325d98bd25b35f5dfb31a4e7b9 AS jre
+FROM scratch AS fedora_updates
+ADD --checksum=sha256:5713c5b5a25953f9846a52cd63846aee418745906d3bf5b5e91105848f0688ed https://kojipkgs.fedoraproject.org/packages/java-25-openjdk/25.0.5.1.2/1.1.fc44/data/signed/6d9f90a6/x86_64/java-25-openjdk-25.0.5.1.2-1.1.fc44.x86_64.rpm /rpms/
+ADD --checksum=sha256:c92fd5cbe09f5e19f864491ef5c4945efce8914425bafe6aa09e10d44d162b02 https://kojipkgs.fedoraproject.org/packages/java-25-openjdk/25.0.5.1.2/1.1.fc44/data/signed/6d9f90a6/x86_64/java-25-openjdk-crypto-adapter-25.0.5.1.2-1.1.fc44.x86_64.rpm /rpms/
+ADD --checksum=sha256:2bd6f1adbe89eb169cb0018325297e180217a793b17e76e2e1b577446b5f0768 https://kojipkgs.fedoraproject.org/packages/java-25-openjdk/25.0.5.1.2/1.1.fc44/data/signed/6d9f90a6/x86_64/java-25-openjdk-headless-25.0.5.1.2-1.1.fc44.x86_64.rpm /rpms/
+ADD --checksum=sha256:26d7e9a5f88c9b62128af0b217f17b88ecc8c92214cabfa240c5223fed50b0f3 https://kojipkgs.fedoraproject.org/packages/krb5/1.22.3/1.fc44/data/signed/6d9f90a6/x86_64/krb5-libs-1.22.3-1.fc44.x86_64.rpm /rpms/
 FROM quay.io/debezium/connect:3.7.1.Final
 # JSON ConverterとSQL Server Connectorを残し、使用しない配布単位だけを除く。
 # 特定JARの差し替えは行わず、Kafka Connectの実行環境を維持する。
 USER root
+RUN --network=none --mount=type=bind,from=fedora_updates,source=/rpms,target=/tmp/fedora-rpms \
+    --mount=type=bind,source=verify-fedora-rpms.sh,target=/tmp/verify-fedora-rpms.sh \
+    sh /tmp/verify-fedora-rpms.sh apply /tmp/fedora-rpms
 RUN set -eux; \
     test -d /kafka/connect/debezium-connector-sqlserver; \
     rm -rf /kafka/connect/debezium-connector-oracle /kafka/external_libs/apicurio
 USER kafka
 COPY --from=jre /opt/java/openjdk /opt/stage3-java
 ENV JAVA_HOME=/opt/stage3-java JAVA_VERSION=jdk-21.0.13.1+2 PATH=/opt/stage3-java/bin:${PATH}
-RUN java -version
+RUN --network=none --mount=type=bind,source=verify-fedora-rpms.sh,target=/tmp/verify-fedora-rpms.sh \
+    sh /tmp/verify-fedora-rpms.sh check \
+    && test "$(id -un)" = kafka \
+    && test "$(command -v java)" = /opt/stage3-java/bin/java \
+    && java -version

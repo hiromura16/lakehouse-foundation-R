@@ -66,6 +66,16 @@ Fedoraの版を確認します。TrivyのDBは更新上限（脆弱性48時間�
 取得不能、応答形式の破損、別イメージ、他のOSまたはJARの未評価は停止します。
 非Fedora RPM、修正が未公開の問題、低い深刻度、実行時の到達性は、この補完の
 範囲外です。Fedora OS全体を評価した、脆弱性がない、とは扱いません。
+
+ConnectのFedora 44側は、公式アドバイザリ [FEDORA-2026-31641a5394][fedora-java25] と
+[FEDORA-2026-24d28067b1][fedora-krb5] に基づき、Java 25の配布RPM 3件と
+`krb5-libs` 1件を更新します。取得するKoji RPMはSHA-256で固定し、Fedora 44の
+一次鍵だけを入れた一時鍵DBで署名を検証します。更新はネットワークなしで実行し、
+正確な旧版4件から修正版4件へ置き換わる以外のRPM差分は拒否します。Connectが
+実際に使用する別配布のTemurin 21と非root実行は変更しません。
+
+[fedora-java25]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394
+[fedora-krb5]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1
 汎用イメージ検査の判定や除外規則は変更しません。
 
 ## 分離と容量
@@ -152,7 +162,7 @@ SQLユーザー・パスワードとtruststoreのパスワードは、テンプ�
   `connect` の二件。各項目のキーは `path`（tarの絶対パス）、
   `archive_sha256`、`manifest`、`config`（それぞれsha256形式）だけです。
   OCI各tarとreceiptは所有者のみ読めることを要求します。
-  `plan` は保管tarを照合し、コンテナやregistryには触れません。
+  `plan` は保管tarとSQL入力のメタデータを照合し、SQL入力の内容を読まず、コンテナやregistryには触れません。
   オペレーターが照合済みtarを隔離daemonへ読み込み、承認済みconfigの全64桁を
   含む `foundation-r-cdc-stage3-kafka:oci-<config>` と
   `foundation-r-cdc-stage3-connect:oci-<config>` に命名したうえで
@@ -218,10 +228,25 @@ TLS暗号化（`driver.encrypt=true`）は両モードで有効です。既定�
 `CDC_INFRA_SQL_TRUST_SERVER_CERTIFICATE=false`（省略可能）です。本番は
 既定を使い、`SQL_CERT_HOST` にサーバー証明書のDNS名、
 `TRUSTSTORE_FILE` にCA証明書を含む正規のPKCS#12を設定します。
-権限はConnect実行UID 1001所有・0600で、設定を検査するCLI実行者からも読める
-ようにします。非公開propertiesの `user`、`password`、
-`truststorePassword` は別々の行で指定します。truststoreパスワードは空白や
-バックスラッシュのない印字可能ASCIIとし、OpenSSLによるローカル検査にも使います。
+SQL propertiesとtruststoreはいずれも、実体ファイルの絶対パス、Connect実行UID
+1001所有・0600が必要です。リンクは使えません。ホストのCLI利用者に読取権限を
+広げないでください。`plan` と `topics --initialize` は実体・所有者・モードだけを
+確認します。Kafkaのtopic契約確認は従来どおりです。
+
+非公開propertiesの `user`、`password`、`truststorePassword` はそれぞれ1行です。
+`register --initialize` は、固定イメージ・マウント・実行UIDを照合した専用Connect
+の中でだけキーを確認します。truststoreパスワードは空白やバックスラッシュのない
+印字可能ASCIIを使用します。verified TLSではDER形式のPKCS#12（最大4 MiB）にMACがあること、
+同じJREでそのMACとパスワードを検証でき、X.509証明書を含むことを登録前に確認します。
+秘密の値は検査プロセス内から出さず、本番の取得もConnectのFileConfigProviderが
+読み取り専用のbindから行います。失敗時は固定ラベルだけが返ります。
+
+Debezium 3.7.1.Final のタスク開始ログ向けに、上流が秘匿する全設定キーと
+大文字・小文字を区別しない条件を、固定の `custom.sanitize.pattern` に明示します。
+既存コネクターの設定にこの項目がなければ再登録は差分として拒否し、CLIは自動で
+置換・再起動しません。運用者が管理手順に従い、再起動前に設定の追加と既存ログの
+取扱いを確認してください。既存ログへの露出が疑われる場合はアクセスを制限し、
+組織の手順に沿って記録の範囲と該当パスワードの更新要否を確認してください。
 Composeの直接操作では、共通の `compose.cdc.infrastructure.yaml` に
 `compose.cdc.infrastructure.verified-tls.yaml` を追加します。
 CLIはモードに応じて自動選択します。

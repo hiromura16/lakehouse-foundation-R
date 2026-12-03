@@ -2,6 +2,9 @@
 
 import io
 import json
+import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +31,143 @@ def synthetic_value():
         "KAFKA_IMAGE": "example.invalid/kafka@sha256:" + "a" * 64,
         "CONNECT_IMAGE": "example.invalid/connect@sha256:" + "b" * 64,
     }
+
+
+class PrivateSqlHelperTest(unittest.TestCase):
+    """秘密の値を出さない固定シェルを無害な合成ファイルで検証する。"""
+
+    def setUp(self):
+        """ローカルではコンテナのUID照合以外の処理を実行する。"""
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.properties = self.root / "synthetic.properties"
+        self.store = self.root / "synthetic.p12"
+        # 実UID変更はhosted隔離試験だけ。単体試験ではidだけ固定する。
+        ident = self.root / "id"
+        ident.write_text("#!/bin/sh\nprintf '1001\\n'\n")
+        ident.chmod(0o700)
+        self.env = {"PATH": f"{self.root}:{os.environ['PATH']}"}
+
+    def probe(self, mode, contents, status):
+        """全ての成功・失敗でstdout/stderrが空になる。"""
+        self.properties.write_bytes(contents)
+        result = subprocess.run(
+            [
+                "/bin/sh",
+                "-s",
+                "--",
+                mode,
+                str(self.properties),
+                str(self.store),
+            ],
+            input=stage.SQL_INPUT_PROBE.read_bytes(),
+            capture_output=True,
+            timeout=15,
+            env=self.env,
+            check=False,
+        )
+        self.assertEqual(
+            (result.returncode, result.stdout, result.stderr),
+            (status, b"", b""),
+        )
+
+    def test_poc_exact_keys_and_sanitized_failures(self):
+        """重複・追加・空値・継続・NULは受け入れない。"""
+        good = b"user=reader\npassword=synthetic-value\n"
+        self.probe("poc", good, 0)
+        for bad in (
+            b"password=second",
+            b"truststorePassword=not-needed",
+            b"username=extra",
+            b"malformed",
+            b"comment=escaped\\",
+            b"user=external\x00marker",
+        ):
+            self.probe("poc", good + bad + b"\n", 21)
+        self.probe("poc", b"user=reader\npassword= \n", 21)
+        self.probe("poc", b"user=reader\npassword=continues\\\n", 21)
+
+    @staticmethod
+    def store_without_mac(content):
+        """合成PFXの外側からだけMacDataを外したテストデータを作る。"""
+
+        def read_length(offset):
+            size = content[offset]
+            if size < 128:
+                return offset + 1, size
+            start = offset + 1
+            end = start + size - 128
+            return end, int.from_bytes(content[start:end], "big")
+
+        start, _ = read_length(1)
+        cursor = start
+        for _ in range(2):
+            body, size = read_length(cursor + 1)
+            cursor = body + size
+        payload = content[start:cursor]
+        length = len(payload).to_bytes(
+            (len(payload).bit_length() + 7) // 8, "big"
+        )
+        return bytes((48, 128 + len(length))) + length + payload
+
+    @unittest.skipUnless(shutil.which("keytool"), "Java keytoolがない")
+    def test_verified_store_integrity_and_certificates(self):
+        """正規X.509、間違ったパスワード、MACなし、証明書なしを区別する。"""
+        good = (
+            b"user=reader\npassword=synthetic-value\n"
+            b"truststorePassword=synthetic-fixture\n"
+        )
+        options = [
+            "-storetype",
+            "PKCS12",
+            "-keystore",
+            str(self.store),
+            "-storepass:file",
+            "/dev/stdin",
+            "-alias",
+            "fixture",
+        ]
+
+        def keytool(*args):
+            """合成のJavaストアを作成し、秘密はstdinだけに渡す。"""
+            subprocess.run(
+                ["keytool", *args, *options],
+                input=b"synthetic-fixture\n",
+                capture_output=True,
+                check=True,
+                timeout=20,
+            )
+
+        keytool(
+            "-genkeypair",
+            "-noprompt",
+            "-dname",
+            "CN=synthetic",
+            "-keyalg",
+            "RSA",
+            "-keysize",
+            "2048",
+            "-validity",
+            "1",
+        )
+        initial = self.store.read_bytes()
+        self.probe("verified", good, 0)
+        self.probe(
+            "verified", good.replace(b"synthetic-fixture", b"wrong"), 23
+        )
+        self.probe(
+            "verified", good.replace(b"synthetic-fixture", b"has space"), 22
+        )
+        self.store.write_bytes(self.store_without_mac(initial))
+        self.probe("verified", good, 23)
+        self.store.write_bytes(initial + b"trailing")
+        self.probe("verified", good, 23)
+        self.store.write_bytes(b"malformed")
+        self.probe("verified", good, 23)
+        self.store.write_bytes(initial)
+        keytool("-delete")
+        self.probe("verified", good, 23)
 
 
 class ContractTests(unittest.TestCase):
@@ -61,15 +201,7 @@ class ContractTests(unittest.TestCase):
                 (lines(stage.ENV_PREFIX) * 2, "DUPLICATE_SETTINGS_KEY"),
             ):
                 path.write_text(data, encoding="utf-8")
-                with (
-                    patch.object(stage, "private_file"),
-                    patch.object(
-                        stage,
-                        "private_properties",
-                        return_value={b"truststorePassword": b"test"},
-                    ),
-                    patch.object(stage, "verify_pkcs12"),
-                ):
+                with patch.object(stage, "private_file"):
                     if failure:
                         with self.assertRaisesRegex(stage.StageError, failure):
                             stage.read_settings(path)
@@ -134,6 +266,34 @@ class ContractTests(unittest.TestCase):
             contract["column.include.list"].split(","),
         )
 
+    def test_log_sanitize_pattern_preserves_upstream_categories(self):
+        """標準の全分類と混在する大小文字を秘匿し、通常キーは残す。"""
+        for poc in ("true", "false"):
+            values = synthetic_value()
+            values[stage.TLS_MODE_KEY] = poc
+            contract = stage.connector_contract(values)
+            pattern = re.compile(contract["custom.sanitize.pattern"])
+            for key in (
+                "driver.trustStorePassword",
+                "database.password",
+                "EXAMPLE.SECRET",
+                "consumer.SASL.JAAS.CONFIG",
+                "basic.auth.user.info",
+                "registry.auth.client-secret",
+                "credentials.json",
+                "connectionString",
+                "connection.string",
+            ):
+                self.assertIsNotNone(pattern.fullmatch(key), key)
+            for key in ("driver.trustStore", "database.user", "topic.prefix"):
+                self.assertIsNone(pattern.fullmatch(key), key)
+            self.assertEqual(
+                contract.get("driver.trustStorePassword"),
+                None
+                if poc == "true"
+                else ("${file:/run/stage3/sql.properties:truststorePassword}"),
+            )
+
     def test_poc_mode_requires_explicit_small_contract(self):
         """PoCには検証用の値やマウントが混ざらない。"""
         values = synthetic_value()
@@ -158,30 +318,72 @@ class ContractTests(unittest.TestCase):
             ):
                 stage.compose_files(values | {stage.TLS_MODE_KEY: bad})
 
-    def test_private_poc_properties_are_exact(self):
-        """重複、追加キー、空値と継続行は拒否し、秘密値はエラーに含めない。"""
+    def test_sql_input_metadata_only_exact_owner_mode_and_paths(self):
+        """SQLのbindに必要なメタデータだけを検査する。"""
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "sql.properties"
-            path.write_bytes(
-                b"user=reader\\npassword=synthetic\\n".replace(b"\\n", b"\n")
-            )
-            self.assertEqual(
-                set(stage.private_properties(path, poc=True)),
-                {b"user", b"password"},
-            )
-            for bad in (
-                b"password=second",
-                b"truststorePassword=not-needed",
-                b"username=extra",
-                b"malformed",
-            ):
-                path.write_bytes(
-                    b"user=reader\npassword=synthetic\n" + bad + b"\n"
+            path.write_bytes(b"unreadable contents must never matter here")
+            path.chmod(0o600)
+            parent = Path(root) / "alias"
+            parent.symlink_to(root, target_is_directory=True)
+            alias = Path(root) / "link"
+            alias.symlink_to(path)
+            with patch.object(Path, "open", side_effect=AssertionError):
+                stage.private_file(
+                    path, "REJECT", owner=os.getuid(), mode=0o600
                 )
-                with self.assertRaisesRegex(
-                    stage.StageError, "^PRIVATE_SQL_PROPERTIES_INVALID$"
+                for invalid, owner, mode in (
+                    (path.relative_to(root), os.getuid(), 0o600),
+                    (alias, os.getuid(), 0o600),
+                    (parent / path.name, os.getuid(), 0o600),
+                    (Path(root), os.getuid(), 0o600),
+                    (path, os.getuid() + 1, 0o600),
                 ):
-                    stage.private_properties(path, poc=True)
+                    with self.subTest(invalid=invalid.name, owner=owner):
+                        with self.assertRaises(stage.StageError):
+                            stage.private_file(
+                                invalid, "REJECT", owner=owner, mode=mode
+                            )
+                for mode in (0o400, 0o640, 0o660):
+                    path.chmod(mode)
+                    with self.assertRaises(stage.StageError):
+                        stage.private_file(
+                            path, "REJECT", owner=os.getuid(), mode=0o600
+                        )
+
+    def test_plan_reads_only_settings_not_private_sql_inputs(self):
+        """平文を開かず、1001/0600を両ファイルに要求する。"""
+        with tempfile.TemporaryDirectory() as root:
+            values = dict(
+                synthetic_value(),
+                SQL_PROPERTIES_FILE=str(Path(root) / "private.properties"),
+                TRUSTSTORE_FILE=str(Path(root) / "private.p12"),
+            )
+            config = Path(root) / "settings.env"
+            config.write_text(
+                "".join(
+                    f"{stage.ENV_PREFIX}{k}={v}\n" for k, v in values.items()
+                )
+            )
+            original = Path.open
+
+            def settings_only(path, *args, **kwargs):
+                """同一の設定env以外のopenは失敗である。"""
+                self.assertEqual(path, config)
+                return original(path, *args, **kwargs)
+
+            with (
+                patch.object(Path, "open", settings_only),
+                patch.object(stage, "private_file") as metadata,
+            ):
+                self.assertEqual(stage.read_settings(config), values)
+            for item in ("SQL_PROPERTIES_FILE", "TRUSTSTORE_FILE"):
+                metadata.assert_any_call(
+                    Path(values[item]),
+                    "PRIVATE_SQL_INPUT_REQUIRED",
+                    owner=1001,
+                    mode=0o600,
+                )
 
     def test_no_mutable_or_wrong_job_ci_images(self):
         """ローカルCIタグで配備時の固定参照を迂回できないこと。"""
