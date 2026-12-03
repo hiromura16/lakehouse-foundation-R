@@ -35,6 +35,16 @@ TOPIC = "poc-ui-synthetic"
 GROUP = "poc-ui-synthetic-group"
 KEY = "synthetic-key"
 VALUE = '{"kind":"synthetic","value":1}'
+LAG_VALUE = b"synthetic-lag-record"
+STOPPED_VALUE = b"synthetic-while-ui-stopped"
+RECORD_FORMAT = (
+    "--formatter-property",
+    "print.partition=true",
+    "--formatter-property",
+    "print.offset=true",
+    "--formatter-property",
+    "print.value=true",
+)
 # 実装で返すステータスはTypeSpecの201/void宣言ではなく200。
 CREATE_TOPIC_STATUS = 200
 PRODUCE_MESSAGE_STATUS = 200
@@ -611,6 +621,25 @@ def matching_cluster(client):
     )
 
 
+def require_broker_records(stdout, expected_values, label):
+    """Partition/offsetとペイロードを全行照合し、ログには型と件数のみ返す。"""
+    lines = stdout.splitlines()
+    require(
+        len(lines) == len(expected_values),
+        f"{label} stdout=count-mismatch lines={len(lines)}",
+    )
+    for offset, (line, value) in enumerate(zip(lines, expected_values)):
+        record = re.fullmatch(
+            rb"Partition:([0-9]+)\tOffset:([0-9]+)\t(.+)", line
+        )
+        require(record is not None, f"{label} stdout=unexpected-format")
+        require(
+            record[1] == b"0" and record[2] == str(offset).encode(),
+            f"{label} stdout=unexpected-position",
+        )
+        require(record[3] == value, f"{label} stdout=unexpected-value")
+
+
 def check_write_read(fixture, client, section):
     """UIで試験トピックを作成、送信し、Kafkaの実値と照合する。"""
     topic = client.json(
@@ -759,27 +788,28 @@ def acceptance(fixture, image):
         require(shown["name"] == topic, "FIXTURE_TOPIC_READ_ONLY")
     section = BASE + "/topics/" + TOPIC
     check_write_read(fixture, client, section)
-    consumed = (
-        fixture.kafka(
-            "kafka-console-consumer",
-            "--topic",
-            TOPIC,
-            "--group",
-            GROUP,
-            "--consumer-property",
-            "enable.auto.commit=true",
-            "--consumer-property",
-            "auto.commit.interval.ms=100",
-            "--from-beginning",
-            "--max-messages",
-            "1",
-            "--timeout-ms",
-            "15000",
-        )
-        .decode()
-        .splitlines()
+    # Kafka 4.3.2の旧 --consumer-property は廃止警告をstdoutに書く。
+    # 現行オプションを使い、グループ購読と厳密なレコード照合を両立する。
+    consumed = fixture.kafka(
+        "kafka-console-consumer",
+        "--topic",
+        TOPIC,
+        "--group",
+        GROUP,
+        "--command-property",
+        "enable.auto.commit=true",
+        "--command-property",
+        "auto.commit.interval.ms=100",
+        "--from-beginning",
+        "--max-messages",
+        "1",
+        "--timeout-ms",
+        "15000",
+        *RECORD_FORMAT,
     )
-    require(consumed == [VALUE], "FIXTURE_CONSUMER_READ_FIRST")
+    require_broker_records(
+        consumed, (VALUE.encode(),), "FIXTURE_CONSUMER_READ_FIRST"
+    )
 
     def broker_offset_committed():
         """グループの実offsetが定着してから次のレコードを送る。"""
@@ -797,7 +827,7 @@ def acceptance(fixture, image):
         "kafka-console-producer",
         "--topic",
         TOPIC,
-        stdin=b"synthetic-lag-record\n",
+        stdin=LAG_VALUE + b"\n",
     )
 
     def group_lag():
@@ -823,21 +853,28 @@ def acceptance(fixture, image):
     wait_for(lambda: matching_cluster(client), "UI_RESTART_CLUSTER")
     require(client.json(section)["name"] == TOPIC, "UI_RESTART_TOPIC")
     fixture.compose("ui", "stop", INGRESS_SERVICE, "cdc-ui")
-    marker = b"synthetic-while-ui-stopped"
     fixture.kafka(
-        "kafka-console-producer", "--topic", TOPIC, stdin=marker + b"\n"
+        "kafka-console-producer", "--topic", TOPIC, stdin=STOPPED_VALUE + b"\n"
     )
     records = fixture.kafka(
         "kafka-console-consumer",
         "--topic",
         TOPIC,
-        "--from-beginning",
+        "--partition",
+        "0",
+        "--offset",
+        "earliest",
         "--max-messages",
         "3",
         "--timeout-ms",
         "15000",
-    ).splitlines()
-    require(records[-1:] == [marker], "BROKER_INDEPENDENT_WHILE_UI_STOPPED")
+        *RECORD_FORMAT,
+    )
+    require_broker_records(
+        records,
+        (VALUE.encode(), LAG_VALUE, STOPPED_VALUE),
+        "BROKER_INDEPENDENT_WHILE_UI_STOPPED",
+    )
     current = fixture.identify("broker", SERVICE)
     require(broker["Id"] == current["Id"], "BROKER_NOT_RECREATED")
     require(

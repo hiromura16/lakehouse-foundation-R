@@ -81,6 +81,40 @@ class ContractTest(unittest.TestCase):
         ui.check_write_read(Broker(), Dummy(), section)
 
 
+class BrokerRecordTest(unittest.TestCase):
+    """合成brokerの全文照合と値を公開しない診断を固定する。"""
+
+    def test_exact_records_in_order(self):
+        """Partition 0の期待位置と値を全件照合する。"""
+        ui.require_broker_records(
+            b"Partition:0\tOffset:0\tfirst\nPartition:0\tOffset:1\tsecond\n",
+            (b"first", b"second"),
+            "RECORD_TEST",
+        )
+
+    def test_bad_stdout_is_not_ignored(self):
+        """旧CLI警告・欠損・余分なレコード・位置・値の相違は失敗する。"""
+        first = b"Partition:0\tOffset:0\tfirst\n"
+        cases = (
+            (b"", "count-mismatch lines=0"),
+            (b"deprecated option\n" + first, "count-mismatch lines=2"),
+            (first + first, "count-mismatch lines=2"),
+            (b"raw-private-detail\n", "unexpected-format"),
+            (b"Partition:0\tOffset:1\tfirst\n", "unexpected-position"),
+            (b"Partition:1\tOffset:0\tfirst\n", "unexpected-position"),
+            (b"Partition:0\tOffset:0\tprivate-detail\n", "unexpected-value"),
+        )
+        for stdout, reason in cases:
+            with self.subTest(reason=reason):
+                with self.assertRaises(ui.AcceptanceError) as ctx:
+                    ui.require_broker_records(
+                        stdout, (b"first",), "RECORD_TEST"
+                    )
+                self.assertEqual(
+                    str(ctx.exception), f"RECORD_TEST stdout={reason}"
+                )
+
+
 class ImageIdentityTest(unittest.TestCase):
     """実行イメージ照合をDockerの両ストア形式で固定する。"""
 
