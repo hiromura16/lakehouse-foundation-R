@@ -15,6 +15,25 @@ from urllib.request import ProxyHandler, Request, build_opener
 ROOT = Path(__file__).resolve().parents[3]
 EXPORTERS = {"infra-node", "infra-cadvisor"}
 DASHBOARD = "lakehouse-r-infrastructure"
+SERVICES = ("prometheus", "grafana", *sorted(EXPORTERS))
+ERROR_MARKERS = {
+    "PROM_CONFIG_DUPLICATE": ("field scrape_config_files already set",),
+    "PROM_CONFIG_FORMAT": ("cannot unmarshal", "error loading config"),
+    "CGROUP_ACCESS": ("failed to get cgroup", "failed to find cgroup"),
+    "CGROUP_OR_MOUNT_PERMISSION": (
+        "permission denied",
+        "read-only file system",
+    ),
+    "PORT_IN_USE": ("address already in use", "port is already allocated"),
+    "IMAGE_PULL_OR_REGISTRY": (
+        "manifest unknown",
+        "toomanyrequests",
+        "failed to resolve reference",
+        "pull access denied",
+    ),
+}
+STATES = {"created", "running", "paused", "restarting", "exited", "dead"}
+HEALTH = {"starting", "unhealthy", "healthy", ""}
 HTTP = build_opener(ProxyHandler({}))
 
 
@@ -24,7 +43,7 @@ def check(condition, label):
         raise RuntimeError(label)
 
 
-def run(*args):
+def run(*args, label="OBS_COMMAND_FAILED"):
     """引数と出力をログに流さず、固定コマンドの成否を返す。"""
     result = subprocess.run(
         args,
@@ -34,8 +53,66 @@ def run(*args):
         capture_output=True,
         timeout=300,
     )
-    check(result.returncode == 0, "OBS_COMMAND_FAILED")
+    if result.returncode != 0:
+        publish_markers(result.stdout + result.stderr)
+        raise RuntimeError(label)
     return result.stdout
+
+
+def publish_markers(output):
+    """受け取った生出力を表示せず、既知の分類名のみを出す。"""
+    normalized = output.lower()
+    for code, markers in ERROR_MARKERS.items():
+        if any(marker in normalized for marker in markers):
+            print("OBS_DIAGNOSTIC=" + code, flush=True)
+
+
+def publish_states(compose):
+    """合成サービスの状態だけを表示。env、ログ本文、URLは出さない。"""
+    try:
+        raw = run(
+            *compose,
+            "ps",
+            "--all",
+            "--format",
+            "json",
+            *SERVICES,
+            label="OBS_INSPECT_STATE",
+        )
+        raw = raw.strip()
+        rows = (
+            json.loads(raw)
+            if raw.startswith("[")
+            else [json.loads(line) for line in raw.splitlines()]
+        )
+        for row in rows:
+            name = row.get("Service")
+            state = row.get("State", "")
+            health = row.get("Health", "")
+            exit_code = row.get("ExitCode", 0)
+            if (
+                name in SERVICES
+                and state in STATES
+                and health in HEALTH
+                and type(exit_code) is int
+                and 0 <= exit_code <= 255
+            ):
+                print(
+                    f"OBS_STATE={name}:{state}:{health or 'none'}:{exit_code}",
+                    flush=True,
+                )
+        result = run(
+            *compose,
+            "logs",
+            "--no-color",
+            "--tail",
+            "60",
+            *SERVICES,
+            label="OBS_INSPECT_LOG",
+        )
+        publish_markers(result)
+    except (OSError, subprocess.TimeoutExpired, ValueError, RuntimeError):
+        print("OBS_DIAGNOSTIC=UNAVAILABLE", flush=True)
 
 
 def request(route, auth=None):
@@ -238,9 +315,8 @@ def main():
                 "--wait",
                 "--wait-timeout",
                 "150",
-                "prometheus",
-                "grafana",
-                *sorted(EXPORTERS),
+                *SERVICES,
+                label="OBS_COMPOSE_UP",
             )
             run(
                 *overlay,
@@ -251,10 +327,31 @@ def main():
                 "check",
                 "config",
                 "/etc/prometheus/prometheus.yml",
+                label="OBS_PROMTOOL_CONFIG",
             )
             assert_live(overlay, auth)
-        finally:
-            run(*overlay, "down", "--volumes", "--timeout", "10")
+        except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError):
+            publish_states(overlay)
+            try:
+                run(
+                    *overlay,
+                    "down",
+                    "--volumes",
+                    "--timeout",
+                    "10",
+                    label="OBS_CLEANUP_FAILED",
+                )
+            except (RuntimeError, subprocess.TimeoutExpired, OSError):
+                print("OBS_DIAGNOSTIC=CLEANUP_FAILED", flush=True)
+            raise
+        run(
+            *overlay,
+            "down",
+            "--volumes",
+            "--timeout",
+            "10",
+            label="OBS_CLEANUP_FAILED",
+        )
         print("OBS_INFRASTRUCTURE_ACCEPTANCE_OK")
 
 

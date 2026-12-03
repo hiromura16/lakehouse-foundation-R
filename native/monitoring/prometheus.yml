@@ -7,8 +7,10 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 
-# 空のパターンは追加構成なしでは取得ジョブを足さない。
+# 追加構成のファイルが存在する場合だけ取得ジョブを足す。
+# Alertmanager追記側も含め、このキーは一か所だけで宣言する。
 scrape_config_files:
+  - /etc/prometheus/alertmanager-scrape.yml
   - /etc/prometheus/infrastructure-targets/*.yml
 
 scrape_configs:

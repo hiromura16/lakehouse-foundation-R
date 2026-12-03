@@ -1,19 +1,20 @@
-- job_name: infra-vm
-  scrape_interval: 15s
-  sample_limit: 2000
-  static_configs:
-    - targets: [infra-node:9100]
-  metric_relabel_configs:
-    - source_labels: [__name__]
-      regex: 'node_(cpu_seconds_total|load[0-9]+|memory_MemAvailable_bytes|memory_MemTotal_bytes|time_seconds)'
-      action: keep
+scrape_configs:
+  - job_name: infra-vm
+    scrape_interval: 15s
+    sample_limit: 2000
+    static_configs:
+      - targets: [infra-node:9100]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'node_(cpu_seconds_total|load[0-9]+|memory_MemAvailable_bytes|memory_MemTotal_bytes|time_seconds)'
+        action: keep
 
-- job_name: infra-container-fixture
-  scrape_interval: 15s
-  sample_limit: 512
-  static_configs:
-    - targets: [infra-cadvisor:8080]
-  metric_relabel_configs:
-    - source_labels: [__name__, id]
-      regex: 'container_(cpu_usage_seconds_total|memory_working_set_bytes);/'
-      action: keep
+  - job_name: infra-container-fixture
+    scrape_interval: 15s
+    sample_limit: 512
+    static_configs:
+      - targets: [infra-cadvisor:8080]
+    metric_relabel_configs:
+      - source_labels: [__name__, id]
+        regex: 'container_(cpu_usage_seconds_total|memory_working_set_bytes);/'
+        action: keep
