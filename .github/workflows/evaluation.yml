@@ -1,4 +1,4 @@
-name: ネイティブ処理系の合成データ比較
+name: 保存・処理 / ネイティブ処理系の合成データ比較
 
 on:  # yamllint disable-line rule:truthy
   push:

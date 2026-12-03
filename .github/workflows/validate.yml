@@ -1,4 +1,4 @@
-name: Validate public source
+name: 品質 / Validate public source
 
 on:  # yamllint disable-line rule:truthy
   push:

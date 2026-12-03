@@ -1,4 +1,4 @@
-name: 内製SQLiteソースからIcebergへの隔離受入
+name: 入力・接続 / 内製SQLiteソースからIcebergへの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:

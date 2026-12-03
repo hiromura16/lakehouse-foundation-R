@@ -1,14 +1,27 @@
-name: 閉域CDCのキャッシュ済み再開
+name: 障害復旧 / 閉域CDCのキャッシュ済み再開
 
 on:  # yamllint disable-line rule:truthy
   pull_request:
     branches: [main]
     paths:
       - .github/workflows/cdc-continuity.yml
+      - .dockerignore
+      - contracts/native/**
+      - medallion/**
+      - native/Dockerfile*
+      - native/*.py
+      - native/openapi.json
+      - native/requirements*.lock
+      - native/requirements*.txt
+      - infra/cdc/**
+      - infra/proxy/**
+      - scripts/raw_file_input.py
+      - scripts/landing_contract.py
+      - scripts/generate-demo.py
+      - scripts/source_scenarios.py
+      - scripts/sql_batch_worker.py
       - compose.yaml
       - compose.cdc.yaml
-      - native/**
-      - infra/cdc/**
       - tests/integration/native/compose.broker.yaml
       - tests/integration/native/compose.cdc-continuity.yaml
       - tests/integration/native/cdc_acceptance.py
@@ -17,6 +30,8 @@ on:  # yamllint disable-line rule:truthy
       - tests/test_cdc_local_continuity.py
       - scripts/cdc_local_continuity.py
       - scripts/influx_local_acceptance.py
+      - '!**/*.md'
+      - '!**/*.mdx'
 
 permissions:
   contents: read

@@ -1,9 +1,9 @@
-name: 257 MiBのマルチパート原本保全
+name: 保存・処理 / 257 MiBのマルチパート原本保全
 
 on:  # yamllint disable-line rule:truthy
   push:
     branches: [main]
-    paths:
+    paths: &acceptance_paths
       - compose.yaml
       - compose.storage.rustfs.yaml
       - native/**
@@ -11,12 +11,7 @@ on:  # yamllint disable-line rule:truthy
       - .github/workflows/archive-multipart.yml
   pull_request:
     branches: [main]
-    paths:
-      - compose.yaml
-      - compose.storage.rustfs.yaml
-      - native/**
-      - tests/integration/native/*archive*
-      - .github/workflows/archive-multipart.yml
+    paths: *acceptance_paths
   workflow_dispatch:
 
 permissions:

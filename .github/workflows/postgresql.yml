@@ -1,4 +1,4 @@
-name: PostgreSQLソースの受入検査
+name: 入力・接続 / PostgreSQLソースの受入検査
 
 on:  # yamllint disable-line rule:truthy
   push:

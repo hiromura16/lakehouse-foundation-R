@@ -1,4 +1,4 @@
-name: ローカルInfluxDBの隔離受入
+name: 入力・接続 / ローカルInfluxDBの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   pull_request:
