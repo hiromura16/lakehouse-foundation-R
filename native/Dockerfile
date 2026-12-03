@@ -1,4 +1,4 @@
-FROM docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b AS base
+FROM docker.io/library/python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS base
 COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 /uv /usr/local/bin/uv
 
 # 元の信頼ストアを保ったまま、任意で会社CAの公開証明書を追加する。
@@ -25,7 +25,7 @@ RUN --mount=type=secret,id=python-index-config,target=/run/secrets/uv.toml,requi
     python /tmp/uv_sync.py requirements.lock /opt/venv
 
 # 実行ステージへは信頼ストア、仮想環境、実行に必要なコードだけを移す。
-FROM docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b
+FROM docker.io/library/python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 # 実行時の依存はビルドで確定済み。標準環境のpipと同梱wheelを除いておく。
 RUN --network=none python -m pip --disable-pip-version-check uninstall --yes pip \
     && rm -rf /usr/local/lib/python3.14/ensurepip
