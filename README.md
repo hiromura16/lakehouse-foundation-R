@@ -32,6 +32,7 @@ Dokployの **Projects → Create Service → Compose** から、公開GitHubの 
 | --- | --- |
 | GUIから配備する、会社のプロキシ・CAを設定する | [Dokployと企業ネットワーク](docs/native/COMPANY.md) |
 | ブラウザーで公開した集計を確認する | [集計結果の確認と接続先一覧](docs/native/GUI.md) |
+| Foundation RのKafkaを隔離PoCで確認・操作する | [CDC管理画面](docs/native/CDC-UI.md) |
 | 同じGoldをNotebookで調査する、工場ごとのKPIを探索する | [marimoの日次生産](examples/marimo/README.md) · [Rillの工場別KPI](examples/rill/README.md) |
 | アプリの状態を見る、ダッシュボードを変更する | [Grafana運用監視](docs/native/MONITORING.md) |
 | ファイル、PostgreSQL、SQL Server、SQLite、外部Kafkaを接続する | [入出力契約と接続方法](docs/native/SOURCES.md) |

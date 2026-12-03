@@ -1,0 +1,175 @@
+"""Foundation R専用UIの設定境界を検査する。"""
+
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import yaml
+
+from scripts import cdc_ui, cdc_ui_scan
+
+
+class PrivateCredentialsTest(unittest.TestCase):
+    """Git外の資格情報生成と起動前検査を確認する。"""
+
+    def setUp(self):
+        """使い捨て設定先に、実際の資格情報を持ち込まずに初期化する。"""
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name) / "auth"
+        cdc_ui.initialize(self.directory)
+        self.credential = self.directory / cdc_ui.AUTH_FILE
+
+    def test_permissions_and_no_overwrite(self):
+        """再初期化を拒否し、元ファイルの値と権限を維持する。"""
+        previous = self.credential.read_bytes()
+        self.assertEqual(self.directory.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(self.credential.stat().st_mode & 0o777, 0o600)
+        with self.assertRaises(FileExistsError):
+            cdc_ui.initialize(self.directory)
+        self.assertEqual(self.credential.read_bytes(), previous)
+
+    def test_world_readable_and_link_rejected(self):
+        """権限が広いファイルや代替リンクは使わない。"""
+        self.credential.chmod(0o644)
+        with self.assertRaises(ValueError):
+            cdc_ui.compose_environment(self.directory, {})
+        old = self.credential.with_name("old")
+        self.credential.rename(old)
+        self.credential.symlink_to(old)
+        with self.assertRaises(ValueError):
+            cdc_ui.compose_environment(self.directory, {})
+
+    def test_git_tree_rejected_without_write(self):
+        """リポジトリ内部への資格情報生成を拒否する。"""
+        self.directory.joinpath(".git").touch()
+        with self.assertRaises(ValueError):
+            cdc_ui.initialize(self.directory / "nested")
+        self.assertFalse((self.directory / "nested").exists())
+
+    @unittest.skipIf(os.getuid() == 0, "実行者が非rootの場合を対象とする")
+    def test_binding_proxy_and_no_credential_in_env(self):
+        """LAN設定を明示でき、プロキシ除外と秘密情報を分離する。"""
+        env = cdc_ui.compose_environment(
+            self.directory,
+            {
+                "LAKEHOUSE_BIND_IP": "0.0.0.0",
+                "NO_PROXY": "first.example, localhost",
+                "no_proxy": "second.example,stage3-broker",
+            },
+        )
+        self.assertEqual(env["LAKEHOUSE_BIND_IP"], "0.0.0.0")
+        self.assertEqual(env["CDC_UI_PORT"], "18513")
+        self.assertEqual(
+            env["CDC_UI_NO_PROXY"],
+            "first.example, localhost,127.0.0.1,stage3-broker,cdc-ui",
+        )
+        self.assertEqual(
+            env["CDC_UI_NO_PROXY_LOWER"],
+            "second.example,stage3-broker,localhost,127.0.0.1,cdc-ui",
+        )
+        self.assertNotIn(
+            self.credential.read_text().splitlines()[1].split("=", 1)[1],
+            repr(env),
+        )
+
+    @unittest.skipIf(os.getuid() == 0, "実行者が非rootの場合を対象とする")
+    def test_override_lines_fail_closed(self):
+        """認証ファイルによるクラスタ設定上書きを許さない。"""
+        with self.credential.open("a", encoding="ascii") as stream:
+            stream.write("dynamic.config.enabled=true\n")
+        with self.assertRaises(ValueError):
+            cdc_ui.compose_environment(self.directory, {})
+
+    @unittest.skipIf(os.getuid() == 0, "実行者が非rootの場合を対象とする")
+    @patch("scripts.cdc_ui.subprocess.run")
+    def test_stop_is_scoped(self, run):
+        """停止は専用ファイルと専用プロジェクトのみを対象とする。"""
+        run.return_value = subprocess.CompletedProcess([], 0)
+        self.assertEqual(
+            cdc_ui.main(["stop", "--directory", str(self.directory)]),
+            0,
+        )
+        command = run.call_args.args[0]
+        self.assertIn("foundation-r-cdc-ui", command)
+        self.assertTrue(command[-2].endswith("/compose.cdc.ui.yaml"))
+        self.assertEqual(command[-1], "down")
+
+
+class OverlayTest(unittest.TestCase):
+    """Compose定義の公開境界と安全な既定設定を固定する。"""
+
+    @patch("scripts.cdc_ui.json.loads")
+    def test_candidate_does_not_run(self, load):
+        """承認待ちの固定候補は起動処理に進めない。"""
+        load.return_value = {
+            "image": "ghcr.io/kafbat/kafka-ui:v0.0.1@sha256:" + "a" * 64,
+            "platform": "linux/amd64",
+            "approval": "blocked",
+        }
+        with self.assertRaises(cdc_ui.ImageNotApproved):
+            cdc_ui.selected_image("up")
+
+    def test_overlay_only_contains_ui(self):
+        """KafkaまたはConnectを管理対象として定義しない。"""
+        file = cdc_ui.REPOSITORY / "compose.cdc.ui.yaml"
+        configured = yaml.safe_load(file.read_text(encoding="utf-8"))
+        self.assertEqual(
+            set(configured["services"]), {"cdc-ui", "cdc-ui-ingress"}
+        )
+        self.assertEqual(configured["name"], "foundation-r-cdc-ui")
+        networks = configured["networks"]
+        self.assertEqual(
+            networks["r_cdc_broker"],
+            {"external": True, "name": "foundation-r-cdc-stage3_broker"},
+        )
+        self.assertIs(networks["ui_edge"]["internal"], True)
+        self.assertNotIn("internal", networks["ui_ingress"])
+        self.assertNotIn("volumes", configured)
+        service = configured["services"]["cdc-ui"]
+        self.assertEqual(service["networks"], ["r_cdc_broker", "ui_edge"])
+        self.assertEqual(service["platform"], "linux/amd64")
+        self.assertTrue(service["image"].startswith("${CDC_UI_IMAGE:?"))
+        self.assertRegex(
+            cdc_ui.selected_image("check"), r"@sha256:[a-f0-9]{64}$"
+        )
+        self.assertNotIn("ports", service)
+        ingress = configured["services"]["cdc-ui-ingress"]
+        self.assertEqual(ingress["image"], cdc_ui_scan.INGRESS_IMAGE)
+        self.assertEqual(ingress["networks"], ["ui_edge", "ui_ingress"])
+        self.assertIs(ingress["read_only"], True)
+        self.assertNotIn("environment", ingress)
+        self.assertEqual(
+            ingress["ports"],
+            ["${LAKEHOUSE_BIND_IP:-127.0.0.1}:${CDC_UI_PORT:-18513}:8080"],
+        )
+        (mount,) = service["volumes"]
+        self.assertIs(mount["read_only"], True)
+        self.assertIs(mount["bind"]["create_host_path"], False)
+        settings = service["environment"]
+        self.assertEqual(settings["AUTH_TYPE"], "LOGIN_FORM")
+        self.assertEqual(settings["DYNAMIC_CONFIG_ENABLED"], "false")
+        self.assertEqual(settings["MCP_ENABLED"], "false")
+        self.assertEqual(
+            settings["MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE"], "health"
+        )
+        self.assertEqual(settings["KAFKA_CLUSTERS_0_READONLY"], "false")
+        self.assertEqual(
+            settings["KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS"], "stage3-broker:9092"
+        )
+        self.assertNotIn("SPRING_SECURITY_USER_PASSWORD", settings)
+        # Springの環境変数名はハイフンを除去してマッピングされる。
+        self.assertEqual(
+            settings["SERVER_REACTIVE_SESSION_COOKIE_SAMESITE"], "strict"
+        )
+        self.assertEqual(
+            settings["SERVER_REACTIVE_SESSION_COOKIE_HTTPONLY"], "true"
+        )
+        self.assertNotIn("SERVER_REACTIVE_SESSION_COOKIE_SAME_SITE", settings)
+        self.assertNotIn("SERVER_REACTIVE_SESSION_COOKIE_HTTP_ONLY", settings)
+        self.assertEqual(
+            service["healthcheck"]["test"][0:4], ["CMD", "wget", "-Y", "off"]
+        )

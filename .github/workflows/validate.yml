@@ -103,6 +103,11 @@ jobs:
         python native/tools/setup.py --directory "$tools"
         printf 'LAKEHOUSE_OPS_HTPASSWD=%s\n' "$tools/operator.htpasswd" >> "$site"
         docker compose --env-file "$site" config --quiet
+        cdc_ui="$RUNNER_TEMP/foundation-r/cdc-ui"
+        python scripts/cdc_ui.py init --directory "$cdc_ui"
+        python scripts/cdc_ui.py check --directory "$cdc_ui"
+        LAKEHOUSE_BIND_IP=0.0.0.0 \
+          python scripts/cdc_ui.py check --directory "$cdc_ui"
         docker compose --env-file "$site" \
           -f compose.yaml -f compose.alerting.yaml config --quiet
         CDC_STATE_DIR="$tools" CDC_SETTINGS_FILE="$tools/settings.json" \
