@@ -72,6 +72,30 @@ class SourceChecks(unittest.TestCase):
                     checker.check(root)
                 self.assertEqual(run.call_count, 1)
 
+    def test_json_hidden_sources_are_checked_and_no_values_are_logged(self):
+        """JSONを走査し、無効な定数や構文を失敗にする。"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "example.yml").write_text("valid: true")
+            (root / "example.sh").write_text("#!/bin/sh\nexit 0\n")
+            hidden = root / ".hidden"
+            hidden.mkdir()
+            document = hidden / "fixture.JSON"
+            ignored = root / ".git"
+            ignored.mkdir()
+            (ignored / "synthetic.json").write_text("invalid, ignored")
+            document.write_text('{"synthetic": 1}')
+            self.assertEqual(
+                checker.source_paths(root)["json"],
+                [".hidden/fixture.JSON"],
+            )
+            with patch.object(checker.subprocess, "run"):
+                checker.check(root)
+                for invalid in ('{"synthetic": NaN}', '{"synthetic":'):
+                    document.write_text(invalid)
+                    with self.assertRaises(ValueError):
+                        checker.check(root)
+
     def test_walk_error_is_not_silently_ignored(self):
         """読取不能な階層を全走査成功と扱わない。"""
 

@@ -2,6 +2,7 @@ name: Foundation R CDC UI 隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
+    branches: [main]
     paths: &cdc_ui_paths
       - .github/workflows/cdc-ui.yml
       - docs/native/CDC-UI.md
@@ -11,12 +12,20 @@ on:  # yamllint disable-line rule:truthy
       - tests/test_cdc_ui*.py
       - tests/integration/cdc_ui/**
   pull_request:
+    branches: [main]
     paths: *cdc_ui_paths
   schedule:
     - cron: '17 0 * * 2'  # 火曜09:17 JST、既定ブランチの再検査のみ
 
 permissions:
   contents: read
+
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   synthetic-cdc-ui:

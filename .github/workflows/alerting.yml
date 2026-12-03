@@ -2,6 +2,7 @@ name: Alertmanagerの通知・復旧受入検査
 
 on:  # yamllint disable-line rule:truthy
   push:
+    branches: [main]
     paths: &alerting_paths
       - .github/workflows/alerting.yml
       - compose.yaml
@@ -12,6 +13,7 @@ on:  # yamllint disable-line rule:truthy
       - native/tools/targets.yml
       - tests/integration/alerting/**
   pull_request:
+    branches: [main]
     paths: *alerting_paths
   workflow_dispatch:
 
@@ -19,11 +21,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   notifications:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

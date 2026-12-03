@@ -2,6 +2,7 @@ name: SQL Serverソースの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
+    branches: [main]
     paths: &sqlserver_paths
       - .github/workflows/sqlserver.yml
       - .github/actions/setup-pinned-uv/action.yml
@@ -16,14 +17,25 @@ on:  # yamllint disable-line rule:truthy
       - scripts/sqlserver_writer_legacy_delegation.sql
       - tests/integration/sqlserver/**
   pull_request:
+    branches: [main]
     paths: *sqlserver_paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   source:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -41,6 +53,9 @@ jobs:
           bash tests/integration/sqlserver/run.sh "$RUNNER_TEMP/sqlserver-check/bin/python"
 
   cdc-contract:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

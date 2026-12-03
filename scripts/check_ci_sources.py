@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""全YAML/shellを静的検査する。.git以外を省略せず実行はしない。"""
+"""全YAML/JSON/shellを静的検査する。.git以外を省略せず実行はしない。"""
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -15,7 +16,7 @@ def source_paths(root):
         """読めない階層を黙って省略して成功しない。"""
         raise error
 
-    result = {"yaml": [], "shell": []}
+    result = {"yaml": [], "json": [], "shell": []}
     for directory, folders, files in os.walk(
         root, followlinks=False, onerror=refuse_unreadable
     ):
@@ -27,6 +28,8 @@ def source_paths(root):
             kind = (
                 "yaml"
                 if path.suffix in {".yaml", ".yml"}
+                else "json"
+                if path.suffix.lower() == ".json"
                 else "shell"
                 if path.suffix == ".sh"
                 else None
@@ -36,6 +39,17 @@ def source_paths(root):
                     raise ValueError("SOURCE_FILE_SYMLINK")
                 result[kind].append(path.relative_to(root).as_posix())
     return result
+
+
+def reject_json_constant(_token):
+    """Python独自のNaNやInfinityをJSON構文として許さない。"""
+    raise ValueError("JSON_NONSTANDARD_CONSTANT")
+
+
+def check_json(path):
+    """値やファイル内容をログに出さず、UTF-8のJSONだけを検査する。"""
+    raw = path.read_text(encoding="utf-8")
+    json.loads(raw, parse_constant=reject_json_constant)
 
 
 def check(root=ROOT):
@@ -57,8 +71,10 @@ def check(root=ROOT):
                 cwd=root,
                 check=True,
             )
+    for relative in sources["json"]:
+        check_json(root / relative)
     print(
-        f"PASS: {len(sources['yaml'])} YAML and "
+        f"PASS: {len(sources['yaml'])} YAML, {len(sources['json'])} JSON and "
         f"{len(sources['shell'])} shell files checked."
     )
 
@@ -68,7 +84,7 @@ def main():
     try:
         check()
     except (OSError, ValueError, subprocess.CalledProcessError):
-        print("FAIL: YAML/ShellCheck source validation.")
+        print("FAIL: YAML/JSON/ShellCheck source validation.")
         return 1
     return 0
 

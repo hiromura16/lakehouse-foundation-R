@@ -2,6 +2,7 @@ name: 内製SQLiteソースからIcebergへの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
+    branches: [main]
     paths: &sqlite_paths
       - .github/workflows/sqlite.yml
       - compose.yaml
@@ -15,14 +16,25 @@ on:  # yamllint disable-line rule:truthy
       - scripts/sqlserver_batch.py
       - tests/integration/sqlite/**
   pull_request:
+    branches: [main]
     paths: *sqlite_paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   source:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:

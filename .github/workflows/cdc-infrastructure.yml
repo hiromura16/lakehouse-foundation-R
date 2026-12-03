@@ -2,20 +2,19 @@ name: CDC基盤 KafkaとConnectの隔離受入
 
 on:  # yamllint disable-line rule:truthy
   push:
-    paths: &cdc_infra_paths
-      - .github/workflows/cdc-infrastructure.yml
-      - .github/actions/setup-pinned-uv/action.yml
-      - compose.cdc.infrastructure*.yaml
-      - infra/cdc-infrastructure/**
-      - scripts/cdc_infrastructure*.py
-      - scripts/cdc_sql_contract.py
-      - tests/test_cdc_infrastructure*.py
-      - tests/integration/sqlserver/**
+    branches: [main]
   pull_request:
-    paths: *cdc_infra_paths
+    branches: [main]
 
 permissions:
   contents: read
+
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   isolated:
