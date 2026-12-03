@@ -107,7 +107,7 @@ class CdcUiScanTest(unittest.TestCase):
 
 
 class IngressScanTest(unittest.TestCase):
-    """入口にはKafbatの限定例外を適用しない。"""
+    """入口例外は固定OSの指定UNKNOWNにしか適用しない。"""
 
     def setUp(self):
         """正常な入口OSの合成証跡を用意する。"""
@@ -133,7 +133,7 @@ class IngressScanTest(unittest.TestCase):
             ],
         }
 
-    def test_strict_ingress_pass_and_no_exceptions(self):
+    def test_no_findings_or_kafbat_exception_crossover(self):
         """別コンポーネントの重大・不明は不合格にする。"""
         cdc_ui_scan.validate_ingress_scan(self.report, now=self.now)
         for severity in ("CRITICAL", "UNKNOWN"):
@@ -145,3 +145,115 @@ class IngressScanTest(unittest.TestCase):
                     cdc_ui_scan.validate_ingress_scan(
                         self.report, now=self.now
                     )
+
+    @staticmethod
+    def row(cve, package, installed, fixed):
+        """Alpineの生JSONと同形の合成データを返す。"""
+        return {
+            "Severity": "UNKNOWN",
+            "VulnerabilityID": cve,
+            "PkgName": package,
+            "InstalledVersion": installed,
+            "FixedVersion": fixed,
+            "Status": "fixed",
+            "DataSource": {"ID": "alpine", "Name": "Alpine Secdb"},
+        }
+
+    def test_exact_five_unknown_rows_pass(self):
+        """2 CVE・5 OSパッケージだけを例外として受け入れる。"""
+        result = self.report["Results"][0]
+        rows = (
+            ("CVE-2026-140044", "busybox", "1.37.0-r31", "1.37.0-r32"),
+            ("CVE-2026-140044", "busybox-binsh", "1.37.0-r31", "1.37.0-r32"),
+            ("CVE-2026-140044", "ssl_client", "1.37.0-r31", "1.37.0-r32"),
+            ("CVE-2026-120666", "libcrypto3", "3.5.9-r1", "3.5.10-r0"),
+            ("CVE-2026-120666", "libssl3", "3.5.9-r1", "3.5.10-r0"),
+        )
+        result["Packages"].extend(
+            {"Name": pkg, "Version": installed}
+            for _, pkg, installed, _ in rows
+        )
+        result["Vulnerabilities"] = [self.row(*row) for row in rows]
+        cdc_ui_scan.validate_ingress_scan(self.report, now=self.now)
+        result["Vulnerabilities"][0]["Severity"] = "HIGH"
+        cdc_ui_scan.validate_ingress_scan(self.report, now=self.now)
+        result["Vulnerabilities"].append(result["Vulnerabilities"][-1])
+        with self.assertRaises(cdc_ui_scan.ScanRejected):
+            cdc_ui_scan.validate_ingress_scan(self.report, now=self.now)
+
+    def with_busybox(self):
+        """照合可能な1件の報告を返す。"""
+        report = copy.deepcopy(self.report)
+        result = report["Results"][0]
+        result["Packages"].append({"Name": "busybox", "Version": "1.37.0-r31"})
+        result["Vulnerabilities"] = [
+            self.row("CVE-2026-140044", "busybox", "1.37.0-r31", "1.37.0-r32")
+        ]
+        return report
+
+    def test_exception_row_must_match_all_fields(self):
+        """CVE、パッケージ、版、出典、状態、重大度のいずれも拡張しない。"""
+        changes = (
+            ("VulnerabilityID", "CVE-2026-120666"),
+            ("VulnerabilityID", ""),
+            ("PkgName", "outside"),
+            ("InstalledVersion", "1.37.0-r30"),
+            ("FixedVersion", "1.37.0-r33"),
+            ("Status", "affected"),
+            ("DataSource", {"ID": "alpine", "Name": "another source"}),
+            ("DataSource", {"ID": "nvd", "Name": "Alpine Secdb"}),
+            ("DataSource", None),
+            ("Severity", "CRITICAL"),
+            ("Severity", None),
+        )
+        for field, value in changes:
+            with self.subTest(field=field, value=value):
+                report = self.with_busybox()
+                report["Results"][0]["Vulnerabilities"][0][field] = value
+                with self.assertRaises(cdc_ui_scan.ScanRejected):
+                    cdc_ui_scan.validate_ingress_scan(report, now=self.now)
+        for severity in ("HIGH", "UNKNOWN"):
+            report = self.with_busybox()
+            row = report["Results"][0]["Vulnerabilities"][0]
+            row["Severity"] = severity
+            row.pop("VulnerabilityID")
+            with self.assertRaises(cdc_ui_scan.ScanRejected):
+                cdc_ui_scan.validate_ingress_scan(report, now=self.now)
+
+    def test_report_identity_and_scan_scope_fail_closed(self):
+        """別digest、古い証跡、OS未評価や抑制マーカーでは起動しない。"""
+        changes = (
+            ((), "ArtifactName", "nginx@sha256:" + "a" * 64),
+            ((), "CreatedAt", "2026-12-01T23:59:59Z"),
+            ((), "Results", []),
+            (("Metadata",), "ImageID", "sha256:" + "e" * 64),
+            (("Metadata",), "RepoDigests", ["nginx@sha256:" + "a" * 64]),
+            (("Metadata", "OS"), "EOSL", True),
+            (("Results", 0), "Class", "lang-pkgs"),
+            (("Results", 0), "Type", "debian"),
+            (("Results", 0), "Packages", []),
+            (("Results", 0), "Packages", [{"Name": "nginx", "Version": "1"}]),
+            (("Results", 0), "Packages", [{"Name": "nginx"}, {"Name": "?"}]),
+            (("Results", 0), "Vulnerabilities", None),
+            (("Results", 0), "ExperimentalModifiedFindings", [{}]),
+        )
+        for path, field, value in changes:
+            with self.subTest(path=path, field=field):
+                report = self.with_busybox()
+                target = report
+                for segment in path:
+                    target = target[segment]
+                target[field] = value
+                with self.assertRaises(cdc_ui_scan.ScanRejected):
+                    cdc_ui_scan.validate_ingress_scan(report, now=self.now)
+
+    def test_ingress_exception_is_not_a_kafbat_exception(self):
+        """入口固有の例外をKafbat OSに移せない。"""
+        fixture = CdcUiScanTest()
+        fixture.setUp()
+        finding = self.with_busybox()["Results"][0]["Vulnerabilities"]
+        fixture.report["Results"][0]["Vulnerabilities"] = finding
+        with self.assertRaises(cdc_ui_scan.ScanRejected):
+            cdc_ui_scan.validate_scan(
+                fixture.record, fixture.report, now=self.now
+            )
