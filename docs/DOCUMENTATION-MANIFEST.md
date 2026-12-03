@@ -56,6 +56,12 @@
 | [Rillで工場別の日次生産を探索する](<../examples/rill/README.md>) | 承認した日次生産Goldから、工場と期間を切り替えてKPIを確認します。 | 計画、実績、歩留まりを工場と日付で探索するとき。 | active |
 | [合成入力を最初に作る](<../samples/README.md>) | 実データを使わずに最初の6契約素材を生成し、出力と後続処理の境界を確認する。 | 空の検証用landingに小さい固定条件の合成入力を初めて用意するとき。 | active |
 
+### 04 構築・運用
+
+| 文書 | 何のために読むか | 読むタイミング | 区分 |
+| --- | --- | --- | --- |
+| [基盤リソース監視とObservability比較PoC](<native/OBSERVABILITY.md>) | 既存認証を維持し、VMの可視指標と隔離cgroupの監視、ログと収集の比較方針を確認する。 | 合成環境で監視を追加し、次の比較段階を計画するとき。 | active |
+
 ### 04 配備・接続
 
 | 文書 | 何のために読むか | 読むタイミング | 区分 |
@@ -146,6 +152,7 @@
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<native/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |
 | [データ閲覧と管理画面を追加する](<native/GUI.md>) | Gold・Lakekeeper・Prometheusの認証付き閲覧画面を用意します。 |
 | [Grafanaの稼働監視を設定ファイルで管理する](<native/MONITORING.md>) | PrometheusとGrafanaの監視対象・パネルを変更します。 |
+| [基盤リソース監視とObservability比較PoC](<native/OBSERVABILITY.md>) | 既存認証を維持し、VMの可視指標と隔離cgroupの監視、ログと収集の比較方針を確認する。 |
 | [運用、バックアップ、受入試験](<native/OPERATIONS.md>) | 障害対応、状態の保全と合成データでの受入を行います。 |
 | [公式リファレンスと採用バージョン](<native/REFERENCES.md>) | 固定した版と公式仕様への参照を調べます。 |
 | [ファイル・SQL・Kafka・設備の入力契約](<native/SOURCES.md>) | ファイル・SQLバッチ・Kafka・設備の入力契約を確認します。 |
@@ -172,6 +179,7 @@
 | --- | --- |
 | [目的・読者から探す文書マニフェスト](<DOCUMENTATION-MANIFEST.md>) | 公開Markdown全件の固有の目的・読者・読む時点を、目的別と読者別に引く。 |
 | [ネイティブ処理系の比較試験](<native/EVALUATION.md>) | Sail、RisingWave、GreptimeDB、DataFusion、Ballista、Cometを合成データで起動・検証します。 |
+| [基盤リソース監視とObservability比較PoC](<native/OBSERVABILITY.md>) | 既存認証を維持し、VMの可視指標と隔離cgroupの監視、ログと収集の比較方針を確認する。 |
 | [説明スライド](<native/PRESENTATION.md>) | 概要、データの流れ、構成と配備を説明する資料です。 |
 | [構想と実装の対応](<native/ROADMAP.md>) | 設計上の目的と稼働する機能、評価候補を確認します。 |
 
@@ -183,6 +191,7 @@
 | [標準CDCのRawから隔離復元する](<native/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。 |
 | [オンプレとCloudflareをつなぐ](<native/CLOUDFLARE.md>) | Cloudflare TunnelとAccessで承認済みGoldを読み取る経路を配備します。 |
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<native/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |
+| [基盤リソース監視とObservability比較PoC](<native/OBSERVABILITY.md>) | 既存認証を維持し、VMの可視指標と隔離cgroupの監視、ログと収集の比較方針を確認する。 |
 | [工場のシフト暦で公開結果を照合する](<native/SHIFT-REPORT.md>) | 公開世代のSilverを工場の現地シフト暦と照合し、実績・停止報告の根拠を保存します。 |
 | [工場テレメトリの接続と受入](<native/TELEMETRY.md>) | 設備のMQTTを集め、Kafka経由の再送とGreptimeDBの時系列検索を検証します。 |
 | [運用ポータルと追加ツール](<native/TOOLS.md>) | n8n、OpenObserve、InfluxDBの設置と初回操作を確認します。 |

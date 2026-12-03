@@ -53,6 +53,8 @@ ssh -N -o ExitOnForwardFailure=yes \
 
 [OpenObserveの確認](TOOLS.md#openobserveに監視メトリクスを送る) · [CDCの復旧](CDC-SHADOW.md) · [Cloudflareの受入](CLOUDFLARE.md)
 
+VMと閉域コンテナの追加監視は [Observability比較PoC](OBSERVABILITY.md) を参照してください。
+
 ## 設定ファイル
 
 | ファイル | 変更する内容 |

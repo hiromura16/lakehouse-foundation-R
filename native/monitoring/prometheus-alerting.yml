@@ -4,6 +4,3 @@ alerting:
     - api_version: v2
       static_configs:
         - targets: [alertmanager:9093]
-
-scrape_config_files:
-  - /etc/prometheus/alertmanager-scrape.yml

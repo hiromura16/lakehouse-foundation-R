@@ -697,6 +697,25 @@
       ],
       "next": [],
       "status": "reference"
+    },
+    {
+      "path": "docs/native/OBSERVABILITY.md",
+      "title": "基盤リソース監視とObservability比較PoC",
+      "purpose": "既存認証を維持し、VMの可視指標と隔離cgroupの監視、ログと収集の比較方針を確認する。",
+      "audience": [
+        "基盤構築担当",
+        "運用担当",
+        "評価・報告担当"
+      ],
+      "when_to_use": "合成環境で監視を追加し、次の比較段階を計画するとき。",
+      "category": "04 構築・運用",
+      "prerequisites": [
+        "docs/native/MONITORING.md"
+      ],
+      "next": [
+        "docs/native/EVALUATION.md"
+      ],
+      "status": "active"
     }
   ]
 }
