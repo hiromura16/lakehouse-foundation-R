@@ -36,10 +36,10 @@ flowchart LR
 
 ### Dokploy側の準備
 
-1. DokployのDocker Engineから参照できるGit管理外のディレクトリを `HOST_METRICS_CONFIG_DIR` に指定します。[監視先の設定例](../../infra/observability/host-targets.example.yml) を `targets.yml` として置きます。接続先には証明書のDNS名とポートを使い、`site` と `vm` の組は重複しない表示用の仮名を指定します。
+1. DokployのDocker Engineから参照できるGit管理外のディレクトリを `HOST_METRICS_CONFIG_DIR` に指定します。[監視先の設定例](../../infra/observability/host-targets.example.yml) を `targets.yml` として置きます。接続先には証明書のDNS名とポートを使い、`site` と `vm` は表示用の仮名です。半角英小文字・数字・ハイフンを使い、英小文字か数字で始めます。`site` は32文字以内、`vm` は64文字以内とし、組が重複しないようにします。
 2. このディレクトリに、VMのサーバー証明書を発行した `ca.pem`、Prometheusの `client.pem` と `client-key.pem` を置きます。ディレクトリは `0750`、鍵と設定は `0640` を目安にし、Docker Engine上でPrometheusのコンテナUID 65534が読めるグループを設定します。ルートレスDockerではホスト側のマッピングも確認します。
-3. DokployのDeployで標準のComposeに `-f compose.host-metrics.yaml` を追加し、イメージを再ビルドします。アラート通知を併用する場合は既存の `compose.alerting.yaml` も指定します。追加される収集ジョブは30秒間隔で最大32対象を扱います。監視先のファイル更新はPrometheusが検知します。CA、クライアント証明書や設定ファイルを入れ替えたときは再配備と疎通確認を行います。
-4. Grafanaにログインし、UID `lakehouse-r-host-vms` の **Foundation R ホストVM** を開きます。表示は [GrafanaのJSON](../../infra/observability/host-vms.json)、計算と集計は [Prometheusのルール](../../infra/observability/host-metrics-rules.yml) で管理します。
+3. Dokployの **Environment** に `HOST_METRICS_CONFIG_DIR` を登録します。[追加構成の配備手順](COMPANY.md#追加のcompose構成を有効にする) に従い、**Advanced → Run Command** の既存の指定に `-f compose.host-metrics.yaml` を加えて `--build` 付きで配備します。収集は30秒間隔です。登録先は32件以内とし、上限を超えると取得は失敗します。監視先のファイル更新はPrometheusが検知します。CA、クライアント証明書や収集設定を入れ替えたときは再配備と疎通確認を行います。
+4. Grafanaにログインし、**Foundation R ホストVM**（既定は `http://localhost:18501/d/lakehouse-r-host-vms`）を開きます。表示は [GrafanaのJSON](../../infra/observability/host-vms.json)、計算と集計は [Prometheusのルール](../../infra/observability/host-metrics-rules.yml) で管理します。
 5. OpenObserveも使う場合は、運用ツールを起動して最初の `provision` でパスコードと [VMダッシュボードのJSON](../../native/tools/openobserve-host-vms.json) を登録します。[転送設定](TOOLS.md#openobserveに監視メトリクスを送る) に従って `--profile tools-metrics` で再配備し、1分ほど待って `verify` を実行します。登録時は同名の既存ダッシュボードを保持します。
 
 **Bash / Zsh共通**

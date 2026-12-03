@@ -43,7 +43,7 @@ InfluxDBの測定点は時系列の調査用データです。業務集計の公
 
 ## 起動する
 
-DockerとOpenSSLを使います。配備先VMで追加ツールの秘密ファイルを初回だけ生成します。閲覧を併用するときは [GUIの接続経路](GUI.md) を確認します。
+配備先VMのPythonで追加ツールの秘密ファイルを初回だけ生成し、DokployまたはDocker Composeで配備します。閲覧を併用するときは [GUIの接続経路](GUI.md) を確認します。
 
 **Bash / Zsh共通**
 
@@ -55,16 +55,17 @@ python3 native/tools/setup.py --directory "$tools"
 
 Dokployでは `tools.env` の内容を同じComposeの **Environment** へ登録します。[会社VMの追加構成](COMPANY.md#追加のcompose構成を有効にする) に従い、**Run Command** に `-f compose.tools.yaml` を追加してDeployを実行します。閲覧も使う場合は `-f compose.gui.yaml` をその手前に置きます。初回にOpenObserveを設定するまでは転送用プロファイルを指定しません。
 
-端末から直接Composeを起動する専用の検証環境では、`project` を同じプロジェクト名に統一します。初回と再起動で同じComposeファイルを指定します。
+端末から直接Composeを起動する専用の検証環境では、`project` を同じプロジェクト名に統一します。検証の最初に `compose_files` へ実際に使う追加Composeファイルをすべて並べ、以後の例でも同じ配列を使います。閲覧やVM監視を使う場合は、それぞれ `-f compose.gui.yaml` や `-f compose.host-metrics.yaml` を加えます。
 
 **Bash / Zsh共通**
 
 ```bash
 project="lakehouse-r"
+compose_files=(-f compose.yaml -f compose.tools.yaml)
 docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
-  -f compose.yaml -f compose.tools.yaml config --quiet
+  "${compose_files[@]}" config --quiet
 docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
-  -f compose.yaml -f compose.tools.yaml up -d --build --wait --wait-timeout 240
+  "${compose_files[@]}" up -d --build --wait --wait-timeout 240
 ```
 
 ポータルは `http://localhost:18506/`、Explorerは `http://localhost:18509/` です。PoCの入口は既定でループバックからそのまま開けます。OpenObserveは `tools.env` の `TOOLS_OBSERVE_USER` と `TOOLS_OBSERVE_PASSWORD` を使います。
@@ -87,17 +88,17 @@ docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
 `provision` と `verify` のCLIはホストの `127.0.0.1` に固定です。
 OpenObserveを特定のLANアドレスだけにバインドするとCLIからは届きません。
 初回設定と受信確認は既定のループバックで終えてから公開先を変更します。
-継続してCLIを使うならループバックを維持し、別端末には承認済みの
-別端末からはSSH転送かアクセス制御済みのHTTPS経路を使います。
+継続してCLIを使う場合はループバックを維持します。別端末からは
+SSH転送かアクセス制御済みのHTTPS経路を使います。
 画面でボードを編集する前にJSONをエクスポートして保存します。
 
 **Bash / Zsh共通**
 
 ```bash
 python3 scripts/preflight.py -p "$project" --env-file "$site" \
-  --env-file "$tools/tools.env" -f compose.yaml -f compose.tools.yaml
+  --env-file "$tools/tools.env" "${compose_files[@]}"
 docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
-  -f compose.yaml -f compose.tools.yaml up -d --build --wait --wait-timeout 240
+  "${compose_files[@]}" up -d --build --wait --wait-timeout 240
 python3 -m native.tools.observe provision --directory "$tools" --port 18508
 ```
 
@@ -107,12 +108,12 @@ Dokployでは **Run Command** に `--profile tools-metrics` を `up` の前に�
 
 ```bash
 docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
-  -f compose.yaml -f compose.tools.yaml --profile tools-metrics config --quiet
+  "${compose_files[@]}" --profile tools-metrics config --quiet
 python3 scripts/preflight.py -p "$project" --env-file "$site" \
-  --env-file "$tools/tools.env" -f compose.yaml -f compose.tools.yaml \
+  --env-file "$tools/tools.env" "${compose_files[@]}" \
   --profile tools-metrics
 docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
-  -f compose.yaml -f compose.tools.yaml --profile tools-metrics up -d --wait
+  "${compose_files[@]}" --profile tools-metrics up -d --wait
 ```
 
 Dokployの **Docker → Containers** に表示される `observe-forwarder` が

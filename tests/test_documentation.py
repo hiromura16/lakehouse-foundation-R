@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -76,6 +77,68 @@ class DocumentationTests(unittest.TestCase):
         destination = self.root / path
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(text, encoding="utf-8")
+
+    def test_export_uses_one_committed_snapshot_and_preserves_outputs(self):
+        """未追跡や作業中の内容は除外し、上書きには明示指定を使う。"""
+        for name in ("documentation.py", "export-docs.py"):
+            target = self.root / "scripts" / name
+            target.parent.mkdir(exist_ok=True)
+            shutil.copyfile(ROOT / "scripts" / name, target)
+        self.write("docs/presentation/index.html", "<h1>Slide text</h1>\n")
+        self.write(
+            "docs/native/images/foundation-r-overview.html",
+            "<h1>Overview text</h1>\n",
+        )
+        git = ["git", "-C", str(self.root)]
+        subprocess.run([*git, "add", "."], check=True, capture_output=True)
+        subprocess.run(
+            [
+                *git,
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qm",
+                "test fixture",
+            ],
+            check=True,
+            capture_output=True,
+        )
+        revision = (
+            subprocess.check_output([*git, "rev-parse", "HEAD"])
+            .decode()
+            .strip()
+        )
+        self.write("README.md", "# Working copy only\n")
+        self.write("untracked.md", "# Untracked fixture\n")
+        output = self.root / "bundle.md"
+        command = [
+            sys.executable,
+            str(self.root / "scripts/export-docs.py"),
+            "--output",
+            str(output),
+        ]
+        subprocess.run(command, check=True, capture_output=True)
+        content = output.read_text(encoding="utf-8")
+        for marker in (
+            revision,
+            "Keep this body.",
+            "Slide text",
+            "Overview text",
+        ):
+            self.assertIn(marker, content)
+        self.assertNotIn("Working copy only", content)
+        self.assertNotIn("Untracked fixture", content)
+        self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+        output.write_text("既存のファイル", encoding="utf-8")
+        result = subprocess.run(command, check=False, capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(output.read_text(encoding="utf-8"), "既存のファイル")
+        subprocess.run([*command, "--force"], check=True, capture_output=True)
+        self.assertEqual(output.read_text(encoding="utf-8"), content)
 
     def save_registry(self, documents=None):
         """試験用台帳を直列化する。異常系試験用には不正なレコードも許可する。"""

@@ -141,6 +141,8 @@ python3 scripts/dokploy_assessment.py < examples/dokploy/operator-assessment.syn
 | --- | --- |
 | ベース | `LANDING_DIR`・`LANDING_UID`・`LANDING_GID`、`CATALOG_DB_PASSWORD`・`CATALOG_ENCRYPTION_KEY`、`S3_ACCESS_KEY`・`S3_SECRET_KEY`、`WORKER_TOKEN`・`READER_TOKEN`、`GRAFANA_ADMIN_PASSWORD` |
 | CDC | `CDC_STATE_DIR`・`CDC_SETTINGS_FILE`・`CDC_TABLE_MAP_FILE`。サイトのKafka、既存のoffset/connectorと分離された新規試験契約を確認。 |
+| PoCの閲覧入口 | `LAKEHOUSE_POC_GUI_BIND_IP`。既定はループバック。 |
+| 社内VM監視 | `HOST_METRICS_CONFIG_DIR`。監視先とmTLSファイルの配置先。 |
 | Tools | `TOOLS_OBSERVE_USER`・`TOOLS_OBSERVE_PASSWORD`・`TOOLS_EXPLORER_KEY`・`TOOLS_INFLUX_TOKEN_FILE`・`TOOLS_OBSERVE_PASSCODE_FILE` |
 | 既存Gold読取 | `CF_TUNNEL_TOKEN_FILE`・`CF_EDGE_POLICY_FILE`・`CF_EDGE_READER_FILE`。人の認証とは別の用途。 |
 
