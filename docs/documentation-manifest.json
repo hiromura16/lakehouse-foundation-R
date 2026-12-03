@@ -282,12 +282,12 @@
     {
       "path": "docs/native/TOOLS.md",
       "title": "運用ポータルと追加ツール",
-      "purpose": "n8n、OpenObserve、InfluxDBの設置と初回操作を確認します。",
+      "purpose": "OpenObserve、InfluxDBの設置と初回操作を確認します。",
       "audience": [
         "基盤構築担当",
         "運用担当"
       ],
-      "when_to_use": "運用自動化、監視調査、設備時系列を追加するとき。",
+      "when_to_use": "監視調査、設備時系列を追加するとき。",
       "category": "05 運用・検証",
       "prerequisites": [],
       "next": [

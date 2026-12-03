@@ -109,7 +109,6 @@ docker compose -p "$project" --env-file "$site" -f compose.yaml -f compose.gui.y
 | 18504 | Lakekeeper UI（閲覧プロキシ経由） |
 | 18505 | Prometheus（閲覧プロキシ経由） |
 | 18506 | 運用ポータル |
-| 18507 | n8n（運用ポータルのプロキシ経由） |
 | 18508 | OpenObserve |
 | 18509 | InfluxDB 3 Explorer（運用ポータルのプロキシ経由） |
 | 18510 | InfluxDB 3 Core API |

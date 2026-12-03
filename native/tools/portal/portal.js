@@ -2,7 +2,6 @@
 
 // 名前・説明と疎通先は固定する。接続ポートだけを配置時の設定から受け取る。
 const entries = [
-  ["n8n", "n8n", "automation", "ワークフロー", "標準の疎通フローを手動実行し、HTTPの定型処理を組み合わせます。", "/"],
   ["openobserve", "OpenObserve", "observe", "Rust製の監視・調査", "PromQLで監視履歴を調べ、サービス状態やジョブ成否のボードを開きます。", "/"],
   ["explorer", "InfluxDB Explorer", "data", "時系列のSQL閲覧", "InfluxDB 3 Coreの設備測定値をSQLとチャートで確認します。", "/"],
   ["browser", "集計結果の確認", "data", "業務集計", "日次生産や設備の集計を開き、Iceberg表と公開世代の出所を照合します。", "/"],

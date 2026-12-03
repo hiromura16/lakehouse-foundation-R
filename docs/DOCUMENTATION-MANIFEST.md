@@ -75,7 +75,7 @@
 | [標準CDCのRawから隔離復元する](<native/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。 | 固定したRawスナップショットからの復元を、稼働中の保存先に影響を与えず検証するとき。 | active |
 | [Foundation R CDCのKafka管理画面（PoC）](<native/CDC-UI.md>) | 独立した管理UIの認証付き構成と隔離受入の条件を説明する。 | Foundation R専用Kafkaのtopic・offset・lagをPoCで確認するとき。 | active |
 | [ネイティブ処理系の比較試験](<native/EVALUATION.md>) | Sail、RisingWave、GreptimeDB、DataFusion、Ballista、Cometを合成データで起動・検証します。 | ネイティブ製品を分けて実行し、結果を確認するとき。 | active |
-| [運用ポータルと追加ツール](<native/TOOLS.md>) | n8n、OpenObserve、InfluxDBの設置と初回操作を確認します。 | 運用自動化、監視調査、設備時系列を追加するとき。 | active |
+| [運用ポータルと追加ツール](<native/TOOLS.md>) | OpenObserve、InfluxDBの設置と初回操作を確認します。 | 監視調査、設備時系列を追加するとき。 | active |
 
 ### 06 開発・レビュー
 
@@ -158,7 +158,7 @@
 | [ファイル・SQL・Kafka・設備の入力契約](<native/SOURCES.md>) | ファイル・SQLバッチ・Kafka・設備の入力契約を確認します。 |
 | [Foundation Rの初回導入と操作](<native/START.md>) | 会社VMにDokployで配備し、合成データから業務集計までを確認します。 |
 | [工場テレメトリの接続と受入](<native/TELEMETRY.md>) | 設備のMQTTを集め、Kafka経由の再送とGreptimeDBの時系列検索を検証します。 |
-| [運用ポータルと追加ツール](<native/TOOLS.md>) | n8n、OpenObserve、InfluxDBの設置と初回操作を確認します。 |
+| [運用ポータルと追加ツール](<native/TOOLS.md>) | OpenObserve、InfluxDBの設置と初回操作を確認します。 |
 | [Foundation R CDC Infrastructure](<reviews/cdc-infrastructure.md>) | Kafka、Connect、実行イメージの検証と復旧の境界を整理する。 |
 | [内包CDCの受入と配布物の復旧](<reviews/cdc-self-contained-acceptance.md>) | 連結試験、成果物の復元、WAN断、後続PRの合格条件を定める。 |
 | [ADR: Foundation Rに閉じたCDC取り込みを追加する](<reviews/cdc-self-contained-adr.md>) | 内包CDCを任意構成として追加する理由、代案、取り消し条件を整理する。 |
@@ -194,7 +194,7 @@
 | [基盤リソース監視とObservability比較PoC](<native/OBSERVABILITY.md>) | 既存認証を維持し、VMの可視指標と隔離cgroupの監視、ログと収集の比較方針を確認する。 |
 | [工場のシフト暦で公開結果を照合する](<native/SHIFT-REPORT.md>) | 公開世代のSilverを工場の現地シフト暦と照合し、実績・停止報告の根拠を保存します。 |
 | [工場テレメトリの接続と受入](<native/TELEMETRY.md>) | 設備のMQTTを集め、Kafka経由の再送とGreptimeDBの時系列検索を検証します。 |
-| [運用ポータルと追加ツール](<native/TOOLS.md>) | n8n、OpenObserve、InfluxDBの設置と初回操作を確認します。 |
+| [運用ポータルと追加ツール](<native/TOOLS.md>) | OpenObserve、InfluxDBの設置と初回操作を確認します。 |
 | [Foundation R CDC Infrastructure](<reviews/cdc-infrastructure.md>) | Kafka、Connect、実行イメージの検証と復旧の境界を整理する。 |
 | [内包CDCの受入と配布物の復旧](<reviews/cdc-self-contained-acceptance.md>) | 連結試験、成果物の復元、WAN断、後続PRの合格条件を定める。 |
 | [ADR: Foundation Rに閉じたCDC取り込みを追加する](<reviews/cdc-self-contained-adr.md>) | 内包CDCを任意構成として追加する理由、代案、取り消し条件を整理する。 |

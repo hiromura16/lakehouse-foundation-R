@@ -1,9 +1,4 @@
 # 追加ツールを有効にした環境だけでPrometheusへ登録する。
-- targets: [http://health-relay:8120/n8n]
-  labels:
-    app: n8n
-    module: http_ready
-    instance: http://n8n:5678/healthz/readiness
 - targets: [http://health-relay:8120/openobserve]
   labels:
     app: OpenObserve

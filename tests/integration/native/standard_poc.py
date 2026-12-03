@@ -83,8 +83,6 @@ def fixture(stage):
             "tools-portal",
             "influxdb3",
             "influx-explorer",
-            "n8n",
-            "tools-db",
             "openobserve",
             "alertmanager",
             SENTINEL,

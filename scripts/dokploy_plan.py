@@ -32,8 +32,6 @@ CORE = frozenset(
 GUI = frozenset(("data-browser", "ops-proxy"))
 TOOLS = frozenset(
     (
-        "tools-db",
-        "n8n",
         "openobserve",
         "influxdb3",
         "influx-explorer",
@@ -70,8 +68,6 @@ SITE_KEYS = (
     "READER_TOKEN",
 )
 TOOLS_KEYS = (
-    "TOOLS_DB_PASSWORD",
-    "TOOLS_N8N_KEY",
     "TOOLS_EXPLORER_KEY",
     "TOOLS_OBSERVE_PASSWORD",
 )
