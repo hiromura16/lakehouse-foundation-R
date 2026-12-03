@@ -41,6 +41,22 @@ def record(*, op="u", database="FixtureStageThree", commit="0001:0002:0003"):
 class HostedEvidenceTest(unittest.TestCase):
     """不正な再生や旧JVMをpositiveチェック済みとみなさない。"""
 
+    def test_container_top_requires_pid_and_full_command_rows(self):
+        """Mobyが要求するPIDヘッダーを省いた失敗を回帰検査する。"""
+        self.assertTrue(
+            evidence.process_argv_rows(
+                b"    PID COMMAND\n     42 java -jar synthetic.jar\n"
+                b"    127 /bin/bash -c synthetic task with arguments\n"
+            )
+        )
+        for invalid in (
+            b"COMMAND\njava -jar synthetic.jar\n",
+            b"PID COMMAND\n",
+            b"PID COMMAND\n42\n",
+            b"PID COMMAND\n0 command\n",
+        ):
+            self.assertFalse(evidence.process_argv_rows(invalid))
+
     def test_private_log_match_returns_only_fixed_categories(self):
         """完全な合成値のどちらに一致したかだけを返す。"""
         reader = "reader synthetic canary"

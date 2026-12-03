@@ -54,6 +54,7 @@ from cdc_infrastructure_evidence import (
     persisted,
     poll,
     prepare_and_start_worker,
+    process_argv_rows,
     worker_receipt,
 )
 from cdc_infrastructure_rest_probe import FIELDS as REST_FIELDS
@@ -1378,12 +1379,14 @@ def inspect_and_top(container, component):
     check(
         isinstance(env, list) and env and all(isinstance(v, str) for v in env)
     )
+    # MobyはPID列で所有プロセスを絞る。argsだけでは正常時も失敗する。
     processes = command(
-        (*DOCKER, "top", container, "-eo", "args"),
+        (*DOCKER, "top", container, "-ww", "-eo", "pid,args"),
         surface="process_argument_match",
         component=component,
-    ).splitlines()
-    check(len(processes) >= 2 and all(line.strip() for line in processes))
+        classify=lambda _error: "SYNTHETIC_CONTAINER_TOP_FAILED",
+    )
+    check(process_argv_rows(processes), "SYNTHETIC_CONTAINER_TOP_INVALID")
 
 
 def verify(stage_dir, port, site, directory, *, poc=False):

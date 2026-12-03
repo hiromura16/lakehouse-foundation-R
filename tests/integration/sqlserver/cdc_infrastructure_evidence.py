@@ -249,6 +249,18 @@ def assert_events(runtime, expected):
     )
 
 
+def process_argv_rows(payload):
+    """Engineが絞ったPIDと無省略のコマンド列だけ受け付ける。"""
+    rows = payload.splitlines()
+    return (
+        len(rows) >= 2
+        and rows[0].split() == [b"PID", b"COMMAND"]
+        and all(
+            re.fullmatch(rb"\s*[1-9][0-9]*[ \t]+\S.*", row) for row in rows[1:]
+        )
+    )
+
+
 def prepare_and_start_worker(compose, preflight, attach, service):
     """broker証跡とSQLネットワークを先に確かめてからworkerを開始する。"""
     preflight()
