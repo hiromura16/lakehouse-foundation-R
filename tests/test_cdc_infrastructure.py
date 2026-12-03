@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -264,6 +265,34 @@ class ContractTests(unittest.TestCase):
             r"foundation_r_demo\.products\.product_id",
             contract["column.include.list"].split(","),
         )
+
+    def test_log_sanitize_pattern_preserves_upstream_categories(self):
+        """標準の全分類と混在する大小文字を秘匿し、通常キーは残す。"""
+        for poc in ("true", "false"):
+            values = synthetic_value()
+            values[stage.TLS_MODE_KEY] = poc
+            contract = stage.connector_contract(values)
+            pattern = re.compile(contract["custom.sanitize.pattern"])
+            for key in (
+                "driver.trustStorePassword",
+                "database.password",
+                "EXAMPLE.SECRET",
+                "consumer.SASL.JAAS.CONFIG",
+                "basic.auth.user.info",
+                "registry.auth.client-secret",
+                "credentials.json",
+                "connectionString",
+                "connection.string",
+            ):
+                self.assertIsNotNone(pattern.fullmatch(key), key)
+            for key in ("driver.trustStore", "database.user", "topic.prefix"):
+                self.assertIsNone(pattern.fullmatch(key), key)
+            self.assertEqual(
+                contract.get("driver.trustStorePassword"),
+                None
+                if poc == "true"
+                else ("${file:/run/stage3/sql.properties:truststorePassword}"),
+            )
 
     def test_poc_mode_requires_explicit_small_contract(self):
         """PoCには検証用の値やマウントが混ざらない。"""

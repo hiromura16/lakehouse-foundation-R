@@ -230,6 +230,13 @@ SQL propertiesとtruststoreはいずれも、実体ファイルの絶対パス�
 同じJREでそのMACとパスワードを検証でき、X.509証明書を含むことを登録前に確認します。
 秘密の値は検査プロセス内から出さず、本番の取得もConnectのFileConfigProviderが
 読み取り専用のbindから行います。失敗時は固定ラベルだけが返ります。
+
+Debezium 3.7.1.Final のタスク開始ログ向けに、上流が秘匿する全設定キーと
+大文字・小文字を区別しない条件を、固定の `custom.sanitize.pattern` に明示します。
+既存コネクターの設定にこの項目がなければ再登録は差分として拒否し、CLIは自動で
+置換・再起動しません。運用者が管理手順に従い、再起動前に設定の追加と既存ログの
+取扱いを確認してください。既存ログへの露出が疑われる場合はアクセスを制限し、
+組織の手順に沿って記録の範囲と該当パスワードの更新要否を確認してください。
 Composeの直接操作では、共通の `compose.cdc.infrastructure.yaml` に
 `compose.cdc.infrastructure.verified-tls.yaml` を追加します。
 CLIはモードに応じて自動選択します。

@@ -47,6 +47,13 @@ BOOTSTRAP = "stage3-broker:9092"
 NODE_ID = "31"
 SQL_PROPERTIES = "/run/stage3/sql.properties"
 TRUSTSTORE = "/run/stage3/sql-truststore.p12"
+# Debezium 3.7.1.Finalは既定正規表現を再コンパイルする際に
+# CASE_INSENSITIVEを失う。既定の全候補を保ち、フラグを式に埋め込む。
+SQL_LOG_SANITIZE_PATTERN = (
+    r"(?i).*secret$|.*password$|.*sasl\.jaas\.config$|"
+    r".*basic\.auth\.user\.info|.*registry\.auth\.client-secret|"
+    r".*credentials\.json$|.*connectionstring$|.*connection\.string$"
+)
 SQL_INPUT_PROBE = ROOT / "infra/cdc-infrastructure/private-sql-check.sh"
 TLS_MODE_KEY = "SQL_TRUST_SERVER_CERTIFICATE"
 VERIFIED_TLS_KEYS = frozenset(("SQL_CERT_HOST", "TRUSTSTORE_FILE"))
@@ -254,6 +261,7 @@ def connector_contract(values):
         "database.names": db,
         "database.user": "${file:" + SQL_PROPERTIES + ":user}",
         "database.password": "${file:" + SQL_PROPERTIES + ":password}",
+        "custom.sanitize.pattern": SQL_LOG_SANITIZE_PATTERN,
         "topic.prefix": PREFIX,
         "table.include.list": ",".join(captures),
         "column.include.list": ",".join(columns),
