@@ -26,6 +26,26 @@ UI = cdc_ui.REPOSITORY / "compose.cdc.ui.yaml"
 UI_MANIFEST = cdc_ui_scan.IMAGE.split("@", 1)[1]
 UI_REF = "ghcr.io/kafbat/kafka-ui@" + UI_MANIFEST
 INGRESS_SERVICE = "cdc-ui-ingress"
+HEALTH_TEST = [
+    "CMD",
+    "wget",
+    "-Y",
+    "off",
+    "-q",
+    "-O",
+    "/dev/null",
+    "http://127.0.0.1:8080/actuator/health",
+]
+# 合成コンテナ自身の閉じたポート。外部ネットワークへは接続しない。
+PROXY_SENTINEL = "http://127.0.0.1:1"
+PROXY_FIXTURE_ENV = {
+    "HTTP_PROXY": PROXY_SENTINEL,
+    "HTTPS_PROXY": PROXY_SENTINEL,
+    "http_proxy": PROXY_SENTINEL,
+    "https_proxy": PROXY_SENTINEL,
+    "NO_PROXY": "",
+    "no_proxy": "",
+}
 BROKER = HERE / "compose.broker.yaml"
 SERVICE = "synthetic-broker"
 CLUSTER = "Foundation R CDC"
@@ -318,6 +338,24 @@ def authenticate(private_path, url=URL):
     return client, values[cdc_ui.PASSWORD_KEY]
 
 
+def verify_fixture_health(config):
+    """Compose出力の各引数と、合成プロキシの上書きを厳密に確認する。"""
+    for service in ("cdc-ui", INGRESS_SERVICE):
+        definition = config["services"][service]
+        require(
+            definition["healthcheck"]["test"] == HEALTH_TEST,
+            f"HEALTHCHECK_COMPOSE_ARGV service={service}",
+        )
+        require(
+            isinstance(definition["environment"], dict)
+            and all(
+                definition["environment"].get(name) == value
+                for name, value in PROXY_FIXTURE_ENV.items()
+            ),
+            f"HEALTHCHECK_COMPOSE_PROXY service={service}",
+        )
+
+
 class Fixture:
     """一意のComposeプロジェクトとネットワークを使う合成専用構成。"""
 
@@ -437,7 +475,7 @@ class Fixture:
         return inspected
 
     def prepare(self, image):
-        """UIの実定義を使用し、ネットワーク名だけ合成用へ置換する。"""
+        """実定義に合成ネットワークと外部へ出ないプロキシ設定を適用する。"""
         cdc_ui.initialize(self.auth)
         self.env = cdc_ui.compose_environment(self.auth, self.env)
         self.env["CDC_UI_IMAGE"] = image
@@ -445,7 +483,9 @@ class Fixture:
             json.dumps(
                 {
                     "services": {
+                        "cdc-ui": {"environment": PROXY_FIXTURE_ENV},
                         INGRESS_SERVICE: {
+                            "environment": PROXY_FIXTURE_ENV,
                             "networks": [
                                 "ui_edge",
                                 "ui_ingress",
@@ -490,6 +530,9 @@ class Fixture:
                 }
             ),
             encoding="utf-8",
+        )
+        verify_fixture_health(
+            json.loads(self.compose("ui", "config", "--format", "json"))
         )
         self.marker.touch(exist_ok=False)
         self.docker(
@@ -551,6 +594,45 @@ class Fixture:
             "ISOLATED_BROWSER_PROBE",
         )
 
+    def verify_health_no_proxy(self, service, observed):
+        """実行設定で除外なしのプロキシを確認し、wget両設定を比較する。"""
+        config = observed["Config"]
+        require(
+            config["Healthcheck"]["Test"] == HEALTH_TEST,
+            f"HEALTHCHECK_ENGINE_ARGV service={service}",
+        )
+        active_env = dict(
+            entry.split("=", 1) for entry in config["Env"] if "=" in entry
+        )
+        require(
+            all(
+                active_env.get(name) == value
+                for name, value in PROXY_FIXTURE_ENV.items()
+            ),
+            f"HEALTHCHECK_ENGINE_PROXY service={service}",
+        )
+        # 同じURL・wgetで -Y off は成功し、-Y on は閉ポートで失敗する。
+        # shellはこの対照試験だけで使い、本番のhealthcheckはCMDで実行する。
+        self.compose("ui", "exec", "-T", service, *HEALTH_TEST[1:])
+        control = ["on" if item == "off" else item for item in HEALTH_TEST[1:]]
+        result = self.compose(
+            "ui",
+            "exec",
+            "-T",
+            service,
+            "sh",
+            "-ec",
+            'if "$@" >/dev/null 2>&1; then echo unexpected; '
+            "else echo proxy-blocked; fi",
+            "health-proxy-control",
+            *control,
+        )
+        require(
+            result.splitlines() == [b"proxy-blocked"],
+            f"HEALTHCHECK_PROXY_CONTROL service={service}",
+        )
+        print(f"HEALTHCHECK_PROXY_BYPASS_OK service={service}")
+
     def activate_ui(self):
         """認証付きUIだけを起動する。"""
         self.compose(
@@ -587,6 +669,8 @@ class Fixture:
         verify_port_publication(
             proxy, self.docker("port", proxy["Id"], label="INGRESS_PORT_QUERY")
         )
+        self.verify_health_no_proxy("cdc-ui", ui)
+        self.verify_health_no_proxy(INGRESS_SERVICE, proxy)
         for name, internal in (
             (self.network, True),
             (self.edge_network, True),
