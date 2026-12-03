@@ -1,4 +1,4 @@
-"""Foundation R互換の監視追加構成をGitHub-hosted合成環境だけで検証する。"""
+"""Foundation Rの隔離収集追加構成をGitHub-hosted合成環境だけで検証する。"""
 
 import base64
 import json
@@ -164,30 +164,16 @@ def validate_config(base, overlay):
         set(overlay["services"]) == set(base["services"]) | EXPORTERS,
         "OBS_SERVICE_SCOPE",
     )
-    bindings = {
-        "prometheus": (
-            "collectors.yml",
-            "/etc/prometheus/infrastructure-targets/collectors.yml",
-        ),
-        "grafana": (
-            "infrastructure.json",
-            "/etc/lakehouse/dashboards/infrastructure.json",
-        ),
-    }
     for name, service in base["services"].items():
         expected = dict(service)
-        if name in bindings:
-            filename, target = bindings[name]
-            expected["volumes"] = [
-                *service["volumes"],
-                {
-                    "type": "bind",
-                    "source": str(ROOT / "infra/observability" / filename),
-                    "target": target,
-                    "read_only": True,
-                    "bind": {"create_host_path": False},
+        if name in {"prometheus", "grafana"}:
+            expected["build"] = {
+                **service["build"],
+                "args": {
+                    **service["build"].get("args", {}),
+                    "INFRA_COLLECTORS": "1",
                 },
-            ]
+            }
         if name == "prometheus":
             expected["networks"] = {
                 **service["networks"],
@@ -505,8 +491,9 @@ def main():
             "compose.yaml",
         )
         overlay = (*base, "-f", "compose.observability.yaml")
+        baseline = json.loads(run(*base, "config", "--format", "json"))
         validate_config(
-            json.loads(run(*base, "config", "--format", "json")),
+            baseline,
             json.loads(run(*overlay, "config", "--format", "json")),
         )
         try:
@@ -533,6 +520,28 @@ def main():
                 "/etc/prometheus/prometheus.yml",
                 label="OBS_PROMTOOL_CONFIG",
             )
+            # ブリッジへ接続せず、既存の固定イメージで集計式を評価する。
+            run(
+                "docker",
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--user",
+                f"{os.getuid()}:{os.getgid()}",
+                "--volume",
+                f"{ROOT}:/checks:ro",
+                "--workdir",
+                "/checks",
+                "--entrypoint",
+                "/bin/promtool",
+                baseline["services"]["prometheus"]["image"],
+                "test",
+                "rules",
+                "tests/integration/observability/host-rules.test.yml",
+                label="OBS_HOST_METRIC_RULES",
+            )
+            print("OBS_HOST_METRIC_RULES_OK", flush=True)
             assert_live(overlay, auth)
         except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError):
             publish_states(overlay)

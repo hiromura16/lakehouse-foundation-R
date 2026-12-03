@@ -16,7 +16,7 @@
 
 ## 毎日の確認
 
-1. Dokployの対象Composeと **Docker → Containers** で状態を確認し、Grafanaの監視先を確認します。標準9件、閲覧付き11件、運用ツール付き14件、両方付き16件です。[監視URLと接続方法](MONITORING.md)
+1. Dokployの対象Composeと **Docker → Containers** で状態を確認し、Grafanaの監視先を確認します。標準9件、閲覧付き11件、運用ツール付き13件、両方付き15件です。[監視URLと接続方法](MONITORING.md)
 2. `catalog-migrate` の終了コード0と、Lakehouseのhealthyを確認します。
 3. 取り込み後は件数とGold公開世代を控えます。 `JOB_FAILED` のときは Dokployの対象コンテナの **View Logs** で例外型・行番号を確認し、完了印、列、空き領域、監視状態を照合します。
 4. 入力修正後に同じジョブを再実行し、アプリが示す公開世代が更新されたことを確認します。古い世代を読む利用者がいる間は、そのIceberg表のスナップショットを失効させないでください。
@@ -233,11 +233,12 @@ Dockerをsudoで利用する場合は採取コマンドに `--sudo` を付けま
 ### 標準のDBと保存先を新しいボリュームへ復元する
 
 `restore` は標準構成の `catalog-db` とSeaweedFSの `storage` を
-空のローカルDockerボリュームへ展開します。対応する台帳は、固定イメージ
-3種とCPUを含む形式2です。採取元の固定版が18.6・18.7のどちらでも、
-台帳のイメージを補助処理と `compose.restore.yaml` に使います。
-形式1の台帳やRustFSを使った採取物も
-`verify` で照合できます。代替保存先、CDCのSQLite、監視データ、
+空のローカルDockerボリュームへ展開します。対応する台帳は、固定イメージ3種とCPUを含む形式2です。採取時の
+Lakekeeper 0.15.1＋SeaweedFS 4.55、または0.14.3＋4.53の組を
+使用します。PostgreSQLは固定済みの18.6または18.7に対応し、
+台帳に記録した同じイメージを補助処理と `compose.restore.yaml` に使います。
+形式1の台帳、RustFSを使った採取物、対応する固定イメージの組から外れた採取物は
+`verify` で照合できます。代替保存先の復元、CDCのSQLite、監視データ、
 ツール群、landingと非公開設定は個別手順で復元します。
 
 1. 復元専用VMまたは外部の投入経路から切り離したDockerホストに、
@@ -247,7 +248,7 @@ Dockerをsudoで利用する場合は採取コマンドに `--sudo` を付けま
 2. 採取側と同じCPUの固定イメージをキャッシュに揃えます。バックアップ
    の `manifest.json` にある `native_core.images` の `catalog-db`、
    `catalog`、`storage` と、
-   `native/Dockerfile` の先頭に指定されたPythonベースイメージを
+   実行する `scripts/backup-native.py` の `PYTHON` 定数にある補助イメージを
    事前に取得します。復元処理はネットワークを使わず、
    足りないイメージを自動取得しません。
 3. 暗号化保管先から原本を読み取り専用で参照できるようにし、保存台帳とは
@@ -314,8 +315,9 @@ S3互換ストレージ・カタログ・状態DBのアーカイブには個別�
 調べます。所有者と権限は保存元に合わせます。
 [Docker公式のボリュームのバックアップと復元](https://docs.docker.com/engine/storage/volumes/#back-up-restore-or-migrate-data-volumes)
 
-アプリ・カタログ・保存先を先に起動し、外部の投入、CDC、Cloudflareへの
-接続は止めた状態で、対象表の公開世代、行数、原本ハッシュを照合します。
+先にDBとS3、次に採取時の版のカタログを起動します。外部の投入、CDC、
+Cloudflareへの接続を止め、通常ワーカーを起動する前に、一時コンテナの
+読み取り処理で対象表の公開世代、行数、原本ハッシュを照合します。
 続けてSQLiteの `PRAGMA integrity_check` と確定offsetを照合します。
 復元先が同じKafka consumer groupを使う場合、元と復元先を同時に接続すると
 partitionの割り当てが変わるため、切り替え時に元を停止します。
@@ -334,8 +336,19 @@ partitionの割り当てが変わるため、切り替え時に元を停止し�
 | 失敗時の扱い | 復元先のSeaweedFSが作る空ディレクトリを認識し、既存のファイルまたはシンボリックリンクが見つかる場合に展開を中断 |
 
 固定合成データに対する読み取り照合は [検証スクリプト](../../tests/integration/native/snapshot_evidence.py)
-で再現できます。同じ入力で起動した両方の `lakehouse` コンテナへ
-Python標準入力で流し、出力したJSONを比較します。外部Kafkaブローカーの
+で再現できます。標準構成のCIでは、採取側と同版で事前ビルドした `lakehouse`
+イメージを使い、復元先で次の読み取り処理を実行します。固定合成入力の期待値は
+Raw 6件、日次14行、受注20行です。設置先の実データには採取時に記録した
+期待値と、それに対応する照合手順を使います。
+
+**Bash / Zsh共通**
+
+```bash
+"${restore_compose[@]}" run -T --rm --no-deps --pull never \
+  --entrypoint python lakehouse - --physical < tests/integration/native/snapshot_evidence.py
+```
+
+外部Kafkaブローカーの
 障害復旧、バックアップ間隔、復旧所要時間は導入先で測定してください。
 
 ## 公開世代の来歴と保持状態を確認する

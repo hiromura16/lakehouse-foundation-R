@@ -1,0 +1,5 @@
+# ホスト名はサーバー証明書のDNS名、siteとvmは表示用の仮名を指定する。
+- targets: ['linux-vm01.example.invalid:9100']
+  labels:
+    site: plant-a
+    vm: vm-01

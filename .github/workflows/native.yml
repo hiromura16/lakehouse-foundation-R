@@ -87,16 +87,9 @@ jobs:
           set -Eeuo pipefail
           site="$RUNNER_TEMP/native-site.env"
           landing="$RUNNER_TEMP/native-landing"
-          auth="$RUNNER_TEMP/native-htpasswd"
           python3 native/setup.py --output "$site" --landing "$landing"
           umask 077
-          password=$(openssl rand -hex 24)
-          hash=$(printf '%s\n' "$password" | openssl passwd -6 -stdin)
-          printf 'operator:%s\n' "$hash" > "$auth"
-          printf 'OPS_USER=operator\nOPS_PASSWORD=%s\n' "$password" \
-            > "$RUNNER_TEMP/native-operator.env"
-          printf '%s\n' LAKEHOUSE_API_PORT=18502 LAKEHOUSE_GRAFANA_PORT=18501 \
-            "LAKEHOUSE_OPS_HTPASSWD=$auth" >> "$site"
+          printf '%s\n' LAKEHOUSE_API_PORT=18502 LAKEHOUSE_GRAFANA_PORT=18501 >> "$site"
           docker compose --env-file "$site" config --quiet
           docker compose --env-file "$site" -p native-ci \
             -f compose.yaml -f compose.gui.yaml config --quiet
@@ -115,7 +108,7 @@ jobs:
           python3 tests/integration/native/acceptance.py \
             --env-file "$RUNNER_TEMP/native-site.env" \
             --landing "$RUNNER_TEMP/native-landing" --api-port 18502 \
-            --grafana-port 18501 --gui-env-file "$RUNNER_TEMP/native-operator.env" \
+            --grafana-port 18501 --check-gui \
             --schedule-container "$container"
           docker exec -i "$container" python - < tests/integration/native/gold_stream.py
           docker exec -i "$container" python - < tests/integration/native/gold_admission.py
@@ -136,8 +129,7 @@ jobs:
           set -Eeuo pipefail
           site="$RUNNER_TEMP/native-site.env"
           dc=(docker compose --env-file "$site" -p native-ci -f compose.yaml -f compose.gui.yaml)
-          probe=(python3 tests/integration/native/monitoring_acceptance.py
-            --gui-env-file "$RUNNER_TEMP/native-operator.env")
+          probe=(python3 tests/integration/native/monitoring_acceptance.py)
           for service in read-api health-relay; do
             "${dc[@]}" stop --timeout 5 "$service"
             result=0
@@ -180,6 +172,10 @@ jobs:
           docker compose "${model[@]}" --env-file "$alt" \
             --profile tools-metrics config --format json \
             | python3 tests/integration/native/standard_poc.py verify-bind 0.0.0.0 on
+          LAKEHOUSE_POC_GUI_BIND_IP=127.0.0.2 \
+            docker compose "${model[@]}" --env-file "$alt" \
+            --profile tools-metrics config --format json \
+            | python3 tests/integration/native/standard_poc.py verify-bind 0.0.0.0 on 127.0.0.2
           python3 scripts/preflight.py "${model[@]}"
           docker compose "${model[@]}" up -d --build --wait --wait-timeout 240
           python3 -m native.tools.demo --token-file "$tools/influx-admin.json"
@@ -198,7 +194,7 @@ jobs:
           python3 -m tests.integration.native.tools_acceptance "$tools"
           python3 tests/integration/native/network_acceptance.py \
             --project native-ci --site "$site" --tools "$tools/tools.env"
-      - name: Explorerの認証・内部疎通・合成SQL・再起動を検査
+      - name: Explorerの入口・内部疎通・合成SQL・再起動を検査
         shell: bash
         timeout-minutes: 4
         run: |

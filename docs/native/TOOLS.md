@@ -25,7 +25,7 @@
 
 InfluxDBの測定点は時系列の調査用データです。業務集計の公開範囲と版はIcebergのGoldで管理します。InfluxDB 3 Explorerには独自の利用条件があるため、会社で有効にする前に採用版の契約を確認します。[各コンポーネントの配布条件](REFERENCES.md#追加機能の配布条件) · [InfluxDB 3 Core](https://docs.influxdata.com/influxdb3/core/)
 
-![移管前の合成環境で撮影した運用ポータル](images/operations-portal.png)
+![現行の合成環境で撮影した運用ポータル](images/operations-portal.png)
 
 画像はn8n移管前の記録です。現在の運用ポータルには上の4アプリがあり、旧n8nの入口はFoundation AI側で管理します。
 
@@ -43,7 +43,7 @@ InfluxDBの測定点は時系列の調査用データです。業務集計の公
 
 ## 起動する
 
-DockerとOpenSSLを使います。配備先VMで追加ツールの秘密ファイルを初回だけ生成します。閲覧を併用するときは [GUIの認証](GUI.md) も準備します。
+DockerとOpenSSLを使います。配備先VMで追加ツールの秘密ファイルを初回だけ生成します。閲覧を併用するときは [GUIの接続経路](GUI.md) を確認します。
 
 **Bash / Zsh共通**
 
@@ -67,11 +67,13 @@ docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
   -f compose.yaml -f compose.tools.yaml up -d --build --wait --wait-timeout 240
 ```
 
-ポータルは `http://localhost:18506/` です。`operator.json` に記録された専用アカウントを使います。Explorerの入口でも同じ認証が必要です。OpenObserveは `tools.env` の `TOOLS_OBSERVE_USER` と `TOOLS_OBSERVE_PASSWORD` を使います。
+ポータルは `http://localhost:18506/`、Explorerは `http://localhost:18509/` です。PoCの入口は既定でループバックからそのまま開けます。OpenObserveは `tools.env` の `TOOLS_OBSERVE_USER` と `TOOLS_OBSERVE_PASSWORD` を使います。
 
 ホストのポートは `TOOLS_PORT`、`TOOLS_OBSERVE_PORT`、`TOOLS_EXPLORER_PORT`、`TOOLS_INFLUX_PORT` で変更できます。OpenObserveの準備・検査とInfluxDBの合成入力のCLIには、変更後のポートを `--port` で渡します。ポータルの接続先URLは、開いているホスト名と構成で指定したポートを使います。[Dokployの配置手順](COMPANY.md)
 
 ## OpenObserveに監視メトリクスを送る
+
+社内Linux VMのメトリクスを表示するときは、[ホストVM監視の手順](OBSERVABILITY.md#社内linux-vmをgrafanaとopenobserveで見る) で収集とダッシュボードを追加します。
 
 初回は二段階です。まず `tools-metrics` を付けずにpreflightと標準
 構成の起動を行い、OpenObserveがhealthyになるのを待ちます。
@@ -86,7 +88,7 @@ docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
 OpenObserveを特定のLANアドレスだけにバインドするとCLIからは届きません。
 初回設定と受信確認は既定のループバックで終えてから公開先を変更します。
 継続してCLIを使うならループバックを維持し、別端末には承認済みの
-SSH転送かHTTPS終端を使います。Basic認証は平文LANに送らないでください。
+別端末からはSSH転送かアクセス制御済みのHTTPS経路を使います。
 画面でボードを編集する前にJSONをエクスポートして保存します。
 
 **Bash / Zsh共通**
@@ -160,6 +162,6 @@ HTTPプロキシを経由しません。Explorerだけで `NO_PROXY` と
 `no_proxy` の既存値をそれぞれ保ち、`influxdb3,influx-explorer` を
 追加します。未指定・空欄はどちらも
 `localhost,127.0.0.1,::1` にこの2名を追加した値です。
-公開ポート・Basic認証・接続トークンは変更しません。
+公開ポート・接続トークンは変更しません。
 
-Explorerはクエリモードで動かします。使用するInfluxDB Coreのトークンには管理権限があります。接続登録と閲覧を許可された運用者の作業環境として運用してください。会社の設備データを送る前に、保持期間・バックアップとリストア・API認証を受け入れます。[InfluxDB Explorerの接続手順](https://docs.influxdata.com/influxdb3/explorer/get-started/) · [管理トークン](https://docs.influxdata.com/influxdb3/core/admin/tokens/)
+Explorerはクエリモードで動かします。ここで使うInfluxDB Coreのトークンには管理権限があります。Explorerに到達できる利用者は登録済みトークンの権限で接続します。ループバックかアクセス制御済み経路で、接続登録と閲覧を許可された運用者に限定します。会社の設備データを送る前に、保持期間・バックアップとリストア・API認証を受け入れます。[InfluxDB Explorerの接続手順](https://docs.influxdata.com/influxdb3/explorer/get-started/) · [管理トークン](https://docs.influxdata.com/influxdb3/core/admin/tokens/)

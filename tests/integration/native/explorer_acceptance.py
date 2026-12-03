@@ -1,7 +1,6 @@
 """公開ゲート付きExplorer 1.12.0を合成データと内部プロキシで確認する。"""
 
 import argparse
-import base64
 import json
 import os
 import re
@@ -55,24 +54,19 @@ def check_model(model, upper, lower):
         raise ValueError("EXPLORER_NO_PROXY_LOWER_MISMATCH")
 
 
-class ProtectedExplorer:
-    """Basic認証はループバックゲートにだけ送信。リダイレクトを拒否。"""
+class ExplorerClient:
+    """ループバック上のPoC入口へ、ブラウザーと同じセッションで接続する。"""
 
-    def __init__(self, directory):
-        account = json.loads((directory / "operator.json").read_text())
-        raw = (account["user"] + ":" + account["password"]).encode()
-        self.auth = "Basic " + base64.b64encode(raw).decode()
+    def __init__(self):
         self.http = build_opener(
             ProxyHandler({}), NoRedirect(), HTTPCookieProcessor(CookieJar())
         )
 
-    def request(self, path, method="GET", body=None, *, authenticated=True):
+    def request(self, path, method="GET", body=None):
         """固定パスだけを開き、応答の本文や認証情報を出力しない。"""
         if not path.startswith("/api/") or path.startswith("//"):
             raise ValueError("EXPLORER_ROUTE_MUST_BE_LOCAL_API")
         headers = {"Accept": "application/json", "Origin": ORIGIN}
-        if authenticated:
-            headers["Authorization"] = self.auth
         data = None
         if body is not None:
             headers["Content-Type"] = "application/json"
@@ -93,7 +87,7 @@ class ProtectedExplorer:
         return json.loads(raw) if raw else None
 
     def ready(self):
-        """通常の健康APIを、認証付き入口経由で一定時間だけ待つ。"""
+        """通常の健康APIを、PoC入口経由で一定時間だけ待つ。"""
         for _ in range(20):
             try:
                 status, _ = self.request("/api/health")
@@ -103,21 +97,6 @@ class ProtectedExplorer:
                 pass
             time.sleep(1)
         raise ValueError("EXPLORER_NOT_READY")
-
-    def require_basic_auth(self):
-        """登録・選択・SQL・healthに認証なしでは入れないことを確認。"""
-        paths = (
-            ("/api/health", "GET"),
-            (SERVERS, "GET"),
-            (SERVERS, "POST"),
-            (f"{SERVERS}/active", "GET"),
-            (f"{SERVERS}/fixture", "PATCH"),
-            (QUERY, "POST"),
-        )
-        for path, method in paths:
-            status, _ = self.request(path, method, authenticated=False)
-            if status != 401:
-                raise ValueError("EXPLORER_BASIC_AUTH_NOT_ENFORCED")
 
 
 def retained(explorer, identifier):
@@ -193,14 +172,13 @@ def verify(directory, model):
     try:
         model_data = json.loads(compose(*model, "config", "--format", "json"))
         check_model(model_data, UPPER, LOWER)
-        explorer = ProtectedExplorer(directory)
+        explorer = ExplorerClient()
         explorer.ready()
-        explorer.require_basic_auth()
         if proxy_count() != "0" or container_health() != "200":
             raise ValueError("EXPLORER_DIRECT_HEALTH_FAILED")
         if proxy_count() != "0":
             raise ValueError("EXPLORER_DIRECT_HEALTH_USED_PROXY")
-        stage = "protected-server-registration"
+        stage = "poc-server-registration"
         token = json.loads((directory / "influx-admin.json").read_text())[
             "token"
         ]
@@ -226,7 +204,6 @@ def verify(directory, model):
         stage = "restart-and-read-without-reregistering"
         compose(*model, "restart", "--timeout", "10", "influx-explorer")
         explorer.ready()
-        explorer.require_basic_auth()
         retained(explorer, identifier)
         verify_sql(explorer)
         stage = "proxy-negative-and-positive-controls"
@@ -234,7 +211,7 @@ def verify(directory, model):
             raise ValueError("EXPLORER_BACKEND_USED_PROXY")
         if container_health("--noproxy", "") != "502" or proxy_count() != "1":
             raise ValueError("EXPLORER_PROXY_POSITIVE_CONTROL_FAILED")
-        print("Explorer認証・直接200・SQL3行・再起動・プロキシ対照を確認。")
+        print("Explorerの直接200・SQL3行・再起動・プロキシ対照を確認。")
     except (
         OSError,
         ValueError,

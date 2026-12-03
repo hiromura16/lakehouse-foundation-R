@@ -67,7 +67,7 @@ class RecipeTest(unittest.TestCase):
         full = plan.synthetic_env(directory, files)
         self.assertIn("CDC_SETTINGS_FILE", full)
         self.assertIn("TOOLS_OBSERVE_USER", full)
-        self.assertIn("LAKEHOUSE_OPS_HTPASSWD", full)
+        self.assertNotIn("LAKEHOUSE_OPS_HTPASSWD", full)
         self.assertFalse(any(key.startswith("CF_") for key in full))
 
 

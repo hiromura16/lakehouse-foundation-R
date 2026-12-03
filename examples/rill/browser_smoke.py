@@ -1,4 +1,4 @@
-"""承認済みGoldのRill画面と認証境界をChromiumで確認する。"""
+"""承認済みGoldのRill画面をChromiumで確認する。"""
 
 import argparse
 import json
@@ -10,10 +10,9 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def main():
-    """無認証と誤認証を拒否し、認証済み画面に合成KPIが出ることを確認する。"""
+    """ループバックのPoC画面で、承認済みの合成KPIを確認する。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("origin")
-    parser.add_argument("password", type=Path)
     parser.add_argument("screenshot", type=Path)
     parser.add_argument(
         "--chromium-executable",
@@ -22,7 +21,6 @@ def main():
     )
     args = parser.parse_args()
     origin = urlsplit(args.origin)
-    password = args.password.read_text(encoding="utf-8").strip()
     foreign_hosts = set()
 
     def block_external(route):
@@ -33,23 +31,7 @@ def main():
         browser = playwright.chromium.launch(
             executable_path=args.chromium_executable
         )
-        anonymous = browser.new_context()
-        assert anonymous.request.get(args.origin).status == 401
-        anonymous.close()
-        wrong = browser.new_context(
-            http_credentials={"username": "operator", "password": "incorrect"}
-        )
-        assert wrong.request.get(args.origin).status == 401
-        wrong.close()
-
-        context = browser.new_context(
-            viewport={"width": 1440, "height": 900},
-            http_credentials={
-                "username": "operator",
-                "password": password,
-                "origin": args.origin,
-            },
-        )
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
         context.route(
             re.compile(rf"^https?://(?!{re.escape(origin.netloc)}(?:/|$))"),
             block_external,
@@ -57,6 +39,7 @@ def main():
         page = context.new_page()
         response = page.goto(f"{args.origin}/explore/factory_explore")
         assert response.status == 200
+        assert "www-authenticate" not in response.headers
         assert (
             "connect-src 'self'" in response.headers["content-security-policy"]
         )
@@ -77,9 +60,7 @@ def main():
     print(
         json.dumps(
             {
-                "anonymous": 401,
-                "wrong_password": 401,
-                "authenticated": 200,
+                "loopback_status": 200,
                 "factories": ["F01", "F02"],
                 "external_attempts": sorted(foreign_hosts),
             }

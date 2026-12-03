@@ -1,23 +1,15 @@
-# Opt-in overlay for Foundation R only. No new remotely published ports.
+# 隔離したNode ExporterとcAdvisorの評価用。ホストの追加公開は行わない。
 services:
   prometheus:
     networks:
       infrastructure_metrics: {}
-    volumes:
-      - type: bind
-        source: ./infra/observability/collectors.yml
-        target: /etc/prometheus/infrastructure-targets/collectors.yml
-        read_only: true
-        bind:
-          create_host_path: false
+    build:
+      args:
+        INFRA_COLLECTORS: '1'
   grafana:
-    volumes:
-      - type: bind
-        source: ./infra/observability/infrastructure.json
-        target: /etc/lakehouse/dashboards/infrastructure.json
-        read_only: true
-        bind:
-          create_host_path: false
+    build:
+      args:
+        INFRA_COLLECTORS: '1'
   infra-node:
     image: docker.io/prom/node-exporter:v1.13.1@sha256:f99f6e8dcad00fb95ff9fe81ceb1e6442fd9b4180f177da02e8437c845d570eb
     platform: linux/amd64

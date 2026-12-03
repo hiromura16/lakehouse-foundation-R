@@ -42,7 +42,7 @@ PUBLISH = {
     "compose.alerting.yaml": {},
 }
 BIND = re.compile(
-    r"\$\{LAKEHOUSE_BIND_IP:-127\.0\.0\.1\}:"
+    r"\$\{(LAKEHOUSE(?:_POC_GUI)?_BIND_IP):-127\.0\.0\.1\}:"
     r"\$\{[A-Z0-9_]+:-([0-9]+)\}:([0-9]+)"
 )
 
@@ -55,7 +55,7 @@ def services(file):
 
 
 class StandardPocComposeTest(unittest.TestCase):
-    """8プローブの引数と10公開ポートを明示的に固定する。"""
+    """8プローブの引数と9公開ポートを明示的に固定する。"""
 
     def test_exact_loopback_wget_options(self):
         for file, targets in PROBES.items():
@@ -107,5 +107,12 @@ class StandardPocComposeTest(unittest.TestCase):
                 for binding in service["ports"]:
                     match = BIND.fullmatch(binding)
                     self.assertIsNotNone(match, file)
-                    actual[name].append(tuple(map(int, match.groups())))
+                    bind, published, target = match.groups()
+                    expected_bind = (
+                        "LAKEHOUSE_POC_GUI_BIND_IP"
+                        if name in {"ops-proxy", "tools-portal"}
+                        else "LAKEHOUSE_BIND_IP"
+                    )
+                    self.assertEqual(bind, expected_bind, name)
+                    actual[name].append((int(published), int(target)))
             self.assertEqual(actual, expected, file)

@@ -1,0 +1,17 @@
+# 監視先Linux VMのNode Exporterを、既存Prometheusから内部経路で取得する。
+services:
+  prometheus:
+    build:
+      args:
+        HOST_VM_METRICS: '1'
+    volumes:
+      - type: bind
+        source: ${HOST_METRICS_CONFIG_DIR:?ホスト監視の配置ディレクトリを指定してください}
+        target: /etc/prometheus/host-metrics
+        read_only: true
+        bind:
+          create_host_path: false
+  grafana:
+    build:
+      args:
+        HOST_VM_METRICS: '1'

@@ -1,0 +1,21 @@
+[Unit]
+Description=Foundation R Linux VM metrics
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=node-exporter
+Group=node-exporter
+EnvironmentFile=/etc/lakehouse-node-exporter/listen.env
+ExecStart=/usr/local/bin/node_exporter \
+  --web.listen-address=${NODE_EXPORTER_LISTEN} \
+  --web.config.file=/etc/lakehouse-node-exporter/web.yml \
+  --collector.disable-defaults --collector.cpu --collector.meminfo \
+  --collector.filesystem --collector.netdev
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

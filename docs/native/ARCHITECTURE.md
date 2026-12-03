@@ -133,10 +133,14 @@ sequenceDiagram
 | Compose | 追加される機能 | 使用する場面 |
 | --- | --- | --- |
 | `compose.yaml` | ファイル取込、SQL集計、Iceberg、Gold API、Grafana | 最初の合成データ試験と標準運用 |
-| `compose.gui.yaml` | 集計結果、カタログ、Prometheusの認証付き閲覧 | ブラウザーで受入結果を確認 |
+| `compose.gui.yaml` | 集計結果、カタログ、PrometheusのPoC向け閲覧 | ブラウザーで受入結果を確認 |
+| `compose.host-metrics.yaml` | Prometheusが社内Linux VMのCPU、メモリ、ディスク、ネットワーク、到達性をmTLSで収集 | GrafanaとOpenObserveに表示する [社内VM監視](OBSERVABILITY.md) |
 | `compose.tools.yaml` | OpenObserve、InfluxDB 3 Core、Explorer、運用ポータル | 監視の調査、時系列SQL |
 | `compose.alerting.yaml` | Alertmanagerによるオンプレ通知 | 発報・復旧を承認済みの通知先へ送る |
 | `compose.cdc.yaml` | 外部Kafkaからの変更取込 | 到着順と更新順、再開位置を管理 |
+| `compose.cdc.infrastructure.yaml` | Kafka・Connectを分離配置し、SQL Server CDCの発行元を用意 | JVMを使う任意の隔離PoC。[CDC基盤](../reviews/cdc-infrastructure.md) |
+| `compose.cdc.ui.yaml` | 専用Kafkaの認証付き管理画面 | JVMを使う別Composeの短期PoC。[Kafbat UI](CDC-UI.md) |
+| `compose.duckdb-ui.yaml` | DuckDB 2.0.1公式UIを合成DBで試す | ループバックの隔離PoC。[DuckDB公式UI](DUCKDB-OFFICIAL-UI.md) |
 | `compose.cloudflare.yaml` | Cloudflare Tunnel・Accessの承認を通るGold参照 | 拠点外へ許可した世代と列だけを提供する |
 | `compose.evaluation.yaml` と設備・S3の追加ファイル | Sail、DataFusion系、RisingWave、GreptimeDB、RustFSの隔離試験 | 企業の要件や別エンジンを合成入力で照合する |
 

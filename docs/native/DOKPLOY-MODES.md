@@ -140,9 +140,8 @@ python3 scripts/dokploy_assessment.py < examples/dokploy/operator-assessment.syn
 | 構成 | 確認する既存の主なキー |
 | --- | --- |
 | ベース | `LANDING_DIR`・`LANDING_UID`・`LANDING_GID`、`CATALOG_DB_PASSWORD`・`CATALOG_ENCRYPTION_KEY`、`S3_ACCESS_KEY`・`S3_SECRET_KEY`、`WORKER_TOKEN`・`READER_TOKEN`、`GRAFANA_ADMIN_PASSWORD` |
-| GUI | `LAKEHOUSE_OPS_HTPASSWD` |
 | CDC | `CDC_STATE_DIR`・`CDC_SETTINGS_FILE`・`CDC_TABLE_MAP_FILE`。サイトのKafka、既存のoffset/connectorと分離された新規試験契約を確認。 |
-| Tools | `TOOLS_OBSERVE_USER`・`TOOLS_OBSERVE_PASSWORD`・`TOOLS_EXPLORER_KEY`・`TOOLS_HTPASSWD`・`TOOLS_INFLUX_TOKEN_FILE`・`TOOLS_OBSERVE_PASSCODE_FILE` |
+| Tools | `TOOLS_OBSERVE_USER`・`TOOLS_OBSERVE_PASSWORD`・`TOOLS_EXPLORER_KEY`・`TOOLS_INFLUX_TOKEN_FILE`・`TOOLS_OBSERVE_PASSCODE_FILE` |
 | 既存Gold読取 | `CF_TUNNEL_TOKEN_FILE`・`CF_EDGE_POLICY_FILE`・`CF_EDGE_READER_FILE`。人の認証とは別の用途。 |
 
 合成成功後も、対象バージョンのDokploy **Preview** で、追加されたrouter／network・実効Environment・mount・永続資源を照合し、既存preflightを配備先で実行します。切り戻しは従来の配備指定を維持し、既存環境のデータ・offset・volumeは変更しません。

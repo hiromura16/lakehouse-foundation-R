@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 import secrets
-import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,27 +25,15 @@ def initialize(directory):
         or any(ch in str(directory) for ch in "\\'\n\r")
     ):
         raise ValueError("チェックアウト外の通常のパスを指定してください。")
-    password = secrets.token_hex(24)
-    # NGINXと互換性のあるハッシュを作り、パスワードは標準入力で渡す。
-    hashed = subprocess.check_output(
-        ["openssl", "passwd", "-6", "-stdin"],
-        input=password + "\n",
-        text=True,
-    ).strip()
     directory.mkdir(mode=0o700)
     values = {
         "TOOLS_OBSERVE_USER": "operator@example.invalid",
         "TOOLS_OBSERVE_PASSWORD": "Aa1!" + secrets.token_hex(24),
         "TOOLS_EXPLORER_KEY": secrets.token_hex(32),
-        "TOOLS_HTPASSWD": f"'{directory / 'operator.htpasswd'}'",
         "TOOLS_INFLUX_TOKEN_FILE": f"'{directory / 'influx-admin.json'}'",
         "TOOLS_OBSERVE_PASSCODE_FILE": f"'{directory / 'observe-passcode'}'",
     }
     files = {
-        "operator.htpasswd": "operator:" + hashed,
-        "operator.json": json.dumps(
-            {"user": "operator", "password": password}
-        ),
         "influx-admin.json": json.dumps(
             {"name": "_admin", "token": "apiv3_" + secrets.token_urlsafe(48)}
         ),
@@ -79,7 +66,7 @@ def main():
     )
     try:
         path = initialize(parser.parse_args().directory)
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError) as error:
         parser.exit(1, f"追加ツールの設定を作成できません。{error}\n")
     print(f"設定ファイルを作成しました。{path}")
 

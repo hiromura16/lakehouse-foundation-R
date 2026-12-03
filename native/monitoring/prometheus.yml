@@ -6,6 +6,7 @@ global:
 
 rule_files:
   - /etc/prometheus/alerts.yml
+  - /etc/prometheus/infrastructure-rules/*.yml
 
 # 追加構成のファイルが存在する場合だけ取得ジョブを足す。
 # Alertmanager追記側も含め、このキーは一か所だけで宣言する。

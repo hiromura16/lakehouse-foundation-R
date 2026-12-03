@@ -1,0 +1,8 @@
+# 監視用のサーバー証明書と、Prometheusのクライアント証明書を発行したCA。
+tls_server_config:
+  cert_file: /etc/lakehouse-node-exporter/server.pem
+  key_file: /etc/lakehouse-node-exporter/server-key.pem
+  client_ca_file: /etc/lakehouse-node-exporter/client-ca.pem
+  client_auth_type: RequireAndVerifyClientCert
+  # 組織共用CAを使う場合は発行済みのクライアント証明書のSANを指定する。
+  # client_allowed_sans: [prometheus.example.invalid]

@@ -1,0 +1,22 @@
+# 画面と転送はVM・拠点単位の集計を使う。デバイス名やマウント名は転送しない。
+groups:
+  - name: foundation-r-host-vm
+    rules:
+      - record: host_vm_up
+        expr: up{job="host-vm"}
+      - record: host_vm_cpu_busy_ratio
+        expr: 1 - avg by (site, instance) (rate(node_cpu_seconds_total{job="host-vm",mode="idle"}[2m]))
+      - record: host_vm_memory_used_ratio
+        expr: >-
+          1 - node_memory_MemAvailable_bytes{job="host-vm"}
+          / (node_memory_MemTotal_bytes{job="host-vm"} > 0)
+      - record: host_vm_disk_used_ratio
+        expr: >-
+          max by (site, instance) (
+            1 - node_filesystem_avail_bytes{job="host-vm",fstype=~"ext[234]|xfs|btrfs|zfs|f2fs"}
+            / (node_filesystem_size_bytes{job="host-vm",fstype=~"ext[234]|xfs|btrfs|zfs|f2fs"} > 0)
+          )
+      - record: host_vm_network_receive_bytes_per_second
+        expr: sum by (site, instance) (rate(node_network_receive_bytes_total{job="host-vm",device!="lo"}[2m]))
+      - record: host_vm_network_transmit_bytes_per_second
+        expr: sum by (site, instance) (rate(node_network_transmit_bytes_total{job="host-vm",device!="lo"}[2m]))

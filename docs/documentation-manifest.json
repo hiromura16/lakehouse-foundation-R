@@ -248,7 +248,7 @@
     {
       "path": "docs/native/GUI.md",
       "title": "データ閲覧と管理画面を追加する",
-      "purpose": "Gold・Lakekeeper・Prometheusの認証付き閲覧画面を用意します。",
+      "purpose": "Gold・Lakekeeper・Prometheusの閲覧画面を用意します。",
       "audience": [
         "初めて使う人",
         "基盤構築担当"
@@ -701,7 +701,7 @@
     {
       "path": "docs/native/OBSERVABILITY.md",
       "title": "基盤リソース監視とObservability比較PoC",
-      "purpose": "既存認証を維持し、VMの可視指標と隔離cgroupの監視、ログと収集の比較方針を確認する。",
+      "purpose": "社内Linux VMをGrafanaとOpenObserveで監視し、隔離cgroupの指標と収集方式を比較する。",
       "audience": [
         "基盤構築担当",
         "運用担当",

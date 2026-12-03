@@ -143,7 +143,6 @@ jobs:
         tools="$RUNNER_TEMP/foundation-r/tools"
         python native/setup.py --output "$site" --landing "$RUNNER_TEMP/foundation-r-landing"
         python native/tools/setup.py --directory "$tools"
-        printf 'LAKEHOUSE_OPS_HTPASSWD=%s\n' "$tools/operator.htpasswd" >> "$site"
         docker compose --env-file "$site" config --quiet
         cdc_ui="$RUNNER_TEMP/foundation-r/cdc-ui"
         python scripts/cdc_ui.py init --directory "$cdc_ui"
@@ -160,6 +159,10 @@ jobs:
           -f compose.tools.yaml config --quiet
         docker compose --env-file "$site" \
           -f compose.yaml -f compose.observability.yaml config --quiet
+        HOST_METRICS_CONFIG_DIR="$tools" docker compose --env-file "$site" \
+          --env-file "$tools/tools.env" --profile tools-metrics -f compose.yaml \
+          -f compose.gui.yaml -f compose.tools.yaml -f compose.alerting.yaml \
+          -f compose.host-metrics.yaml config --quiet
         # ここでは構成解決だけ。実OCIや非公開設定は隔離受入側が検証する。
         export CDC_INFRA_KAFKA_IMAGE=static-ci-kafka:fixture
         export CDC_INFRA_CONNECT_IMAGE=static-ci-connect:fixture

@@ -42,12 +42,6 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - type: bind
-        source: ${RILL_PASSWORD_FILE:?Basic認証ファイルへの絶対パスを指定してください}
-        target: /run/operator.htpasswd
-        read_only: true
-        bind:
-          create_host_path: false
     ports:
       - target: 8080
         host_ip: 127.0.0.1
