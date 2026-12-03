@@ -140,6 +140,33 @@ class SecretGateTest(unittest.TestCase):
         with self.assertRaises(SyntheticSecretFound):
             gate.fingerprints()
 
+    def test_restored_stage_output_is_required_before_success(self):
+        """復旧検査後の実段階ログが照合されるまでは指紋を作らない。"""
+        gate = fixture_gate()
+        for counts in gate.rest_methods.values():
+            counts.update(request=1, response=1)
+        for checkpoint in CONNECT_LOG_CHECKPOINTS:
+            gate.connect_logs_seen(checkpoint, "running")
+        for phase, fields in (
+            ("initialization", INITIALIZATION_FIELDS),
+            ("registered", FIELDS),
+            ("restored", set(FIELDS) - {"test_log_match"}),
+        ):
+            gate.phase = phase
+            for field in fields:
+                gate.inspect(field, b"dummy", "fixture")
+        with self.assertRaisesRegex(
+            SyntheticSecretFound, "^SYNTHETIC_SURFACE_NOT_OBSERVED$"
+        ):
+            gate.fingerprints()
+        stream = io.StringIO()
+        guarded = GuardedText(stream, gate, "stdout_match")
+        marker = "CDC_INFRA_PHASE=COLD_RESTORED_PRIVATE_SURFACES_VERIFIED"
+        print(marker, file=guarded, flush=True)
+        self.assertEqual(stream.getvalue(), marker + "\n")
+        self.assertEqual(gate.by_phase["restored"]["test_log_match"], 1)
+        self.assertEqual(json.loads(gate.fingerprints())["schema"], 1)
+
     def test_split_writes_are_checked_before_forwarding(self):
         """分割された機密値や途中のflushを受けてもCIへ渡さない。"""
         gate = fixture_gate()

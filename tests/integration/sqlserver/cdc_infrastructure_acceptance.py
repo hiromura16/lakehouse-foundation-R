@@ -1658,6 +1658,7 @@ def verify_runtime(
         runtime.contract("check")
         ACTIVE_SECRET_AUDIT.phase = "restored"
         verify_private_surfaces(runtime, stage_dir, directory)
+        stage("COLD_RESTORED_PRIVATE_SURFACES_VERIFIED")
     except Exception:
         failed = True
         print(f"CDC_INFRA_FAILED_PHASE={phase}", file=sys.stderr)
