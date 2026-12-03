@@ -12,12 +12,66 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from cdc_infrastructure import ENV_PREFIX, hosted_fixture  # noqa: E402
 
 SYNTHETIC = b"synthetic-unreadable-probe\n"
+SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+PROBE_FILES = (
+    "scripts/cdc_infrastructure.py",
+    "scripts/cdc_infrastructure_images.py",
+    "scripts/cdc_infrastructure_records.py",
+    "scripts/cdc_sql_contract.py",
+    "compose.cdc.infrastructure.yaml",
+    "compose.cdc.infrastructure.verified-tls.yaml",
+    "medallion/sources.json",
+    "infra/cdc-infrastructure/private-sql-check.sh",
+)
+FIXED_FAILURES = frozenset(
+    {
+        "UID_PROBE_SCOPE",
+        "UID_PROBE_SOCKET",
+        "UID_PROBE_SOURCE",
+        "UID_PROBE_HOST_ACCESS",
+        "UID_PROBE_PLAN",
+        "UID_PROBE_TOPICS",
+        "UID_PROBE_WRONG_REGISTER_MOUNT",
+        "UID_PROBE_BAD_METADATA",
+        "UID_PROBE_SETUP",
+    }
+)
 
 
-def require(condition):
+class ProbeError(ValueError):
+    """子プロセスの出力ではなく、限定された診断だけを保持する。"""
+
+
+def stage_sources(source, target):
+    """公開コードの固定リストだけを別UIDから辿れる新規ディレクトリへ置く。"""
+    target.mkdir(mode=0o755)
+    target.chmod(0o755)
+    for name in PROBE_FILES:
+        original = source / name
+        destination = target / name
+        require(
+            original.resolve() == original and original.is_file(),
+            "UID_PROBE_SOURCE",
+        )
+        attrs = original.stat()
+        require(
+            stat.S_ISREG(attrs.st_mode) and 0 < attrs.st_size < 128 * 1024,
+            "UID_PROBE_SOURCE",
+        )
+        parent = target
+        for component in Path(name).parts[:-1]:
+            parent /= component
+            parent.mkdir(mode=0o755, exist_ok=True)
+            parent.chmod(0o755)
+        with destination.open("xb") as stream:
+            stream.write(original.read_bytes())
+        destination.chmod(0o444)
+
+
+def require(condition, reason="UID_PROBE_SETUP"):
     """秘密や任意CLI出力をログに混ぜない。"""
     if not condition:
-        raise ValueError("UID_PROBE_MISMATCH")
+        raise ProbeError(reason)
 
 
 def write_input(path, uid):
@@ -29,12 +83,18 @@ def write_input(path, uid):
 
 def probe(settings, environment):
     """UID 1000の実OS権限で、秘密不可読のまま両コマンドを通す。"""
-    require(os.getuid() == 0 and hosted_fixture(environment))
+    require(
+        os.getuid() == 0 and hosted_fixture(environment), "UID_PROBE_SCOPE"
+    )
     socket = Path("/var/run/docker.sock").stat()
-    require(stat.S_ISSOCK(socket.st_mode))
-    with tempfile.TemporaryDirectory(prefix="foundation-r-uid-probe.") as tmp:
+    require(stat.S_ISSOCK(socket.st_mode), "UID_PROBE_SOCKET")
+    with tempfile.TemporaryDirectory(
+        prefix="foundation-r-uid-probe.", dir="/tmp"
+    ) as tmp:
         root = Path(tmp)
         root.chmod(0o711)
+        sources = root / "source"
+        stage_sources(ROOT, sources)
         props, store, env_file, home, event = (
             root / name
             for name in (
@@ -56,7 +116,12 @@ def probe(settings, environment):
                 '"hiromura16/lakehouse-foundation-R"}}}}'
             )
             event.chmod(0o644)
-        environment |= {"HOME": str(home), "GITHUB_EVENT_PATH": str(event)}
+        environment |= {
+            "HOME": str(home),
+            "GITHUB_EVENT_PATH": str(event),
+            "PATH": SYSTEM_PATH,
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
         values = {}
         for line in settings.read_text(encoding="utf-8").splitlines():
             key, value = line.split("=", 1)
@@ -79,7 +144,7 @@ def probe(settings, environment):
             return subprocess.run(
                 ["/usr/bin/python3", *args],
                 env=environment,
-                cwd=root,
+                cwd=sources,
                 capture_output=True,
                 timeout=120,
                 user=1000,
@@ -92,7 +157,7 @@ def probe(settings, environment):
             """既存のFoundation R入口を本物のUIDで呼ぶ。"""
             return run(
                 (
-                    str(ROOT / "scripts/cdc_infrastructure.py"),
+                    str(sources / "scripts/cdc_infrastructure.py"),
                     "--env-file",
                     str(env_file),
                     *args,
@@ -107,28 +172,44 @@ def probe(settings, environment):
                 """
 import os
 import sys
-from pathlib import Path
 assert os.getuid() == 1000
 for name in sys.argv[1:]:
     try:
-        Path(name).read_bytes()
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW)
     except PermissionError:
         continue
+    os.close(fd)
     raise SystemExit(1)
 """,
                 str(props),
                 str(store),
             )
         )
-        require(denial.returncode == 0)
-        for args in (("plan",), ("topics", "--initialize")):
+        require(
+            denial.returncode == 0 and not denial.stdout and not denial.stderr,
+            "UID_PROBE_HOST_ACCESS",
+        )
+        for args, reason in (
+            (("plan",), "UID_PROBE_PLAN"),
+            (("topics", "--initialize"), "UID_PROBE_TOPICS"),
+        ):
             result = contract(*args)
             require(
                 result.returncode == 0
                 and b'"result": "ok"' in result.stdout
                 and not result.stderr
-                and SYNTHETIC.strip() not in result.stdout
+                and SYNTHETIC.strip() not in result.stdout,
+                reason,
             )
+        # 起動済みの実Connectは元の合成private bindだけを持つ。
+        # ここで使う別の合成パスは、登録・内容参照前に拒否されることを確認。
+        result = contract("register", "--initialize")
+        require(
+            result.returncode == 1
+            and not result.stdout
+            and result.stderr.strip() == b"CONTAINER_MOUNTS_MISMATCH",
+            "UID_PROBE_WRONG_REGISTER_MOUNT",
+        )
         link = root / "link"
         link.symlink_to(props)
         for path, owner, mode in (
@@ -144,7 +225,8 @@ for name in sys.argv[1:]:
             require(
                 result.returncode == 1
                 and not result.stdout
-                and result.stderr.strip() == b"PRIVATE_SQL_INPUT_REQUIRED"
+                and result.stderr.strip() == b"PRIVATE_SQL_INPUT_REQUIRED",
+                "UID_PROBE_BAD_METADATA",
             )
 
 
@@ -152,6 +234,11 @@ if __name__ == "__main__":
     try:
         require(len(sys.argv) == 2)
         probe(Path(sys.argv[1]), dict(os.environ))
+    except ProbeError as error:
+        name = str(error)
+        raise SystemExit(
+            name if name in FIXED_FAILURES else "UID_PROBE_SETUP"
+        ) from None
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
-        raise SystemExit("CDC_INFRA_UID1000_METADATA_PROBE_FAILED") from None
+        raise SystemExit("UID_PROBE_SETUP") from None
     print("CDC_INFRA_UID1000_METADATA_PROBE_PASS")

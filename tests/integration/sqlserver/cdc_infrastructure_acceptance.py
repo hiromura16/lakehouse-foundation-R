@@ -1097,10 +1097,26 @@ def verify_jdbc_hostname(runtime, stage_dir, port):
     stage("SQL_JDBC_CERTIFICATE_NAME_MISMATCH_REJECTED")
 
 
+def host_uid_failure(stderr):
+    """合成UIDプローブが出す固定値だけを採用し、他の出力を捨てる。"""
+    fixed = {
+        b"UID_PROBE_SCOPE",
+        b"UID_PROBE_SOCKET",
+        b"UID_PROBE_SOURCE",
+        b"UID_PROBE_HOST_ACCESS",
+        b"UID_PROBE_PLAN",
+        b"UID_PROBE_TOPICS",
+        b"UID_PROBE_WRONG_REGISTER_MOUNT",
+        b"UID_PROBE_BAD_METADATA",
+        b"UID_PROBE_SETUP",
+    }
+    label = stderr.strip()
+    return label.decode("ascii") if label in fixed else "UID_PROBE_LAUNCH"
+
+
 def verify_host_uid_boundary(runtime):
     """合成UIDだけをsudoで分け、実plan/topicsが秘密を開かないことを確認する。"""
     permitted = {
-        "PATH",
         "GITHUB_ACTIONS",
         "RUNNER_ENVIRONMENT",
         "RUNNER_OS",
@@ -1119,6 +1135,8 @@ def verify_host_uid_boundary(runtime):
             "-n",
             "env",
             "-i",
+            "PATH=/usr/local/sbin:/usr/local/bin:"
+            "/usr/sbin:/usr/bin:/sbin:/bin",
             *(
                 f"{name}={value}"
                 for name, value in runtime.cli_env.items()
@@ -1128,9 +1146,11 @@ def verify_host_uid_boundary(runtime):
             str(Path(__file__).with_name("cdc_infrastructure_uid_probe.py")),
             str(runtime.private),
         ),
-        seconds=170,
+        seconds=360,
+        classify=host_uid_failure,
     )
-    check(output.strip() == b"CDC_INFRA_UID1000_METADATA_PROBE_PASS")
+    if output.strip() != b"CDC_INFRA_UID1000_METADATA_PROBE_PASS":
+        raise FixtureError("UID_PROBE_RECEIPT")
     stage("SQL_PRIVATE_INPUT_HOST_UID1000_METADATA_ONLY")
 
 
@@ -1231,6 +1251,9 @@ def verify(stage_dir, port, site, directory, *, poc=False):
                 )
             ),
         )
+        stage("REGISTERED_CONNECT_READY_BEFORE_HOST_UID_PROBE")
+        phase = "HOST_UID_METADATA_PROBE"
+        stage(phase)
         verify_host_uid_boundary(runtime)
         runtime.java(BROKER)
         runtime.java(CONNECT)
