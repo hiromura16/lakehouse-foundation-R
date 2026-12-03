@@ -1,0 +1,93 @@
+# 公式 DuckDB UI 2.0.1 の隔離 PoC（Draft）
+
+<!-- doc-purpose:start -->
+> **役割:** 公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。
+>
+> **対象読者:** 基盤構築担当 / データ利用担当
+>
+> **読むタイミング:** 標準環境を変えず、隔離 PoC で公式画面と SQL を確認するとき。
+>
+> **前提となる資料:** なし。必要な用語は本文で確認します。
+>
+> **次に読む資料:** 目的別一覧から必要な資料を選びます。
+>
+> **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
+<!-- doc-purpose:end -->
+
+標準の Explorer とは別です。Docker 公式の v2.0.1 CLI と DuckDB 署名付き
+`ui` 拡張を使います。Notebook に SELECT や EXPLAIN ANALYZE などの SQL を
+入力し、結果とスキーマをブラウザーで確認できます。標準・CDC は変更しません。現在はループバックでの確認です。LAN 上の独立端末
+および社内環境での動作を確認したものではありません。公式 UI の任意の
+グラフ機能・全データ型・全プロファイル表示も、この受入の対象外です。
+
+## 合成データでの起動
+
+Linux amd64、Docker Compose、公式拡張取得先と公式 UI 配信先への通信が必要です。
+次は公開して差し支えない合成データだけの例です。既存 DB を指定しないでください。
+
+**Bash / Zsh共通**
+```sh
+fixture=$(mktemp -d)
+chmod 755 "$fixture"
+docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
+  --volume "$fixture:/fixture" --interactive \
+  docker.io/duckdb/duckdb:2.0.1@sha256:81200e5c153c6380ddf187f39e1a55b13a2dbf4bcf4a552f54c9fb2d2d4945cf \
+  /fixture/published.duckdb < tests/integration/duckdb-ui/fixture.sql
+chmod 444 "$fixture/published.duckdb"
+export DUCKDB_UI_PUBLISHED_DB="$fixture/published.duckdb"
+docker compose -f compose.duckdb-ui.yaml up -d --build
+```
+
+同じホストのブラウザーで `http://127.0.0.1:18514/` を開きます。
+母体の CLI はコンテナ内の localhost:4213 のみで待ち受け、ホストへは専用 HTTP 入口だけを公開します。
+
+```sql
+SELECT version();
+SHOW DATABASES;
+SHOW ALL TABLES;
+SELECT event_day, units FROM published.gold.daily_totals ORDER BY event_day;
+EXPLAIN ANALYZE
+SELECT sum(units) FROM published.gold.daily_totals;
+```
+
+`docker compose -f compose.duckdb-ui.yaml restart engine` の後も Notebook の
+保存先は同じ専用ボリュームです。保存を明示するには Notebook actions の Rename から名前を付けてください。停止は `docker compose -f compose.duckdb-ui.yaml down`
+です。保存した Notebook を残したい場合は `-v` を付けないでください。
+公開スナップショットを入れ替えるときは UI を停止し、別ファイルとして検証した後に
+再作成してください。クエリ中のファイルを上書きしないでください。
+
+## 通信・権限・未対応
+
+- ビルド時に公式拡張の取得内容を SHA-256 で照合し、DuckDB の拡張署名検証を通します。
+  実行時は署名なし拡張、依存拡張の自動取得・読み込み、一般の外部ファイルや通信を
+  許可しません。分析設定はロックし、2 スレッド、エンジン 3 GB、コンテナ 4 GB とします。
+  SQL を使える閲覧者は全員同じローカル Notebook 状態を共有します。
+- 公式の UI 資材は UI 拡張が `https://ui.duckdb.org` から取得します。エンジン用の
+  内部ネットワークには既定の外向き経路を持たせず、固定ホスト HTTPS CONNECT のみを
+  別サービスで中継します。オフライン・DNS・CA・プロキシ制限時に公式画面が新規表示
+  できるとは限りません。ブラウザー側のキャッシュや公式 CDN の状態に依存します。
+  公式配信のスクリプトは表示するデータにアクセスできます。資材のバージョンは
+  拡張バイナリのハッシュで固定できないため、公開可の合成・匿名化データ専用です。
+- 既定はループバックです。認証なしで同一 LAN に一時公開する場合は、先にファイア
+  ウォールで許可元を限定し、`DUCKDB_UI_BROWSER_HOST` に RFC 1918 の端末 IP、
+  `DUCKDB_UI_BIND_IP` にその IP（推奨。全インターフェースがどうしても必要な場合だけ `0.0.0.0`）、
+  認証なしを了承する `DUCKDB_UI_ACCEPT_UNAUTHENTICATED_LAN=yes`、
+  外部経路がなく許可端末に限定したことを運用者が確認した
+  `DUCKDB_UI_LAN_ISOLATION_ATTESTED=yes` を両方設定します。利用時もその IP と
+  固定ポート 18514 を指定してください。明示同意がなければ UI 入口のプロセスは
+  起動しません。事前検査は `sh infra/duckdb-ui/start-ingress.sh --check` です。
+  設定値は運用者による宣言です。プログラムがファイアウォール・NAT・トンネル
+  の実態を検証するわけではありません。
+  インターネット・社内・本番に公開しません。
+  より広い運用には HTTPS、認証、権限、監査を別途設計します。
+- **未完了: Lakekeeper / Iceberg のライブ公開カタログ接続。** 現行 Lakekeeper の
+  `allowall` と倉庫の書き込み・管理権限を、任意 SQL のブラウザーへ渡せません。
+  この Draft は合成ファイルの `published.silver` / `published.gold` を参照するだけ
+  で、ライブ連携ではありません。公開世代に絞った独立した読取専用メタデータ／
+  データ経路、Raw・Bronze・非公開 SQL 経路の隔離、短命で厳密にスコープした
+  認証または信頼できる読取アダプター、公式 UI 配信のデータ信頼境界の決定が必要です。
+  既存の資格情報、Writer ネットワーク、倉庫ボリュームを使い回さないでください。
+
+公式資料: [DuckDB UI](https://duckdb.org/docs/2.0/core_extensions/ui) /
+[DuckDB Docker](https://duckdb.org/docs/1.4/operationsmanual/duckdbdocker) /
+[UI 拡張実装](https://github.com/duckdb/duckdb-ui)。

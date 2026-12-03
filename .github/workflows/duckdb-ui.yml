@@ -1,0 +1,61 @@
+name: DuckDB 公式 UI 隔離 PoC
+
+on:  # yamllint disable-line rule:truthy
+  push:
+    paths: [compose.duckdb-ui.yaml, infra/duckdb-ui/**, tests/integration/duckdb-ui/**, .github/workflows/duckdb-ui.yml]
+  pull_request:
+    paths: [compose.duckdb-ui.yaml, infra/duckdb-ui/**, tests/integration/duckdb-ui/**, .github/workflows/duckdb-ui.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 合成データと公式 UI を隔離環境に起動
+        run: |
+          set -Eeuo pipefail
+          export DUCKDB_UI_PUBLISHED_DB="$RUNNER_TEMP/duckdb-ui-fixture/published.duckdb"
+          printf "DUCKDB_UI_PUBLISHED_DB=%s\n" "$DUCKDB_UI_PUBLISHED_DB" >> "$GITHUB_ENV"
+          fixture="$(dirname "$DUCKDB_UI_PUBLISHED_DB")"
+          mkdir -m 755 "$fixture"
+          docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
+            --volume "$fixture:/fixture" --interactive \
+            docker.io/duckdb/duckdb:2.0.1@sha256:81200e5c153c6380ddf187f39e1a55b13a2dbf4bcf4a552f54c9fb2d2d4945cf \
+            /fixture/published.duckdb < tests/integration/duckdb-ui/fixture.sql
+          chmod 444 "$DUCKDB_UI_PUBLISHED_DB"
+          sha256sum "$DUCKDB_UI_PUBLISHED_DB" > "$RUNNER_TEMP/duckdb-ui-fixture.sha256"
+          docker compose -f compose.duckdb-ui.yaml config --quiet
+          docker compose -f compose.duckdb-ui.yaml up --detach --build
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:18514/info >/dev/null
+          curl -fsS --retry 2 --retry-all-errors -o /dev/null \
+            -w '公式 UI 初回 HTML: %{http_code} (%{time_total} 秒)\n' http://127.0.0.1:18514/
+          ! docker compose -f compose.duckdb-ui.yaml port engine 4213
+          ! docker compose -f compose.duckdb-ui.yaml port asset-relay 3128
+      - name: 公式画面操作、SQL、Notebook の再起動後の復元
+        working-directory: tests/integration/duckdb-ui
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+          node browser.mjs cold
+          docker compose -f ../../../compose.duckdb-ui.yaml restart engine
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:18514/info >/dev/null
+          curl -fsS --retry 2 --retry-all-errors -o /dev/null \
+            -w '公式 UI 再起動後 HTML: %{http_code} (%{time_total} 秒)\n' http://127.0.0.1:18514/
+          node browser.mjs resume
+          sha256sum --check "$RUNNER_TEMP/duckdb-ui-fixture.sha256"
+          docker compose -f ../../../compose.duckdb-ui.yaml stop asset-relay
+          curl -fsS http://127.0.0.1:18514/info >/dev/null
+          ! curl -fsS --max-time 30 http://127.0.0.1:18514/ -o /dev/null
+          docker compose -f ../../../compose.duckdb-ui.yaml stop engine
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18514/info)" = 502
+      - name: 合成環境を削除
+        if: always()
+        run: docker compose -f compose.duckdb-ui.yaml down --volumes --remove-orphans
