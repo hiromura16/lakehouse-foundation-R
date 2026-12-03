@@ -35,8 +35,6 @@ def initialize(directory):
     ).strip()
     directory.mkdir(mode=0o700)
     values = {
-        "TOOLS_DB_PASSWORD": secrets.token_hex(24),
-        "TOOLS_N8N_KEY": secrets.token_hex(32),
         "TOOLS_OBSERVE_USER": "operator@example.invalid",
         "TOOLS_OBSERVE_PASSWORD": "Aa1!" + secrets.token_hex(24),
         "TOOLS_EXPLORER_KEY": secrets.token_hex(32),

@@ -125,7 +125,7 @@ python -m native.archive_uploads --before 2026-11-20 --max-pages 4
 
 ## バックアップと復元
 
-保全対象はカタログDB、S3のSeaweedFSデータと設定、landing原本、private `site.env` と暗号鍵、Grafana volumeと設定ファイル、必要に応じてPrometheusデータ、CDC SQLiteのディレクトリ全体とその運用設定です。追加構成ではn8n専用DBと暗号鍵、OpenObserve、InfluxDB、Explorerのデータと資格情報も対象にします。DokployのVolume Backupsを使う場合、名前付きvolumeに加えてホストのlandingとCAを別途保全します。
+保全対象はカタログDB、S3のSeaweedFSデータと設定、landing原本、private `site.env` と暗号鍵、Grafana volumeと設定ファイル、必要に応じてPrometheusデータ、CDC SQLiteのディレクトリ全体とその運用設定です。追加構成ではOpenObserve、InfluxDB、Explorerのデータと資格情報も対象にします。DokployのVolume Backupsを使う場合、名前付きvolumeに加えてホストのlandingとCAを別途保全します。
 
 1. 投入・変換・CDCを停止し、ジョブの完了を確認します。Dokployは対象のComposeだけをStopします。
    ワーカーはSIGTERMを受けると新規接続を止め、受付済みの要求が完了するのを待ちます。
@@ -137,7 +137,7 @@ python -m native.archive_uploads --before 2026-11-20 --max-pages 4
 
 ### PostgreSQL 18.7への更新
 
-標準のcatalog-dbと任意構成のtools-dbは、PostgreSQL 18.7の
+標準のcatalog-dbは、PostgreSQL 18.7の
 Alpine 3.24版をダイジェストで固定します。18.6からの通常の更新は、
 同じメジャー版のデータを使い、ダンプ・再ロードや `pg_upgrade` を
 必要としません。PostgreSQLの公式リリースノートには、一部のGIN・GiST
@@ -146,8 +146,7 @@ Alpine 3.24版をダイジェストで固定します。18.6からの通常の�
 [PostgreSQL 18.7の移行とREINDEX](https://www.postgresql.org/docs/18/release-18-7.html)
 
 1. 更新前に依存するアプリと定期書込みを停止し、カタログと保存先を
-   同じ停止時点で保全します。運用ツールを使う場合は、n8nのDBと
-   暗号鍵も保全します。採取時のCompose、固定イメージと台帳SHA-256を
+   同じ停止時点で保全します。採取時のCompose、固定イメージと台帳SHA-256を
    合わせて保持します。
 2. 隔離した復元先で採取時の固定版を起動し、復元できることを確認します。
    同じ隔離先を18.7へ更新し、DBの照合プロバイダーと記録・実際の
@@ -304,7 +303,7 @@ Rawの個別SHA-256を
 | `catalog-db` と `storage` | 同一停止時点のPostgreSQL全体とSeaweedFSデータ。片方だけを別時点から戻すとカタログ参照と実体が食い違います。 |
 | CDCの `state` と接続先の保持範囲 | SQLiteファイルのディレクトリ全体、確定offset、購読先のtopic・partitionごとの開始可能位置。`state` はCDC追加構成で保存します。 |
 | `landing` とprivate設定 | 未処理原本・完了印・受付票、操作と読取の資格情報、追加機能の鍵・企業CA。アクセス制限と暗号化を適用します。 |
-| 追加ツールの状態 | Grafanaの手作業で追加した設定、n8nの暗号化鍵と永続DB、時系列DB等。構成ファイルで再生成できるものを棚卸しして保全対象に決めます。 |
+| 追加ツールの状態 | Grafanaの手作業で追加した設定、時系列DB等。構成ファイルで再生成できるものを棚卸しして保全対象に決めます。 |
 
 停止したコンテナのマウント名をDockerのラベルや `volume inspect` で
 照合し、指定したボリュームだけを読取専用で採取します。PostgreSQLは

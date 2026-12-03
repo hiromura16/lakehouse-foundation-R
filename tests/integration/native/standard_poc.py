@@ -83,8 +83,6 @@ def fixture(stage):
             "tools-portal",
             "influxdb3",
             "influx-explorer",
-            "n8n",
-            "tools-db",
             "openobserve",
             "alertmanager",
             SENTINEL,
@@ -270,18 +268,19 @@ def verify_provision(path):
 
 
 def verify_bind(ip, profile):
-    """実際のCompose展開結果に10個の同一バインドだけがあることを検証。"""
+    """実際のCompose展開結果に9個の同一バインドだけがあることを検証。"""
     services = json.load(sys.stdin)["services"]
     ports = [
         (value["host_ip"], int(value["published"]))
         for service in services.values()
         for value in service.get("ports", [])
     ]
-    if sorted(ports) != [(ip, port) for port in range(18501, 18511)]:
+    published = (18501, 18502, 18503, 18504, 18505, 18506, 18508, 18509, 18510)
+    if sorted(ports) != [(ip, port) for port in published]:
         raise ValueError("STANDARD_COMPOSE_PORT_MISMATCH")
     if ("observe-forwarder" in services) != (profile == "on"):
         raise ValueError("TOOLS_METRICS_PROFILE_MISMATCH")
-    print("標準の10公開ポートと転送プロファイルを確認しました。")
+    print("標準の9公開ポートと転送プロファイルを確認しました。")
 
 
 def main():

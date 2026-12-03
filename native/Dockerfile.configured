@@ -1,7 +1,6 @@
 # 公開設定を固定した上流イメージへ組み込む。Git取得時のumaskに依存しない。
 # 非公開設定と永続データは、Composeが実行時に別途渡す。
 
-ARG N8N_IMAGE_REPO=ghcr.io/n8n-io/n8n
 
 FROM prom/prometheus:v3.16.0@sha256:89c1a644817e9ad70fa2af76c84898e327c1de7063735f962e8313b1e28672c3 AS prometheus-inputs
 USER 0
@@ -58,12 +57,6 @@ COPY --chmod=644 docs/native/images/foundation-r-structure.png docs/native/image
     docs/native/images/iceberg-metadata.png docs/native/images/iceberg-LICENSE.txt \
     docs/native/images/iceberg-NOTICE.txt /usr/share/nginx/html/native/images/
 RUN chmod 755 /usr/share/nginx/html/slides /usr/share/nginx/html/native /usr/share/nginx/html/native/images
-
-FROM ${N8N_IMAGE_REPO}:2.49.5@sha256:c349b24d6e242b4ea14d75e6f1a90c50e348cf4b1c4512b4a0a50219ead6533d AS n8n
-USER 0
-COPY --chmod=644 native/tools/health-workflow.json /opt/foundation/health-workflow.json
-RUN chmod 755 /opt/foundation
-USER node
 
 # 通知を選んだ場合だけ、標準のPrometheus設定に送信先と監視対象を追加する。
 FROM prometheus AS prometheus-alerting

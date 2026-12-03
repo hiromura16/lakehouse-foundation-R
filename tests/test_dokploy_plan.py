@@ -193,8 +193,8 @@ class ComposeTest(unittest.TestCase):
             ("core-local", {}, 2),
             ("core-local", {"cdc": True, "alerting": True}, 2),
             ("local-operations", {}, 5),
-            ("standard", {}, 10),
-            ("standard", {"tools_metrics": True}, 10),
+            ("standard", {}, 9),
+            ("standard", {"tools_metrics": True}, 9),
             ("legacy-gold-read", {}, 2),
         ]
         cases += [

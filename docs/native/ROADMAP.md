@@ -25,6 +25,6 @@
 | ローカル変換 | DataFusionのCSV・JSONLとParquet変換、DuckDBとの1万・10万・100万行比較 | 企業入力のファイルサイズ、型、ピークメモリを計測 |
 | 分散SQL | Ballista SchedulerとExecutorの個別起動、分散SQLの合計 | 複数ホスト、停止時の再試行、単一ノードを超える負荷 |
 | Sparkの比較 | Cometを有効にしたSparkのParquet集計と物理プラン | 業務SQLの互換範囲、非対応演算、JVMを含む運用コストの計測 |
-| 自動化と観測 | Grafana、OpenObserve、n8n、運用ポータル、設定ファイルで変更可能なダッシュボード | 運用の権限、通知先、履歴の復旧を設置先で受入 |
+| 運用と観測 | Grafana、OpenObserve、運用ポータル、設定ファイルで変更可能なダッシュボード | 運用の権限、通知先、履歴の復旧を設置先で受入 |
 
 [標準構成の受入](ACCEPTANCE.md) · [運用ツール](TOOLS.md)
