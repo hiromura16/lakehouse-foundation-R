@@ -66,6 +66,16 @@ Fedoraの版を確認します。TrivyのDBは更新上限（脆弱性48時間�
 取得不能、応答形式の破損、別イメージ、他のOSまたはJARの未評価は停止します。
 非Fedora RPM、修正が未公開の問題、低い深刻度、実行時の到達性は、この補完の
 範囲外です。Fedora OS全体を評価した、脆弱性がない、とは扱いません。
+
+ConnectのFedora 44側は、公式アドバイザリ [FEDORA-2026-31641a5394][fedora-java25] と
+[FEDORA-2026-24d28067b1][fedora-krb5] に基づき、Java 25の配布RPM 3件と
+`krb5-libs` 1件を更新します。取得するKoji RPMはSHA-256で固定し、Fedora 44の
+一次鍵だけを入れた一時鍵DBで署名を検証します。更新はネットワークなしで実行し、
+正確な旧版4件から修正版4件へ置き換わる以外のRPM差分は拒否します。Connectが
+実際に使用する別配布のTemurin 21と非root実行は変更しません。
+
+[fedora-java25]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394
+[fedora-krb5]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1
 汎用イメージ検査の判定や除外規則は変更しません。
 
 ## 分離と容量

@@ -160,8 +160,14 @@ def source_lock():
             if "manifest" in row:
                 tag += f"@{row['manifest']}"
             tags.append(tag)
-        actual = [line for line in lines if line.upper().startswith("FROM ")]
-        if actual != [tags[0] + " AS jre", tags[1]]:
+        actual = [
+            line for line in lines if re.match(r"^\s*FROM\s+", line, re.I)
+        ]
+        expected = [tags[0] + " AS jre", tags[1]]
+        if name == "connect":
+            # 検証済みRPMの一時格納のみを認め、外部FROMを増やさない。
+            expected.insert(1, "FROM scratch AS fedora_updates")
+        if actual != expected:
             raise ImageError("DOCKERFILE_LOCK_MISMATCH")
     return lock
 

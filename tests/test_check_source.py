@@ -62,6 +62,31 @@ SAIL_EXAMPLE = (
 class PublicationChecks(unittest.TestCase):
     """実際の機密値を含めず、漏えい検出を試す。"""
 
+    def test_exact_fedora_rpm_versions_do_not_allow_real_addresses(self):
+        """公開された固定版だけを区別し、近接する別アドレスは拒否する。"""
+        unrelated_ip = ".".join(("198", "51", "100", "99"))
+        for path in (
+            "infra/cdc-infrastructure/connect.Dockerfile",
+            "infra/cdc-infrastructure/verify-fedora-rpms.sh",
+        ):
+            source = (ROOT / path).read_text(encoding="utf-8")
+            approved = next(
+                line
+                for line in source.splitlines()
+                if ".".join(("25", "0", "5", "1", "2")) in line
+            )
+
+            def has_ip(candidate, filename=path):
+                return any(
+                    item.rule == "concrete-ipv4-address"
+                    for item in MODULE.scan_text(filename, candidate, (), ())
+                )
+
+            self.assertFalse(has_ip(approved))
+            self.assertTrue(has_ip(approved + "\n" + unrelated_ip))
+            self.assertTrue(has_ip(approved + " # " + unrelated_ip))
+            self.assertTrue(has_ip(approved, "unrelated.txt"))
+
     def test_cdc_infra_exact_public_jvm_token_is_not_a_global_ip_exception(
         self,
     ):
