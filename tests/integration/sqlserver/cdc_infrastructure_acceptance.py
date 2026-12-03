@@ -6,6 +6,7 @@ import re
 import stat
 import subprocess
 import sys
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from secrets import token_hex
 
@@ -15,6 +16,7 @@ from cdc_contract_acceptance import (
     EXPECTED_MAJOR,
     READER,
     SIBLING,
+    WRITER,
     configure,
     database_guid,
     database_settings,
@@ -52,9 +54,14 @@ from cdc_infrastructure_evidence import (
     persisted,
     poll,
     prepare_and_start_worker,
-    private_log_match,
-    private_log_origins,
     worker_receipt,
+)
+from cdc_infrastructure_rest_probe import FIELDS as REST_FIELDS
+from cdc_infrastructure_rest_probe import PREFIX as REST_RECEIPT_PREFIX
+from cdc_infrastructure_secret_gate import (
+    GuardedText,
+    SecretAudit,
+    SyntheticSecretFound,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -81,12 +88,42 @@ CONNECT = "cdc-infrastructure-connect"
 DOCKER = ("docker", "--context", "default")
 HISTORY = PREFIX + "-schema-history"
 PRODUCTS = f"{PREFIX}.{DATABASE}.{CONTRACT.SCHEMA}.products"
+ACTIVE_SECRET_AUDIT = None
 
 
-def command(args, *, seconds=25, classify=None):
+def captured_run(
+    args, *, surface="stdout_match", component="fixture_subprocess", **kwargs
+):
+    """この合成ハーネスが起動・受領したプロセスだけを監査する。"""
+    gate = ACTIVE_SECRET_AUDIT
+    if gate:
+        gate.inspect("subprocess_argument_match", args, component)
+        gate.inspect(
+            "environment_match", kwargs.get("env", os.environ), component
+        )
+    result = subprocess.run(args, **kwargs)  # noqa: S603
+    if gate:
+        gate.inspect(surface, result.stdout or b"", component)
+        error = result.stderr or b""
+        if surface in ("connect_log_match", "container_log_match"):
+            gate.inspect(surface, error, component)
+        gate.inspect("stderr_match", error, component)
+    return result
+
+
+def command(
+    args,
+    *,
+    seconds=25,
+    classify=None,
+    surface="stdout_match",
+    component="fixture_subprocess",
+):
     """成功したコマンドのstdoutのみ利用し、生のエラーは表示しない。"""
-    result = subprocess.run(  # noqa: S603
+    result = captured_run(
         args,
+        surface=surface,
+        component=component,
         cwd=ROOT,
         check=False,
         capture_output=True,
@@ -164,7 +201,7 @@ def restore_images(directory, found):
         verified_loaded_image(tag, evidence)
         verified_loaded_image(original, evidence)
         command((*DOCKER, "image", "rm", tag, original))
-        result = subprocess.run(
+        result = captured_run(
             (
                 *DOCKER,
                 "image",
@@ -314,7 +351,7 @@ def require_reader_write_and_sibling_denial(admin, reader):
         require_sql_denial(reader, statement, {229})
 
 
-def prepare_sql(directory, port):
+def prepare_sql(directory, port, fixture_passwords):
     """段階2のDBA入口と、別系統の番兵を同じ一時SQLだけで利用する。"""
     master = {
         "SOURCE_SQLSERVER_HOST": "localhost",
@@ -373,7 +410,9 @@ def prepare_sql(directory, port):
         == "VERIFIED"
     )
     stage("SQL_LIMITED_FIXTURE_ACCOUNTS")
-    reader, writer = put_accounts(master, admin)
+    reader, writer = put_accounts(
+        master, admin, fixture_passwords=fixture_passwords
+    )
     check(reader["SOURCE_SQLSERVER_USER"] == READER)
     stage("SQL_ISOLATED_CATALOG_SELECT")
     grant_fixture_catalog(admin, reader, guid)
@@ -438,12 +477,11 @@ def product(writer, action, identifier, label=None):
     )
 
 
-def create_env(directory, reader, found, *, poc=False):
+def create_env(directory, reader, found, trust_password, *, poc=False):
     """秘密を標準出力やconnectorのJSONに入れず、専用ファイルに置く。"""
     env = directory / "cdc-infrastructure.env"
     properties = directory / "cdc-infrastructure-sql.properties"
     truststore = directory / "cdc-infrastructure-private.p12"
-    trust_password = token_hex(24)
     properties.write_text(
         f"user={reader['SOURCE_SQLSERVER_USER']}\n"
         f"password={reader['SOURCE_SQLSERVER_PASSWORD']}\n"
@@ -527,7 +565,7 @@ def create_env(directory, reader, found, *, poc=False):
         )
     env.write_text("".join(f"{key}={value}\n" for key, value in data.items()))
     env.chmod(0o600)
-    return env, (None if poc else trust_password)
+    return env
 
 
 class Runtime:
@@ -563,10 +601,21 @@ class Runtime:
             "cdc-infrastructure",
         )
 
-    def compose(self, *args, seconds=60, classify=None):
+    def compose(
+        self,
+        *args,
+        seconds=60,
+        classify=None,
+        surface="stdout_match",
+        component="fixture_subprocess",
+    ):
         """公開しないstdout経由でComposeの結果を検査する。"""
         return command(
-            (*self.stack, *args), seconds=seconds, classify=classify
+            (*self.stack, *args),
+            seconds=seconds,
+            classify=classify,
+            surface=surface,
+            component=component,
         )
 
     def contract(self, action, *, expect=None, seconds=150):
@@ -578,10 +627,17 @@ class Runtime:
             options = ("--state-receipt", str(self.state))
         if self.oci_receipt:
             options += ("--oci-receipt", str(self.oci_receipt))
-        result = subprocess.run(  # noqa: S603
+        audit = ACTIVE_SECRET_AUDIT
+        check(audit is not None)
+        markers = [marker.decode("ascii") for marker in audit.markers]
+        result = captured_run(
             (
                 sys.executable,
-                "scripts/cdc_infrastructure.py",
+                str(
+                    Path(__file__).with_name(
+                        "cdc_infrastructure_rest_probe.py"
+                    )
+                ),
                 "--env-file",
                 str(self.private),
                 *options,
@@ -592,8 +648,21 @@ class Runtime:
             capture_output=True,
             timeout=seconds,
             env=self.cli_env,
+            input=json.dumps(
+                {
+                    "reader": markers[0],
+                    "writer": markers[1],
+                    "trust": markers[2] if len(markers) == 3 else None,
+                }
+            ).encode("ascii"),
         )
-        output = result.stderr.decode("utf-8", errors="replace").strip()
+        lines = result.stderr.decode("utf-8", errors="replace").splitlines()
+        check(lines and lines[-1].startswith(REST_RECEIPT_PREFIX))
+        audit.merge_contract_receipt(
+            json.loads(lines.pop().removeprefix(REST_RECEIPT_PREFIX)),
+            REST_FIELDS,
+        )
+        output = "\n".join(lines).strip()
         fixed = re.fullmatch(r"(?:ERROR: )?([A-Z][A-Z_]{2,65})", output)
         if expect is not None:
             check(result.returncode != 0 and fixed and fixed[1] == expect)
@@ -683,6 +752,43 @@ class Runtime:
         )
         self.attached = True
 
+    def check_connect_logs(self, checkpoint, *, container=None):
+        """消える可能性のある所有workerのログと状態を直前に照合する。"""
+        if container is None:
+            container = (
+                self.compose("ps", "--all", "-q", CONNECT).decode().strip()
+            )
+        if not container:
+            return
+        check(re.fullmatch(r"[0-9a-f]{64}", container) is not None)
+        fields = (
+            '{{index .Config.Labels "com.docker.compose.project"}} '
+            '{{index .Config.Labels "com.docker.compose.service"}} '
+            "{{.State.Status}}"
+        )
+        state = (
+            command(
+                (
+                    *DOCKER,
+                    "inspect",
+                    "--type",
+                    "container",
+                    "--format",
+                    fields,
+                    container,
+                )
+            )
+            .decode()
+            .split()
+        )
+        check(len(state) == 3 and state[:2] == [PROJECT, CONNECT])
+        command(
+            (*DOCKER, "logs", container),
+            surface="connect_log_match",
+            component="connect",
+        )
+        ACTIVE_SECRET_AUDIT.connect_logs_seen(checkpoint, state[2])
+
     def down(self, *, volumes=False):
         """ホストやincumbentに触れず、この環境で作った範囲だけを片付ける。"""
         if self.attached:
@@ -702,6 +808,9 @@ class Runtime:
             lambda: self.contract("topics" if pristine else "check-broker"),
             self.attach,
             CONNECT,
+        )
+        self.check_connect_logs(
+            "before_register" if pristine else "after_archive_start"
         )
         if before_register:
             before_register()
@@ -760,6 +869,9 @@ class Runtime:
             return seen[2:]
 
         poll(failed, lambda state: state == ["exited", "42"], seconds=20)
+        self.check_connect_logs(
+            "before_failed_worker_removal", container=owned
+        )
         command((*DOCKER, "rm", owned))
         check(self.started(BROKER) == broker)
         self.contract("check-broker")
@@ -770,9 +882,16 @@ class Runtime:
             resource
             in (
                 "/",
+                "/connectors",
+                f"/connectors/{CONNECTOR}/config",
                 f"/connectors/{CONNECTOR}/offsets",
                 f"/connectors/{CONNECTOR}/status",
             )
+        )
+        ACTIVE_SECRET_AUDIT.inspect(
+            "rest_request_match",
+            f"GET http://localhost:8083{resource}",
+            "connect",
         )
         return json.loads(
             self.compose(
@@ -787,6 +906,8 @@ class Runtime:
                 "10",
                 "-fsS",
                 f"http://localhost:8083{resource}",
+                surface="rest_response_match",
+                component="connect",
             )
         )
 
@@ -1079,7 +1200,7 @@ def verify_jdbc_hostname(runtime, stage_dir, port):
         ("localhost", 0),
         ("mismatch.example.invalid", 3),
     ):
-        result = subprocess.run(  # noqa: S603
+        result = captured_run(
             (
                 "java",
                 "--class-path",
@@ -1189,28 +1310,136 @@ def verify_bad_store_before_register(runtime, stage_dir):
     stage("SQL_TLS_BAD_STORE_REJECTED_BEFORE_REGISTER")
 
 
-def verify_private_logs(runtime, reader, trust_password):
-    """合成パスワードをサービスログと比較し、値やログを返さない。"""
-    logs = runtime.compose("logs", "--no-color", CONNECT)
-    matched = private_log_match(
-        logs, reader["SOURCE_SQLSERVER_PASSWORD"], trust_password
+def verify_private_surfaces(runtime, stage_dir, archive_dir):
+    """合成の所有サービス以外を調べず、結果は全てメモリー内で比較する。"""
+    audit = ACTIVE_SECRET_AUDIT
+    check(audit is not None)
+    check(runtime.rest("/connectors") == [CONNECTOR])
+    stored = runtime.rest(f"/connectors/{CONNECTOR}/config")
+    check(
+        stored["database.user"] == "${file:/run/stage3/sql.properties:user}"
+        and stored["database.password"]
+        == "${file:/run/stage3/sql.properties:password}"
     )
-    if matched is not None:
-        print("CDC_INFRA_PRIVATE_LOG_MATCH=" + matched, flush=True)
-        for origin in private_log_origins(logs, trust_password):
-            print("CDC_INFRA_PRIVATE_LOG_ORIGIN=" + origin, flush=True)
-        raise FixtureError("SQL_PRIVATE_VALUE_IN_LOGS")
+    runtime.rest(f"/connectors/{CONNECTOR}/status")
+    runtime.rest(f"/connectors/{CONNECTOR}/offsets")
+    for service, component in ((CONNECT, "connect"), (BROKER, "broker")):
+        container, _ = runtime.started(service)
+        runtime.compose(
+            "logs",
+            "--no-color",
+            service,
+            surface="connect_log_match"
+            if service == CONNECT
+            else "container_log_match",
+            component=component,
+        )
+        inspect_and_top(container, component)
+    # 入口で所有ラベルを確認した、この一時SQLコンテナだけを参照する。
+    command(
+        (*DOCKER, "logs", runtime.site),
+        surface="container_log_match",
+        component="sql_fixture",
+    )
+    inspect_and_top(runtime.site, "sql_fixture")
+    # 秘密入力は証跡ではない。生成JSON/YAML等の非秘密証跡だけを検査。
+    artifacts = tuple(
+        file
+        for folder in (stage_dir, archive_dir)
+        for file in folder.iterdir()
+        if file.suffix in {".json", ".yaml", ".yml", ".log", ".jar"}
+    )
+    check(artifacts)
+    for file in artifacts:
+        check(file.is_file() and not file.is_symlink())
+        with file.open("rb") as stream:
+            data = stream.read(32 * 1024 * 1024 + 1)
+        check(len(data) <= 32 * 1024 * 1024)
+        audit.inspect("generated_artifact_match", data, "fixture")
+
+
+def inspect_and_top(container, component):
+    """固定フィールドとargvのみ。inspect全体や対象外プロセスは不要。"""
+    env = json.loads(
+        command(
+            (
+                *DOCKER,
+                "inspect",
+                "--type",
+                "container",
+                "--format",
+                "{{json .Config.Env}}",
+                container,
+            ),
+            surface="container_config_environment_match",
+            component=component,
+        )
+    )
+    check(
+        isinstance(env, list) and env and all(isinstance(v, str) for v in env)
+    )
+    processes = command(
+        (*DOCKER, "top", container, "-eo", "args"),
+        surface="process_argument_match",
+        component=component,
+    ).splitlines()
+    check(len(processes) >= 2 and all(line.strip() for line in processes))
 
 
 def verify(stage_dir, port, site, directory, *, poc=False):
-    """同じ専用stateと合成SQLを使い、実変更が復旧後も届くことを確認する。"""
-    stage("SQL2022_CONTRACT")
-    admin, reader, writer, sibling, capture_jobs = prepare_sql(stage_dir, port)
+    """公開する合成CIログを先に照合してからランナーへ渡す。"""
+    global ACTIVE_SECRET_AUDIT
+    fixture_passwords = {
+        login: "Aa9!" + token_hex(24) for login in (READER, WRITER)
+    }
+    trust_password = None if poc else token_hex(24)
+    audit = SecretAudit(
+        fixture_passwords[READER], fixture_passwords[WRITER], trust_password
+    )
+    ACTIVE_SECRET_AUDIT = audit
+    stdout, stderr = sys.stdout, sys.stderr
+    try:
+        with (
+            redirect_stdout(GuardedText(stdout, audit, "stdout_match")),
+            redirect_stderr(GuardedText(stderr, audit, "stderr_match")),
+        ):
+            stage("SQL2022_CONTRACT")
+            fixture = prepare_sql(stage_dir, port, fixture_passwords)
+            verify_runtime(
+                stage_dir,
+                port,
+                site,
+                directory,
+                fixture,
+                trust_password,
+                poc=poc,
+            )
+            print(
+                "CDC_INFRA_SYNTHETIC_FINGERPRINTS=" + audit.fingerprints(),
+                flush=True,
+            )
+            stage("FIXTURE_PASS")
+    except SyntheticSecretFound:
+        raise FixtureError("SYNTHETIC_PRIVATE_GATE_FAILED") from None
+    finally:
+        ACTIVE_SECRET_AUDIT = None
+        print(
+            "CDC_INFRA_PRIVATE_EVIDENCE=" + audit.receipt(),
+            file=stdout,
+            flush=True,
+        )
+
+
+def verify_runtime(
+    stage_dir, port, site, directory, fixture, trust_password, *, poc
+):
+    """専用合成SQLで登録、実変更、TLS、復旧の従来ゲートを維持する。"""
+    admin, reader, writer, sibling, capture_jobs = fixture
     stage("ARCHIVE_EXPECTED_EVIDENCE")
     found = archives(directory)
     verify_images(found)
     stage("PRIVATE_RUNTIME_CONFIG")
-    private, trust_password = create_env(stage_dir, reader, found, poc=poc)
+    private = create_env(stage_dir, reader, found, trust_password, poc=poc)
     runtime = Runtime(private, site, found, poc=poc)
     plan = json.loads(runtime.contract("plan"))
     check(plan["sql_tls_mode"] == ("poc" if poc else "verified"))
@@ -1283,7 +1512,8 @@ def verify(stage_dir, port, site, directory, *, poc=False):
         phase = "REGISTRATION_IDEMPOTENT"
         stage(phase)
         runtime.contract("register")
-        verify_private_logs(runtime, reader, trust_password)
+        ACTIVE_SECRET_AUDIT.phase = "registered"
+        verify_private_surfaces(runtime, stage_dir, directory)
         # FreeTDSの初期化接続ではなく、CDC読取アカウントのJDBC接続を選ぶ。
         query = (
             "SELECT c.encrypt_option FROM sys.dm_exec_connections AS c "
@@ -1370,8 +1600,12 @@ def verify(stage_dir, port, site, directory, *, poc=False):
             stage(phase)
             other = BROKER if target == CONNECT else CONNECT
             neighbor = runtime.started(other)
+            if target == CONNECT:
+                runtime.check_connect_logs("before_connect_restart")
             runtime.compose("restart", target)
             runtime.contract("check")
+            if target == CONNECT:
+                runtime.check_connect_logs("after_connect_restart")
             check(runtime.started(other) == neighbor)
             check(
                 runtime.offsets() == offset
@@ -1398,6 +1632,7 @@ def verify(stage_dir, port, site, directory, *, poc=False):
 
         phase = "COLD_ARCHIVE_RESTORE_EXISTING_STATE"
         stage(phase)
+        runtime.check_connect_logs("before_cold_down")
         runtime.down()
         restore_images(directory, found)
         runtime.select_offline(directory, found)
@@ -1418,7 +1653,8 @@ def verify(stage_dir, port, site, directory, *, poc=False):
         persisted(runtime, offset, commit=commit)
         check(sibling_state(admin) == sibling and jobs(admin) == capture_jobs)
         runtime.contract("check")
-        verify_private_logs(runtime, reader, trust_password)
+        ACTIVE_SECRET_AUDIT.phase = "restored"
+        verify_private_surfaces(runtime, stage_dir, directory)
     except Exception:
         failed = True
         print(f"CDC_INFRA_FAILED_PHASE={phase}", file=sys.stderr)
@@ -1427,12 +1663,14 @@ def verify(stage_dir, port, site, directory, *, poc=False):
         raise
     finally:
         try:
-            runtime.down(volumes=True)
+            try:
+                runtime.check_connect_logs("before_final_down")
+            finally:
+                runtime.down(volumes=True)
         except Exception:
             print("CDC_INFRA_CLEANUP_FAILED", file=sys.stderr)
             if not failed:
                 raise
-    stage("FIXTURE_PASS")
 
 
 def main():
