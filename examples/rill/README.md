@@ -44,18 +44,13 @@ docker run --rm --network none --cap-drop ALL \
   --entrypoint python "$image" /prepare.py
 
 umask 077
-mkdir -m 700 private
-openssl rand -hex 32 > private/password
-{ printf 'operator:'; openssl passwd -6 -stdin < private/password; } > private/htpasswd
-printf 'RILL_PASSWORD_FILE=%s\nRILL_GATEWAY_UID=%s\nRILL_GATEWAY_GID=%s\n' \
-  "$PWD/private/htpasswd" "$(id -u)" "$(id -g)" > site.env
+printf 'RILL_GATEWAY_UID=%s\nRILL_GATEWAY_GID=%s\n' "$(id -u)" "$(id -g)" > site.env
 docker compose --env-file site.env -p "$project" config --quiet
 docker compose --env-file site.env -p "$project" up -d --wait
 docker compose --env-file site.env -p "$project" port gateway 8080
 ```
 
-表示されたループバックポートの `/explore/factory_explore` を開き、
-ユーザー名 `operator` と `private/password` の値を入力します。別端末からは
+表示されたループバックポートの `/explore/factory_explore` をブラウザーで開きます。別端末からは
 許可されたSSHトンネルを使います。固定合成入力では2工場の日別指標が表示されます。
 
 **Bash / Zsh共通**
@@ -68,8 +63,8 @@ docker compose --env-file site.env -p "$project" down
 ```
 
 期待値は14行、2工場です。検証端末にPlaywright 1.65.2とChromiumがある場合は
-`python browser_smoke.py http://127.0.0.1:<ポート> private/password screenshot.png`
-で画面と認証を再検査します。
+`python browser_smoke.py http://127.0.0.1:<ポート> screenshot.png`
+で画面とHTTPヘッダーを再検査します。
 検証端末の既存Chromiumを使う場合は `--chromium-executable` にそのパスを指定できます。
 
 ## 取り込むデータを固定する理由
@@ -79,8 +74,8 @@ docker compose --env-file site.env -p "$project" down
 参照します。既定のローカルモデル実行は、この版ではクラウドの資格情報を探す
 DuckDB拡張も初期化するため、隔離環境では事前に作成したDBを使います。
 
-Rill DeveloperのPreviewを内部ネットワークで動かし、入口をNGINXのBasic認証で
-保護します。gRPCは公開しません。匿名分析は無効にし、NGINXがブラウザーに
+Rill DeveloperのPreviewを内部ネットワークで動かし、NGINXの入口を
+ループバックのみに公開します。gRPCは公開しません。匿名分析は無効にし、NGINXがブラウザーに
 同一originの資産だけを許可します。オフラインでは上流CLIの新バージョン確認が
 失敗する旨がログやCLIのJSON直前に出ます。隔離版のGit情報とクラウド
 配備欄はデータ源がなく、管理用リクエストはエラーになります。KPI表示は

@@ -7,7 +7,12 @@ on:  # yamllint disable-line rule:truthy
       - .github/workflows/observability.yml
       - compose.yaml
       - compose.observability.yaml
+      - compose.host-metrics.yaml
+      - compose.tools.yaml
+      - native/Dockerfile.configured
       - native/monitoring/prometheus.yml
+      - native/tools/observe.py
+      - native/tools/openobserve-host-vms.json
       - infra/observability/**
       - tests/integration/observability/**
   pull_request:

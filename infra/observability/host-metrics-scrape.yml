@@ -1,0 +1,27 @@
+scrape_configs:
+  - job_name: host-vm
+    scheme: https
+    scrape_interval: 30s
+    scrape_timeout: 5s
+    sample_limit: 4000
+    target_limit: 32
+    follow_redirects: false
+    tls_config:
+      ca_file: /etc/prometheus/host-metrics/ca.pem
+      cert_file: /etc/prometheus/host-metrics/client.pem
+      key_file: /etc/prometheus/host-metrics/client-key.pem
+    file_sd_configs:
+      - files: [/etc/prometheus/host-metrics/targets.yml]
+    relabel_configs:
+      # 接続先アドレスの代わりに管理者が割り当てた表示名を保持する。
+      - source_labels: [site, vm]
+        regex: '[a-z0-9][a-z0-9-]{0,31};[a-z0-9][a-z0-9-]{0,63}'
+        action: keep
+      - source_labels: [vm]
+        target_label: instance
+      - regex: '__.*|instance|site|job'
+        action: labelkeep
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'node_(cpu_seconds_total|memory_Mem(Available|Total)_bytes|filesystem_(avail|size)_bytes|network_(receive|transmit)_bytes_total)'
+        action: keep

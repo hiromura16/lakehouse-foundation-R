@@ -94,13 +94,13 @@
 ### [compose.gui.yaml](../../compose.gui.yaml)
 
 - network定義: `gui_apps`
-- 参照するEnvironment変数名: `COMPOSE_PROJECT_NAME`, `CORPORATE_CA_SHA256`, `HTTPS_PROXY`, `HTTP_PROXY`, `LAKEHOUSE_BROWSER_HOST`, `LAKEHOUSE_BROWSER_PORT`, `LAKEHOUSE_CATALOG_PORT`, `LAKEHOUSE_CATALOG_URL`, `LAKEHOUSE_OPS_HTPASSWD`, `LAKEHOUSE_PROMETHEUS_PORT`, `LANDING_GID`, `LANDING_UID`, `READER_TOKEN`
+- 参照するEnvironment変数名: `COMPOSE_PROJECT_NAME`, `CORPORATE_CA_SHA256`, `HTTPS_PROXY`, `HTTP_PROXY`, `LAKEHOUSE_BROWSER_HOST`, `LAKEHOUSE_BROWSER_PORT`, `LAKEHOUSE_CATALOG_PORT`, `LAKEHOUSE_CATALOG_URL`, `LAKEHOUSE_POC_GUI_BIND_IP`, `LAKEHOUSE_PROMETHEUS_PORT`, `LANDING_GID`, `LANDING_UID`, `READER_TOKEN`
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
 | `catalog` | 基底継承 / 基底継承 | なし | なし | なし | 基底継承 |
 | `data-browser` | 1 / 512 | `gui_apps` | なし | なし | ローカル生成 / `build:native/gui/Dockerfile` |
-| `ops-proxy` | 未設定 / 96 | `gui_apps`, `catalog_view`, `metrics_view` | `loopback ${LAKEHOUSE_BROWSER_PORT}:8501`, `loopback ${LAKEHOUSE_CATALOG_PORT}:8181`, `loopback ${LAKEHOUSE_PROMETHEUS_PORT}:9090` | `${LAKEHOUSE_OPS_HTPASSWD} → /run/lakehouse-auth/htpasswd (ro)` | `${COMPOSE_PROJECT_NAME}-ops-proxy` / `build:native/Dockerfile.configured:ops-proxy` |
+| `ops-proxy` | 未設定 / 96 | `gui_apps`, `catalog_view`, `metrics_view` | `loopback ${LAKEHOUSE_BROWSER_PORT}:8501`, `loopback ${LAKEHOUSE_CATALOG_PORT}:8181`, `loopback ${LAKEHOUSE_PROMETHEUS_PORT}:9090` | なし | `${COMPOSE_PROJECT_NAME}-ops-proxy` / `build:native/Dockerfile.configured:ops-proxy` |
 | `read-api` | 基底継承 / 基底継承 | `gui_apps` | なし | なし | 基底継承 |
 | `health-relay` | 基底継承 / 基底継承 | `gui_apps` | なし | なし | 基底継承 |
 | `prometheus` | 基底継承 / 基底継承 | なし | なし | なし | 基底継承 / `build:native/Dockerfile.configured:prometheus` |
@@ -142,8 +142,8 @@
 - network定義: `tools_apps`
 - volume定義: `tools-explorer`, `tools-influx`, `tools-observe`
 - config定義: `observe-forward`, `tools-ports`
-- secret定義: `influx-admin`, `observe-passcode`, `tools-htpasswd`
-- 参照するEnvironment変数名: `COMPOSE_PROJECT_NAME`, `LAKEHOUSE_API_PORT`, `LAKEHOUSE_BROWSER_PORT`, `LAKEHOUSE_CATALOG_PORT`, `LAKEHOUSE_GRAFANA_PORT`, `LAKEHOUSE_PROMETHEUS_PORT`, `LANDING_GID`, `LANDING_UID`, `OPENOBSERVE_IMAGE_PATH`, `TOOLS_EXPLORER_KEY`, `TOOLS_EXPLORER_PORT`, `TOOLS_HTPASSWD`, `TOOLS_INFLUX_PORT`, `TOOLS_INFLUX_TOKEN_FILE`, `TOOLS_OBSERVE_PASSCODE_FILE`, `TOOLS_OBSERVE_PASSWORD`, `TOOLS_OBSERVE_PORT`, `TOOLS_OBSERVE_USER`, `TOOLS_PORT`
+- secret定義: `influx-admin`, `observe-passcode`
+- 参照するEnvironment変数名: `COMPOSE_PROJECT_NAME`, `LAKEHOUSE_API_PORT`, `LAKEHOUSE_BROWSER_PORT`, `LAKEHOUSE_CATALOG_PORT`, `LAKEHOUSE_GRAFANA_PORT`, `LAKEHOUSE_POC_GUI_BIND_IP`, `LAKEHOUSE_PROMETHEUS_PORT`, `LANDING_GID`, `LANDING_UID`, `OPENOBSERVE_IMAGE_PATH`, `TOOLS_EXPLORER_KEY`, `TOOLS_EXPLORER_PORT`, `TOOLS_INFLUX_PORT`, `TOOLS_INFLUX_TOKEN_FILE`, `TOOLS_OBSERVE_PASSCODE_FILE`, `TOOLS_OBSERVE_PASSWORD`, `TOOLS_OBSERVE_PORT`, `TOOLS_OBSERVE_USER`, `TOOLS_PORT`
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
@@ -151,7 +151,7 @@
 | `observe-forwarder` / tools-metrics | 未設定 / 256 | `tools_apps`, `metrics_view` | なし | `secret:observe-passcode` | `prom/prometheus:v3.16.0@sha256:89c1a644817e9ad70fa2af76c84898e327c1de7063735f962e8313b1e28672c3` |
 | `influxdb3` | 未設定 / 1536 | `tools_apps` | `loopback ${TOOLS_INFLUX_PORT}:8181` | `tools-influx:/var/lib/influxdb3/data`, `secret:influx-admin` | ローカル生成 / `build:native/tools/influx.Dockerfile` |
 | `influx-explorer` | 未設定 / 512 | `tools_apps` | なし | `tools-explorer:/db` | `docker.io/influxdata/influxdb3-ui:1.12.0@sha256:01a29e2e547574dbd112412af0ea81992f05457b0ce887d30453606b864d20e4` |
-| `tools-portal` | 未設定 / 96 | `tools_apps` | `loopback ${TOOLS_PORT}:8060`, `loopback ${TOOLS_EXPLORER_PORT}:8062` | `secret:tools-htpasswd` | `${COMPOSE_PROJECT_NAME}-tools-portal` / `build:native/Dockerfile.configured:tools-portal` |
+| `tools-portal` | 未設定 / 96 | `tools_apps` | `loopback ${TOOLS_PORT}:8060`, `loopback ${TOOLS_EXPLORER_PORT}:8062` | なし | `${COMPOSE_PROJECT_NAME}-tools-portal` / `build:native/Dockerfile.configured:tools-portal` |
 | `health-relay` | 基底継承 / 基底継承 | `tools_apps` | なし | なし | 基底継承 |
 | `prometheus` | 基底継承 / 基底継承 | なし | なし | なし | 基底継承 / `build:native/Dockerfile.configured:prometheus` |
 
@@ -168,12 +168,12 @@
 ### [examples/rill/compose.yaml](../../examples/rill/compose.yaml)
 
 - network定義: `frontend`, `offline`
-- 参照するEnvironment変数名: `RILL_GATEWAY_GID`, `RILL_GATEWAY_UID`, `RILL_PASSWORD_FILE`
+- 参照するEnvironment変数名: `RILL_GATEWAY_GID`, `RILL_GATEWAY_UID`
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
 | `rill` | 1.0 / 1024 | `offline` | なし | `./project:/project:ro`, `./analytics.yaml:/home/rill/.rill/config.yaml:ro` | `docker.io/rilldata/rill:v0.92.1@sha256:4a9b7c8729ab9fa4fff640c4023739d31690e2b77323b48dfbe95b018983afc6` |
-| `gateway` | 未設定 / 48 | `frontend`, `offline` | `loopback dynamic → 8080/tcp` | `./nginx.conf → /etc/nginx/nginx.conf (ro)`, `${RILL_PASSWORD_FILE} → /run/operator.htpasswd (ro)` | `docker.io/library/nginx:stable-alpine@sha256:8eb2b5540eae779603cc3db84b3986a15ecb5308b54303146eee9837c137b51a` |
+| `gateway` | 未設定 / 48 | `frontend`, `offline` | `loopback dynamic → 8080/tcp` | `./nginx.conf → /etc/nginx/nginx.conf (ro)` | `docker.io/library/nginx:stable-alpine@sha256:8eb2b5540eae779603cc3db84b3986a15ecb5308b54303146eee9837c137b51a` |
 
 ## 合計と配備判定
 

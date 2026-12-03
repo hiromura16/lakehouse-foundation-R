@@ -1,0 +1,239 @@
+{
+  "version": 8,
+  "title": "Foundation R ホストVM",
+  "description": "Prometheusが社内Linux VMから取得したCPU、メモリ、ディスク、ネットワーク。",
+  "tabs": [
+    {
+      "tabId": "foundation-host-vms",
+      "name": "ホストVM",
+      "panels": [
+        {
+          "id": "foundation-host-1",
+          "type": "line",
+          "title": "収集状態",
+          "description": "1は正常、0はVMからの取得失敗です。",
+          "queryType": "promql",
+          "config": {
+            "show_legends": true
+          },
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 96,
+            "h": 20,
+            "i": 0
+          },
+          "queries": [
+            {
+              "query": "host_vm_up",
+              "customQuery": true,
+              "fields": {
+                "stream": "host_vm_up",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{site} / {instance}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "foundation-host-2",
+          "type": "line",
+          "title": "CPU使用率（%）",
+          "description": "全CPUのうちアイドル以外の割合です。",
+          "queryType": "promql",
+          "config": {
+            "show_legends": true
+          },
+          "layout": {
+            "x": 96,
+            "y": 0,
+            "w": 96,
+            "h": 20,
+            "i": 1
+          },
+          "queries": [
+            {
+              "query": "100 * host_vm_cpu_busy_ratio",
+              "customQuery": true,
+              "fields": {
+                "stream": "host_vm_cpu_busy_ratio",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{site} / {instance}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "foundation-host-3",
+          "type": "line",
+          "title": "メモリ使用率（%）",
+          "description": "利用可能量を総メモリから引いた割合です。",
+          "queryType": "promql",
+          "config": {
+            "show_legends": true
+          },
+          "layout": {
+            "x": 0,
+            "y": 20,
+            "w": 96,
+            "h": 20,
+            "i": 2
+          },
+          "queries": [
+            {
+              "query": "100 * host_vm_memory_used_ratio",
+              "customQuery": true,
+              "fields": {
+                "stream": "host_vm_memory_used_ratio",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{site} / {instance}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "foundation-host-4",
+          "type": "line",
+          "title": "ディスク使用率の最大値（%）",
+          "description": "対象ファイルシステムで最も使用率が高い値です。",
+          "queryType": "promql",
+          "config": {
+            "show_legends": true
+          },
+          "layout": {
+            "x": 96,
+            "y": 20,
+            "w": 96,
+            "h": 20,
+            "i": 3
+          },
+          "queries": [
+            {
+              "query": "100 * host_vm_disk_used_ratio",
+              "customQuery": true,
+              "fields": {
+                "stream": "host_vm_disk_used_ratio",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{site} / {instance}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "foundation-host-5",
+          "type": "line",
+          "title": "ネットワーク受信（B/s）",
+          "description": "ループバックを除いた各NICの受信バイト数／秒です。",
+          "queryType": "promql",
+          "config": {
+            "show_legends": true
+          },
+          "layout": {
+            "x": 0,
+            "y": 40,
+            "w": 96,
+            "h": 20,
+            "i": 4
+          },
+          "queries": [
+            {
+              "query": "host_vm_network_receive_bytes_per_second",
+              "customQuery": true,
+              "fields": {
+                "stream": "host_vm_network_receive_bytes_per_second",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{site} / {instance}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "foundation-host-6",
+          "type": "line",
+          "title": "ネットワーク送信（B/s）",
+          "description": "ループバックを除いた各NICの送信バイト数／秒です。",
+          "queryType": "promql",
+          "config": {
+            "show_legends": true
+          },
+          "layout": {
+            "x": 96,
+            "y": 40,
+            "w": 96,
+            "h": 20,
+            "i": 5
+          },
+          "queries": [
+            {
+              "query": "host_vm_network_transmit_bytes_per_second",
+              "customQuery": true,
+              "fields": {
+                "stream": "host_vm_network_transmit_bytes_per_second",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{site} / {instance}"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "defaultDatetimeDuration": {
+    "type": "relative",
+    "relativeTimePeriod": "30m"
+  }
+}

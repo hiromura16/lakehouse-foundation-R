@@ -23,7 +23,7 @@
 | 入力・接続 | `postgresql.yml`、`sqlserver.yml`、`sqlite.yml`、`influx-local.yml`、`telemetry.yml`、`edge.yml` | DB取込、設備データのMQTT・OPC UA・Modbus、Cloudflareの認証境界 |
 | CDC | `cdc.yml`、`cdc-infrastructure.yml` | 外部Kafka互換CDCの再生、SQL Serverの変更をKafka・Connectで受けるPoC疎通。完全受入は手動選択 |
 | 障害復旧 | `recovery.yml`、`cdc-continuity.yml`、`cdc-consumer-pause.yml`、`cdc-storage-failure.yml`、`cdc-poison.yml`、`cdc-edge-outbox.yml` | 物理復元、閉域での再開、consumer停止、S3障害、入力隔離、合成宛先の復旧 |
-| 運用・UI | `alerting.yml`、`observability.yml`、`cdc-ui.yml`、`duckdb-ui.yml` | 通知と復旧、リソース監視、Kafbat UI、DuckDB公式UIのブラウザー受入 |
+| 運用・UI | `alerting.yml`、`observability.yml`、`cdc-ui.yml`、`duckdb-ui.yml` | 通知と復旧、リソース監視、VM指標の集計式、Kafbat UI、DuckDB公式UIのブラウザー受入 |
 | 依存管理 | `renovate.yml` | `renovate.json` の検証。依存PRの作成と公開日判定はGitHub Appが担当 |
 
 各ファイルの `on` が起動条件です。GitHubの定義は [`.github/workflows`](../../.github/workflows)、条件の回帰試験は [起動ルールのテスト](../../tests/test_ci_trigger_policy.py) にあります。

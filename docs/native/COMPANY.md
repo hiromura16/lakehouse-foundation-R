@@ -26,7 +26,7 @@ flowchart TB
   BK --> APP
   VIEW["利用者ブラウザー"] -->|TLS終端またはSSH転送| ENTRY["ホストの閲覧入口"]
   ENTRY --> G["Grafana"]
-  ENTRY --> N["認証付きの閲覧ゲートウェイ"]
+  ENTRY --> N["PoCの閲覧ゲートウェイ"]
   N --> U["Streamlit・Lakekeeper UI・Prometheus UI"]
   APP --> G
   APP --> U
@@ -274,8 +274,9 @@ compose -p APP_NAME_FROM_HEADER --env-file .env -f compose.yaml up -d --build --
 | [業務集計の閲覧](GUI.md) | `-f compose.gui.yaml` | 11 / 11 |
 | [運用ツール](TOOLS.md) | `-f compose.tools.yaml` | 13 / 13 |
 | 閲覧と運用ツール | `-f compose.gui.yaml -f compose.tools.yaml` | 15 / 15 |
+| [社内Linux VM監視](OBSERVABILITY.md) | `-f compose.host-metrics.yaml` | アプリの疎通監視の数は同じ。登録VMの数を別画面で確認 |
 
-追加構成の認証ファイルと環境変数はDeploy前に準備します。OpenObserveへの転送は、[転送用パスコードを作成](TOOLS.md#openobserveに監視メトリクスを送る) してから `--profile tools-metrics` を `up` の前に加えます。常駐サービスは1個増えます。
+追加構成の環境変数と、OpenObserveなどに必要な認証ファイルはDeploy前に準備します。PoCの5画面の待受は [閲覧入口の設定](GUI.md#標準構成の公開先とlakekeeperの起動確認) に従います。OpenObserveへの転送は、[転送用パスコードを作成](TOOLS.md#openobserveに監視メトリクスを送る) してから `--profile tools-metrics` を `up` の前に加えます。常駐サービスは1個増えます。
 [外部Kafka CDC](SOURCES.md#kafka互換ブローカーでcdcを取り込む)、[Cloudflare](CLOUDFLARE.md)、[通知](MONITORING.md#オンプレミスの通知を追加する) は、それぞれの接続設定を済ませてから対応するComposeファイルを追加します。
 
 [運用ツール](TOOLS.md) を有効にする場合は、ホストで追加ツールの秘密ファイルを作成して、`tools.env` の値を同じComposeのEnvironmentにも登録します。秘密ファイルのパスはDockerを実行するホストから参照できる絶対パスを使います。Command欄に `-f compose.tools.yaml` を加えます。OpenObserveの公開レジストリを変更する場合は `OPENOBSERVE_IMAGE_PATH=public.ecr.aws/zinclabs/openobserve` を指定できます。固定するdigestは両方で同一です。

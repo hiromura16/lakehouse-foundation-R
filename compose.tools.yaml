@@ -155,10 +155,10 @@ services:
     configs:
       - source: tools-ports
         target: /etc/foundation-tools/ports.json
-    secrets: [tools-htpasswd]
     ports:
-      - ${LAKEHOUSE_BIND_IP:-127.0.0.1}:${TOOLS_PORT:-18506}:8060
-      - ${LAKEHOUSE_BIND_IP:-127.0.0.1}:${TOOLS_EXPLORER_PORT:-18509}:8062
+      # Basic認証のない入口は共通の公開アドレスを引き継がない。
+      - ${LAKEHOUSE_POC_GUI_BIND_IP:-127.0.0.1}:${TOOLS_PORT:-18506}:8060
+      - ${LAKEHOUSE_POC_GUI_BIND_IP:-127.0.0.1}:${TOOLS_EXPLORER_PORT:-18509}:8062
     healthcheck:
       test: [CMD, wget, -Y, 'off', -q, -O, /dev/null, "http://127.0.0.1:8060/_health"]
       interval: 10s
@@ -199,6 +199,7 @@ configs:
           params:
             'match[]':
               - '{__name__=~"probe_success|probe_duration_seconds|lakehouse_.*"}'
+              - '{__name__=~"host_vm_(up|cpu_busy_ratio|memory_used_ratio|disk_used_ratio|network_receive_bytes_per_second|network_transmit_bytes_per_second)"}'
           static_configs:
             - targets: [prometheus:9090]
       remote_write:
@@ -212,8 +213,6 @@ secrets:
     file: ${TOOLS_INFLUX_TOKEN_FILE:?追加ツールの専用設定を生成してください}
   observe-passcode:
     file: ${TOOLS_OBSERVE_PASSCODE_FILE:?追加ツールの専用設定を生成してください}
-  tools-htpasswd:
-    file: ${TOOLS_HTPASSWD:?追加ツールの専用設定を生成してください}
 
 volumes:
   tools-observe:

@@ -6,11 +6,15 @@ FROM prom/prometheus:v3.16.0@sha256:89c1a644817e9ad70fa2af76c84898e327c1de706373
 USER 0
 ARG GUI_TARGETS=0
 ARG TOOL_TARGETS=0
+ARG HOST_VM_METRICS=0
+ARG INFRA_COLLECTORS=0
 COPY --chmod=644 native/monitoring/targets/*.yml /tmp/core/
 COPY --chmod=644 native/monitoring/gui-targets/*.yml /tmp/gui/
 COPY --chmod=644 native/tools/targets.yml /tmp/tools/
+COPY --chmod=644 infra/observability/host-metrics-*.yml infra/observability/collectors.yml /tmp/infrastructure/
 # 追加構成の選択はCompose側のビルド引数で行い、存在しないサービスを監視しない。
 RUN umask 022 && mkdir -p /tmp/active/targets /tmp/active/optional-targets /tmp/active/tool-targets \
+         /tmp/active/infrastructure-targets /tmp/active/infrastructure-rules \
     && cp /tmp/core/*.yml /tmp/active/targets/ \
     && if [ "$GUI_TARGETS" = "1" ]; then \
          cp /tmp/gui/*.yml /tmp/active/optional-targets/; \
@@ -21,6 +25,13 @@ RUN umask 022 && mkdir -p /tmp/active/targets /tmp/active/optional-targets /tmp/
          cp /tmp/tools/*.yml /tmp/active/tool-targets/; \
        else \
          printf '[]\n' > /tmp/active/tool-targets/disabled.yml; \
+       fi \
+    && if [ "$HOST_VM_METRICS" = "1" ]; then \
+         cp /tmp/infrastructure/host-metrics-scrape.yml /tmp/active/infrastructure-targets/ \
+         && cp /tmp/infrastructure/host-metrics-rules.yml /tmp/active/infrastructure-rules/; \
+       fi \
+    && if [ "$INFRA_COLLECTORS" = "1" ]; then \
+         cp /tmp/infrastructure/collectors.yml /tmp/active/infrastructure-targets/; \
        fi
 
 FROM prom/prometheus:v3.16.0@sha256:89c1a644817e9ad70fa2af76c84898e327c1de7063735f962e8313b1e28672c3 AS prometheus
@@ -32,10 +43,23 @@ COPY --chmod=644 native/monitoring/blackbox.yml /etc/blackbox/blackbox.yml
 
 FROM grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101 AS grafana
 USER 0
+ARG HOST_VM_METRICS=0
+ARG INFRA_COLLECTORS=0
 COPY --chmod=644 native/monitoring/provisioning/datasources/*.yml /etc/grafana/provisioning/datasources/
 COPY --chmod=644 native/monitoring/provisioning/dashboards/*.yml /etc/grafana/provisioning/dashboards/
 COPY --chmod=644 native/monitoring/dashboards/*.json /etc/lakehouse/dashboards/
-RUN chmod 755 /etc/lakehouse /etc/lakehouse/dashboards
+COPY --chmod=644 infra/observability/host-vms.json infra/observability/infrastructure.json /tmp/
+RUN chmod 755 /etc/lakehouse /etc/lakehouse/dashboards \
+    && if [ "$HOST_VM_METRICS" = "1" ]; then \
+         mv /tmp/host-vms.json /etc/lakehouse/dashboards/host-vms.json; \
+       else \
+         rm /tmp/host-vms.json; \
+       fi \
+    && if [ "$INFRA_COLLECTORS" = "1" ]; then \
+         mv /tmp/infrastructure.json /etc/lakehouse/dashboards/infrastructure.json; \
+       else \
+         rm /tmp/infrastructure.json; \
+       fi
 USER 472
 
 FROM docker.io/library/nginx:stable-alpine@sha256:8eb2b5540eae779603cc3db84b3986a15ecb5308b54303146eee9837c137b51a AS ops-proxy

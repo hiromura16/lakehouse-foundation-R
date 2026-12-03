@@ -1,0 +1,192 @@
+{
+  "uid": "lakehouse-r-host-vms",
+  "title": "Foundation R ホストVM",
+  "schemaVersion": 41,
+  "editable": false,
+  "refresh": "30s",
+  "timezone": "browser",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "tags": [
+    "foundation-r",
+    "host-vm"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "収集状態",
+      "description": "1は正常、0はVMからの取得失敗です。",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lakehouse-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "host_vm_up",
+          "legendFormat": "{{site}} / {{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "CPU使用率",
+      "description": "全CPUのうちアイドル以外の割合です。",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lakehouse-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * host_vm_cpu_busy_ratio",
+          "legendFormat": "{{site}} / {{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "メモリ使用率",
+      "description": "利用可能量を総メモリから引いた割合です。",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lakehouse-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * host_vm_memory_used_ratio",
+          "legendFormat": "{{site}} / {{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "ディスク使用率の最大値",
+      "description": "対象ファイルシステムで最も使用率が高い値です。",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lakehouse-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * host_vm_disk_used_ratio",
+          "legendFormat": "{{site}} / {{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "ネットワーク受信",
+      "description": "ループバックを除いた各NICの受信バイト数／秒です。",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lakehouse-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "host_vm_network_receive_bytes_per_second",
+          "legendFormat": "{{site}} / {{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "ネットワーク送信",
+      "description": "ループバックを除いた各NICの送信バイト数／秒です。",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lakehouse-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "host_vm_network_transmit_bytes_per_second",
+          "legendFormat": "{{site}} / {{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

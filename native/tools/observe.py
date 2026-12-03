@@ -11,6 +11,7 @@ from native.tools.demo import NoRedirect
 from native.tools.setup import create_private
 
 DASHBOARD = Path(__file__).with_name("openobserve-dashboard.json")
+HOST_VMS = Path(__file__).with_name("openobserve-host-vms.json")
 
 
 def local_api(directory, port):
@@ -40,7 +41,7 @@ def local_api(directory, port):
     return request
 
 
-def provision(directory, request):
+def provision(directory, request, *, host_metrics=False):
     """転送用パスコードを初回だけ保存し、同名のダッシュボードを保つ。"""
     passcode_file = directory / "observe-passcode"
     if not passcode_file.exists():
@@ -49,16 +50,18 @@ def provision(directory, request):
         if not isinstance(passcode, str) or not passcode.strip():
             raise ValueError("取得したパスコードが空です。")
         create_private(passcode_file, passcode)
-    document = json.loads(DASHBOARD.read_text(encoding="utf-8"))
-    boards = request("/dashboards")["dashboards"]
-    if any(board["title"] == document["title"] for board in boards):
-        return
-    request("/dashboards", document)
+    titles = {board["title"] for board in request("/dashboards")["dashboards"]}
+    templates = (DASHBOARD, HOST_VMS) if host_metrics else (DASHBOARD,)
+    for template in templates:
+        document = json.loads(template.read_text(encoding="utf-8"))
+        if document["title"] not in titles:
+            request("/dashboards", document)
 
 
-def series_count(request):
-    """受信側で直近の疎通メトリクスを検索し、系列数を数える。"""
-    parameters = urlencode({"query": "probe_success"})
+def series_count(request, *, host_metrics=False):
+    """受信側でアプリの疎通か、接続できたVMを数える。"""
+    query = "host_vm_up == 1" if host_metrics else "probe_success"
+    parameters = urlencode({"query": query})
     reply = request(f"/prometheus/api/v1/query?{parameters}")
     series = reply["data"]["result"]
     if reply["status"] != "success" or not series:
@@ -72,14 +75,20 @@ def main():
     parser.add_argument("action", choices=("provision", "verify"))
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--port", type=int, default=18508)
+    parser.add_argument(
+        "--host-metrics",
+        action="store_true",
+        help="ホストVMの画面を登録・確認する",
+    )
     args = parser.parse_args()
     try:
         request = local_api(args.directory, args.port)
         if args.action == "provision":
-            provision(args.directory, request)
+            provision(args.directory, request, host_metrics=args.host_metrics)
             print("転送用の設定とダッシュボードを確認しました。")
         else:
-            print(f"監視メトリクスを{series_count(request)}系列受信しました。")
+            count = series_count(request, host_metrics=args.host_metrics)
+            print(f"監視メトリクスを{count}系列受信しました。")
     except (OSError, KeyError, TypeError, ValueError) as error:
         parser.exit(
             1, f"OpenObserveの設定確認に失敗（{type(error).__name__}）。\n"

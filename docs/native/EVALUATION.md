@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | `sail` | PySail 0.7.3、Spark Connectクライアント | 同じ8入力で再送、遅延、取消、型不正を処理 |
 | `stream` | RisingWave 3.1.2、隔離Redpanda | Kafka上のDebezium形式の作成・訂正・削除から現在値を作成 |
-| `timeseries` | GreptimeDB 1.3.0 | 3測定点の時系列SQLと最新値 |
+| `timeseries` | GreptimeDB 1.3.1 | 3測定点の時系列SQLと最新値 |
 | `distributed` | Ballista 55.0.0のScheduler・Executor | 別プロセスに登録し、共通の集計値を取得 |
 | `accelerator` | Spark 4.2.1（Java 17）とComet 1.2.0 | 合計5,050とCometの物理実行プランを確認 |
 | S3比較 | RustFS 1.0.7、Apache-2.0 | 隔離したLakekeeperからIcebergを公開し、認証・条件付き書込・再起動を確認 |
@@ -246,7 +246,7 @@ python3 -m native.evaluation.greptime
 
 ## 同じ24時間の設備データを2種類の時系列DBで比較する
 
-InfluxDB 3 Core 3.12.3とGreptimeDB 1.3.0へ、2設備の1分間隔の枠に
+計測当時のInfluxDB 3 Core 3.12.3とGreptimeDB 1.3.0へ、2設備の1分間隔の枠に
 各2点、計5,760点の同じLine Protocolを送ります。2026年1月1日のUTC
 24時間を固定し、範囲の終端は含めません。1分平均と件数の2,880行、
 設備ごとの最新35.25・45.25、同じ入力の再送後も同じ結果に

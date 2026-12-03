@@ -1,7 +1,7 @@
 # データ閲覧と管理画面を追加する
 
 <!-- doc-purpose:start -->
-> **役割:** Gold・Lakekeeper・Prometheusの認証付き閲覧画面を用意します。
+> **役割:** Gold・Lakekeeper・Prometheusの閲覧画面を用意します。
 >
 > **対象読者:** 初めて使う人 / 基盤構築担当
 >
@@ -14,7 +14,7 @@
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-任意の `compose.gui.yaml` を重ねると、ブラウザーでGold、カタログ、監視の詳細を確認できます。閲覧ゲートウェイはNGINXです。3画面とも同じBasic認証を使います。Grafanaと読取APIはそれぞれの認証を使います。
+任意の `compose.gui.yaml` を重ねると、ブラウザーでGold、カタログ、監視の詳細を確認できます。閲覧ゲートウェイはNGINXです。PoCの3画面は既定のループバック接続や許可された経路からそのまま開けます。Grafanaはログイン、業務データの読取APIはトークンを使います。
 
 | ホスト上の既定URL | 画面 | できること |
 | --- | --- | --- |
@@ -53,30 +53,12 @@ SQLバッチの反映結果は **SQL**、Kafka互換CDCの反映結果は **CDC*
 ## 起動と接続
 
 1. [初回導入](START.md) に従って、checkout外に `site.env` と受け渡し先を作ります。
-2. 受け渡し先の所有ユーザーで、NGINXから読み取れる権限0600のBasic認証ファイルを作ります。OpenSSLを使う以下の例ではパスワードを画面に表示せず、SHA-512のcrypt形式で保存します。生成済みのファイルを維持したい場合は作成手順を再実行せず、同じファイルを使います。
-3. `site.env` に `LAKEHOUSE_OPS_HTPASSWD` の絶対パスを設定します。ブラウザーから使うホスト名が `localhost` と異なる場合は `LAKEHOUSE_BROWSER_HOST`、Lakekeeperの接続先には `LAKEHOUSE_CATALOG_URL` を入力します。
-4. Dokployの **Environment** に追加の3項目を登録します。[会社VMの追加構成](COMPANY.md#追加のcompose構成を有効にする) に従って、同じComposeサービスの **Run Command** に `-f compose.gui.yaml` を追加し、再配備します。別端末では [SSHポート転送](MONITORING.md) または許可済みのHTTPS経路を使います。
-
-**Bash**
-
-```bash
-site="$HOME/.config/lakehouse-foundation-r/site.env"
-auth="$HOME/.config/lakehouse-foundation-r/htpasswd"
-(
-  umask 077
-  set -o noclobber
-  read -rsp "閲覧用のパスワード: " viewer_password
-  printf '\n'
-  test -n "$viewer_password" || exit 1
-  hash=$(printf '%s\n' "$viewer_password" | openssl passwd -6 -stdin) || exit 1
-  printf 'operator:%s\n' "$hash" > "$auth"
-)
-```
+2. ブラウザーから使うホスト名が `localhost` と異なる場合は `LAKEHOUSE_BROWSER_HOST`、Lakekeeperの接続先には `LAKEHOUSE_CATALOG_URL` を設定します。
+3. 設定をDokployの **Environment** に登録します。[会社VMの追加構成](COMPANY.md#追加のcompose構成を有効にする) に従って、同じComposeサービスの **Run Command** に `-f compose.gui.yaml` を追加し、再配備します。別端末では [SSHポート転送](MONITORING.md) またはアクセス制御済みのHTTPS経路を使います。
 
 `site.env` の設定例です。TLSを終端する場合は、接続するブラウザーから見たホスト名とURLを入力します。
 
 ```dotenv
-LAKEHOUSE_OPS_HTPASSWD=/absolute/private/htpasswd
 LAKEHOUSE_BROWSER_HOST=localhost
 LAKEHOUSE_CATALOG_URL=http://localhost:18504
 ```
@@ -86,6 +68,7 @@ LAKEHOUSE_CATALOG_URL=http://localhost:18504
 **Bash / Zsh共通**
 
 ```bash
+site="$HOME/.config/lakehouse-foundation-r/site.env"
 project="lakehouse-r"
 docker compose -p "$project" --env-file "$site" -f compose.yaml -f compose.gui.yaml config --quiet
 docker compose -p "$project" --env-file "$site" -f compose.yaml -f compose.gui.yaml \
@@ -94,12 +77,13 @@ docker compose -p "$project" --env-file "$site" -f compose.yaml -f compose.gui.y
 
 ### 標準構成の公開先とLakekeeperの起動確認
 
-公開ポートは既定でホストの `127.0.0.1` にだけバインドします。
-`LAKEHOUSE_BIND_IP` を指定する場合はGit管理外の `site.env` に保存し、
-同じファイルを `docker compose --env-file` と
-`scripts/preflight.py --env-file` の両方に渡します。未指定・空欄は
-既定に戻ります。シェル側の同名変数が環境ファイルを上書きするため、
-設定変更時は重複指定を消し、起動前に `config --quiet` を確認します。
+公開ポートの既定はホストの `127.0.0.1` です。PoCの5画面は
+`LAKEHOUSE_POC_GUI_BIND_IP`、Grafana・API・OpenObserve・InfluxDB 3 Coreは
+`LAKEHOUSE_BIND_IP` で公開先を指定します。既存環境で共通のバインドを
+変更済みでも、更新後のPoCの5画面は既定のループバックで待ち受けます。
+設定はGit管理外の `site.env` に保存し、`docker compose --env-file` と
+`scripts/preflight.py --env-file` の両方に渡します。同名のシェル変数は
+環境ファイルより優先されます。起動前に `config --quiet` を実行します。
 
 | 既定のホストポート | 既存の公開先 |
 | --- | --- |
@@ -113,14 +97,13 @@ docker compose -p "$project" --env-file "$site" -f compose.yaml -f compose.gui.y
 | 18509 | InfluxDB 3 Explorer（運用ポータルのプロキシ経由） |
 | 18510 | InfluxDB 3 Core API |
 
-- **ローカル・SSH転送:** `LAKEHOUSE_BIND_IP=127.0.0.1` のまま使います。
-- **別端末:** 特定のLAN側IPv4アドレスに限って開けられますが、10個の
-  既存入口すべてに反映されます。許可済みの接続元をファイアウォール
-  等で制限し、認証情報を平文HTTPで送らないでください。HTTPSを使う
-  場合は許可したHTTPSプロキシでTLSを終端し、ComposeにはTLSを追加
-  しません。同じホストでTLSを終端する場合はループバックを優先します。
-  `0.0.0.0` は全IPv4インターフェース向けです。明示的なファイア
-  ウォール制限がない環境では指定しないでください。
+- **ローカル・SSH転送** は既定のまま使います。同じホストでHTTPSを終端する
+  場合も、リバースプロキシの接続先にループバックを使います。
+- **別のホストでHTTPSを終端する場合** は、アクセス制御を備えた中継が接続する
+  専用のLAN側IPv4を `LAKEHOUSE_POC_GUI_BIND_IP` に指定できます。直ポートは
+  中継元からだけ到達できるようにDockerの転送経路で制限し、利用者側の端末から
+  直ポートへ到達できないことを更新時に確認します。Prometheusには接続先と
+  メトリクスが表示され、Explorerには登録済みの接続が表示されます。
 - **画面から見える名前:** `LAKEHOUSE_BROWSER_HOST` は画面が案内する
   ブラウザー向けホスト名です。実際にブラウザーで使う名前に揃えます。
   `LAKEHOUSE_CATALOG_URL` にはDocker内部名ではなく、ブラウザーから
@@ -155,7 +138,7 @@ Lakekeeperには `LAKEHOUSE_CATALOG_URL` と同じホスト名・ポートから
 [Lakekeeper 0.15.1の設定実装](https://raw.githubusercontent.com/lakekeeper/lakekeeper/v0.15.1/crates/lakekeeper-bin/src/ui.rs)
 · [ブラウザー通信先の指定](https://developer.mozilla.org/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src)
 
-[Streamlit公式の表表示](https://docs.streamlit.io/develop/api-reference/data/st.dataframe) · [NGINXのBasic認証](https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html)
+[Streamlit公式の表表示](https://docs.streamlit.io/develop/api-reference/data/st.dataframe) · [NGINXのメソッド制限](https://nginx.org/en/docs/http/ngx_http_core_module.html#limit_except)
 
 
 ## 計算を繰り返して確認する

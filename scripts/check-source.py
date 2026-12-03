@@ -24,6 +24,7 @@ MAX_TEXT_BYTES = 8 * 1024 * 1024
 # 差し替え時は内容を確認してハッシュを追加し、履歴用に既存の値も残す。
 REVIEWED_PNG_SHA256 = {
     "docs/native/images/foundation-r-structure.png": {
+        "cc916f200fefd81048f59fa78d20baeabe78eed6a9bd7b874b6afd906770abec",
         "5d67264315b9ed909b0d67389e02928ff998322f66122c844d8842426195961b",
     },
     "docs/native/images/rill-production-demo.png": {
@@ -33,9 +34,11 @@ REVIEWED_PNG_SHA256 = {
         "f61e94b8bdbb8de17fd338caff41d95781b46807532393deb64b61fed7428471",
     },
     "docs/native/images/operations-portal.png": {
+        "d1ccc85456357439b6ca1044e8fabd375bd3610dc0cddfbf4de0a1d81a85f4da",
         "1b531a470896bfca41a5eb887d77ec74d1031357b44b8fad436a436e030957ec",
     },
     "docs/native/images/foundation-r-overview.png": {
+        "d53fb6a1959c51ea10040aedb060ed23497e4799ec948c4a8f42f6aba50f02b9",
         "d1b690b84c31a7ace7636298c124b2ca3b63e12cbff22a546d652b247125c7ca",
         "2bf660d2a198b42ecf4f246d8e58dab0ac60edb33c1d05f364b3a4cd1f178f27",
         "58507200eb6f419fd7147520287f951c980702ec423cad8e1588d1eca8cf91aa",
@@ -47,12 +50,14 @@ REVIEWED_PNG_SHA256 = {
         "e5a2f3d37f2857efc41da18dc0510fe865992757d7bc74d0d39acb4349828e2c",
     },
     "docs/native/images/runtime-demo.png": {
+        "ad58cf86ce0415fc2bf224604659e62c2ca8645aee15270ee538effacc202943",
         "cb7a36ba8780993c8f5a24fd45b1d010f1a419024b01b090ba5206ddce2e327c",
         "0f36bc0a0c5ec5f6691f4990a24ccc66cecad72530ccb25e5389993ee873445d",
         "7db25e0b7cc1c46713bd4ae0d4908425fad04caf099b88458fff2478a4af1d7a",
         "6adf680ec34e760609cdaf494d2d7a20041b43c92df497ba2be5fe11565835f2",
     },
     "docs/native/images/openobserve-runtime.png": {
+        "e85d899e2a522354ef32c04c3c494fed3f3b0f694de2de82900e41ed425410dc",
         "c0b79ac7197063ecdca5c4c5fd824628fd9921964861a4b8bbae5f9f669f906a",
     },
     "docs/native/images/iceberg-metadata.png": {

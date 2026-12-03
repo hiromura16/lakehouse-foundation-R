@@ -1,0 +1,64 @@
+# 合成の2コア、2マウントとNICから、転送する6指標を照合する。
+rule_files:
+  - ../../../infra/observability/host-metrics-rules.yml
+evaluation_interval: 30s
+fuzzy_compare: true
+
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'up{job="host-vm",site="test",instance="vm-01"}'
+        values: '1+0x4'
+      - series: 'node_cpu_seconds_total{job="host-vm",site="test",instance="vm-01",cpu="0",mode="idle"}'
+        values: '0+15x4'
+      - series: 'node_cpu_seconds_total{job="host-vm",site="test",instance="vm-01",cpu="1",mode="idle"}'
+        values: '0+15x4'
+      - series: 'node_memory_MemAvailable_bytes{job="host-vm",site="test",instance="vm-01"}'
+        values: '25+0x4'
+      - series: 'node_memory_MemTotal_bytes{job="host-vm",site="test",instance="vm-01"}'
+        values: '100+0x4'
+      - series: 'node_filesystem_avail_bytes{job="host-vm",site="test",instance="vm-01",fstype="ext4",mountpoint="/"}'
+        values: '25+0x4'
+      - series: 'node_filesystem_size_bytes{job="host-vm",site="test",instance="vm-01",fstype="ext4",mountpoint="/"}'
+        values: '100+0x4'
+      - series: 'node_filesystem_avail_bytes{job="host-vm",site="test",instance="vm-01",fstype="tmpfs",mountpoint="/tmp"}'
+        values: '1+0x4'
+      - series: 'node_filesystem_size_bytes{job="host-vm",site="test",instance="vm-01",fstype="tmpfs",mountpoint="/tmp"}'
+        values: '100+0x4'
+      - series: 'node_network_receive_bytes_total{job="host-vm",site="test",instance="vm-01",device="eth0"}'
+        values: '0+300x4'
+      - series: 'node_network_receive_bytes_total{job="host-vm",site="test",instance="vm-01",device="lo"}'
+        values: '0+3000x4'
+      - series: 'node_network_transmit_bytes_total{job="host-vm",site="test",instance="vm-01",device="eth0"}'
+        values: '0+600x4'
+    promql_expr_test:
+      - expr: host_vm_up
+        eval_time: 2m
+        exp_samples:
+          - labels: 'host_vm_up{job="host-vm",site="test",instance="vm-01"}'
+            value: 1
+      - expr: host_vm_cpu_busy_ratio
+        eval_time: 2m
+        exp_samples:
+          - labels: 'host_vm_cpu_busy_ratio{site="test",instance="vm-01"}'
+            value: 0.5
+      - expr: host_vm_memory_used_ratio
+        eval_time: 2m
+        exp_samples:
+          - labels: 'host_vm_memory_used_ratio{job="host-vm",site="test",instance="vm-01"}'
+            value: 0.75
+      - expr: host_vm_disk_used_ratio
+        eval_time: 2m
+        exp_samples:
+          - labels: 'host_vm_disk_used_ratio{site="test",instance="vm-01"}'
+            value: 0.75
+      - expr: host_vm_network_receive_bytes_per_second
+        eval_time: 2m
+        exp_samples:
+          - labels: 'host_vm_network_receive_bytes_per_second{site="test",instance="vm-01"}'
+            value: 10
+      - expr: host_vm_network_transmit_bytes_per_second
+        eval_time: 2m
+        exp_samples:
+          - labels: 'host_vm_network_transmit_bytes_per_second{site="test",instance="vm-01"}'
+            value: 20

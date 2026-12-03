@@ -27,7 +27,7 @@ ssh -N -o ExitOnForwardFailure=yes \
 
 [OpenSSHのローカル転送](https://man.openbsd.org/ssh#L)
 
-![合成環境で16対象の現在値と履歴、応答時間、取込の状況、Gold参照枠を表示したGrafana](images/runtime-demo.png)
+![合成環境で15対象の現在値と履歴、応答時間、取込の状況、Gold参照枠を表示したGrafana](images/runtime-demo.png)
 
 画像は、[閲覧画面](GUI.md) と [運用ツール](TOOLS.md) を加えたn8n移管前の合成環境で撮影しました。現行構成の対象数は次の段落に記載しています。
 
@@ -52,7 +52,7 @@ ssh -N -o ExitOnForwardFailure=yes \
 
 [OpenObserveの確認](TOOLS.md#openobserveに監視メトリクスを送る) · [CDCの復旧](CDC-SHADOW.md) · [Cloudflareの受入](CLOUDFLARE.md)
 
-VMと閉域コンテナの追加監視は [Observability比較PoC](OBSERVABILITY.md) を参照してください。
+社内Linux VMのCPU・メモリ・ディスク・ネットワークは、[ホストVM監視の追加構成](OBSERVABILITY.md#社内linux-vmをgrafanaとopenobserveで見る) でGrafanaとOpenObserveに表示します。閉域cgroupの比較は [Observability比較PoC](OBSERVABILITY.md) を参照してください。
 
 ## 設定ファイル
 

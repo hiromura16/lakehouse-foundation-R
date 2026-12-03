@@ -52,7 +52,7 @@ services:
       gui_apps: {}
       catalog_view: {}
       metrics_view: {}
-    # 公開の経路設定を組み込み、認証は非公開ファイルとして別途マウントする。
+    # 公開の経路設定を組み込む。
     image: ${COMPOSE_PROJECT_NAME:-lakehouse-r}-ops-proxy
     pull_policy: build
     build:
@@ -73,17 +73,11 @@ services:
       options:
         max-size: 10m
         max-file: '3'
-    volumes:
-      - type: bind
-        source: ${LAKEHOUSE_OPS_HTPASSWD:?運用画面の認証ファイルを指定してください}
-        target: /run/lakehouse-auth/htpasswd
-        read_only: true
-        bind:
-          create_host_path: false
     ports:
-      - "${LAKEHOUSE_BIND_IP:-127.0.0.1}:${LAKEHOUSE_BROWSER_PORT:-18503}:8501"
-      - "${LAKEHOUSE_BIND_IP:-127.0.0.1}:${LAKEHOUSE_CATALOG_PORT:-18504}:8181"
-      - "${LAKEHOUSE_BIND_IP:-127.0.0.1}:${LAKEHOUSE_PROMETHEUS_PORT:-18505}:9090"
+      # Basic認証のない入口は共通の公開アドレスを引き継がない。
+      - "${LAKEHOUSE_POC_GUI_BIND_IP:-127.0.0.1}:${LAKEHOUSE_BROWSER_PORT:-18503}:8501"
+      - "${LAKEHOUSE_POC_GUI_BIND_IP:-127.0.0.1}:${LAKEHOUSE_CATALOG_PORT:-18504}:8181"
+      - "${LAKEHOUSE_POC_GUI_BIND_IP:-127.0.0.1}:${LAKEHOUSE_PROMETHEUS_PORT:-18505}:9090"
     depends_on:
       data-browser:
         condition: service_healthy

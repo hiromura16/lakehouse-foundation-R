@@ -267,8 +267,8 @@ def verify_provision(path):
     print("OpenObserveのAPI発行・0600・再実行時の非上書きを確認しました。")
 
 
-def verify_bind(ip, profile):
-    """実際のCompose展開結果に9個の同一バインドだけがあることを検証。"""
+def verify_bind(ip, profile, gui_ip="127.0.0.1"):
+    """既存サービスとPoC画面の公開アドレスを個別に検証する。"""
     services = json.load(sys.stdin)["services"]
     ports = [
         (value["host_ip"], int(value["published"]))
@@ -276,7 +276,9 @@ def verify_bind(ip, profile):
         for value in service.get("ports", [])
     ]
     published = (18501, 18502, 18503, 18504, 18505, 18506, 18508, 18509, 18510)
-    if sorted(ports) != [(ip, port) for port in published]:
+    gui = {18503, 18504, 18505, 18506, 18509}
+    expected = [(gui_ip if port in gui else ip, port) for port in published]
+    if sorted(ports) != sorted(expected):
         raise ValueError("STANDARD_COMPOSE_PORT_MISMATCH")
     if ("observe-forwarder" in services) != (profile == "on"):
         raise ValueError("TOOLS_METRICS_PROFILE_MISMATCH")

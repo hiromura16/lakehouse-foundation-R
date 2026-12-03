@@ -533,16 +533,7 @@ def check(args, env):
     )
 
 
-def gui_authorization(env_file):
-    """試験用の認証値をHTTPヘッダーとして返し、ログへ出さない。"""
-    env = load_test_env(env_file)
-    encoded = base64.b64encode(
-        (env["OPS_USER"] + ":" + env["OPS_PASSWORD"]).encode()
-    ).decode()
-    return "Basic " + encoded
-
-
-def wait_gui_probes(port, auth, unavailable=frozenset()):
+def wait_gui_probes(port, unavailable=frozenset()):
     """収集周期を待ち、定義された全監視先の状態を1件ずつ照合する。"""
     expected = {
         app: "0" if app in unavailable else "1" for app in GUI_PROBE_APPS
@@ -552,7 +543,7 @@ def wait_gui_probes(port, auth, unavailable=frozenset()):
     deadline = time.monotonic() + 65
     # 同じアプリ名が複数系列に付くと、辞書化だけでは重複を見落とす。
     while True:
-        result = fetch(url, authorization=auth)["data"]["result"]
+        result = fetch(url)["data"]["result"]
         observed = {item["metric"]["app"]: item["value"][1] for item in result}
         if len(result) == len(expected) and observed == expected:
             return
@@ -565,8 +556,7 @@ def wait_gui_probes(port, auth, unavailable=frozenset()):
 
 
 def check_gui(args):
-    """同じ認証で3画面が開き、カタログの書込みが拒否されることを確認する。"""
-    auth = gui_authorization(args.gui_env_file)
+    """PoCの3画面が開き、カタログの書込みが拒否されることを確認する。"""
     checks = (
         (args.browser_port, "/_stcore/health"),
         (args.catalog_port, "/ui/"),
@@ -574,15 +564,9 @@ def check_gui(args):
     )
     for port, path in checks:
         url = f"http://127.0.0.1:{port}{path}"
-        try:
-            urlopen(url, timeout=5)
-        except HTTPError as error:
-            assert error.code == 401, (port, error.code)
-        else:
-            raise AssertionError(f"認証なしの閲覧が可能です。ポート {port}")
-        request = Request(url, headers={"Authorization": auth})
-        with urlopen(request, timeout=5) as response:
+        with urlopen(url, timeout=5) as response:
             assert response.status == 200, port
+            assert response.headers.get("WWW-Authenticate") is None, port
             if port == args.catalog_port:
                 policy = response.headers["Content-Security-Policy"]
                 assert policy == "connect-src 'self'", policy
@@ -590,7 +574,6 @@ def check_gui(args):
     try:
         fetch(
             f"http://127.0.0.1:{args.catalog_port}/health",
-            authorization=auth,
             body={},
         )
     except HTTPError as error:
@@ -598,9 +581,9 @@ def check_gui(args):
     else:
         raise AssertionError("Lakekeeperへの書込みが可能です。")
 
-    wait_gui_probes(args.prometheus_port, auth)
+    wait_gui_probes(args.prometheus_port)
     print(
-        "閲覧3画面の認証、Lakekeeperの書込み拒否、"
+        "閲覧3画面の疎通、Lakekeeperの書込み拒否、"
         f"全{len(GUI_PROBE_APPS)}監視先を確認しました。"
     )
 
@@ -612,7 +595,7 @@ def main():
     parser.add_argument("--landing", required=True, type=Path)
     parser.add_argument("--api-port", required=True, type=int)
     parser.add_argument("--grafana-port", required=True, type=int)
-    parser.add_argument("--gui-env-file", type=Path)
+    parser.add_argument("--check-gui", action="store_true")
     parser.add_argument("--browser-port", type=int, default=18503)
     parser.add_argument("--catalog-port", type=int, default=18504)
     parser.add_argument("--prometheus-port", type=int, default=18505)
@@ -624,7 +607,7 @@ def main():
         parser.error("対象Composeから得たlakehouseのコンテナIDを指定します。")
     fixture(args.landing)
     check(args, load_test_env(args.env_file))
-    if args.gui_env_file:
+    if args.check_gui:
         check_gui(args)
 
 

@@ -289,11 +289,9 @@ class ComposeInventoryTest(unittest.TestCase):
                         services["catalog"]["compose_files"],
                         ["compose.yaml", "compose.gui.yaml"],
                     )
-                    self.assertEqual(
-                        services["ops-proxy"]["environment_names"][
-                            "LAKEHOUSE_OPS_HTPASSWD"
-                        ],
-                        ["required_nonempty"],
+                    self.assertNotIn(
+                        "LAKEHOUSE_OPS_HTPASSWD",
+                        services["ops-proxy"]["environment_names"],
                     )
 
     def test_budget_exit_codes_and_explicit_alternatives(self):

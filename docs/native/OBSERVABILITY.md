@@ -1,7 +1,7 @@
 # 基盤リソース監視とObservability比較PoC
 
 <!-- doc-purpose:start -->
-> **役割:** 既存認証を維持し、VMの可視指標と隔離cgroupの監視、ログと収集の比較方針を確認する。
+> **役割:** 社内Linux VMをGrafanaとOpenObserveで監視し、隔離cgroupの指標と収集方式を比較する。
 >
 > **対象読者:** 基盤構築担当 / 運用担当 / 評価・報告担当
 >
@@ -14,7 +14,47 @@
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-Foundation Rの既存Prometheusが収集し、既存の認証付きGrafanaが表示します。追加構成を指定しない場合は、新規コンテナと取得先は作りません。Alertmanager、Blackbox、OpenObserveの認証・設定・ポートはこの段階では変更しません。
+Foundation Rでは、既存Prometheusが社内Linux VMや隔離PoCのメトリクスを集め、認証付きのGrafanaに表示します。OpenObserveの転送プロファイルを選ぶと、VM単位の集計をOpenObserveのダッシュボードでも調べられます。
+
+## 社内Linux VMをGrafanaとOpenObserveで見る
+
+```mermaid
+flowchart LR
+    V["社内Linux VMのNode Exporter"] -->|"管理ネットワークのmTLS"| P["Foundation R Prometheus"]
+    P --> G["GrafanaのホストVM画面"]
+    P -->|"VM単位の指標を転送"| O["OpenObserveのホストVM画面"]
+```
+
+監視するLinux VMごとにNode ExporterをOSのサービスとして起動します。Docker内の試験値とは別に、ホストOSから見えるCPU使用率、利用可能メモリから求めたメモリ使用率、対象のローカルファイルシステムで最も高いディスク使用率、ループバックを除く送受信を収集します。ネットワーク値はVMのインターフェイス全体の合計です。ブリッジと実NICの両方を含む環境では、合計が回線上の実転送量より多くなる場合があります。
+
+### 監視されるVMの準備
+
+1. VMのCPUに合う [Node Exporter v1.13.1の公式配布](https://github.com/prometheus/node_exporter/releases/tag/v1.13.1) を取得し、配布SHA-256を照合してから `node_exporter` を `/usr/local/bin/node_exporter` に配置します。
+2. `node-exporter` の非ログイン用システムユーザーとグループを作ります。[systemdユニット](../../infra/observability/lakehouse-node-exporter.service) を `/etc/systemd/system/lakehouse-node-exporter.service` へ配置します。
+3. `/etc/lakehouse-node-exporter/` に [Web設定例](../../infra/observability/host-exporter-web.example.yml) を `web.yml` として配置します。VMの管理用DNS名をSANに含む `server.pem`、対応する `server-key.pem`、Prometheusのクライアント証明書を発行した `client-ca.pem` を用意します。設定と鍵はrootと `node-exporter` グループが読めるようにし、秘密鍵は `0640` にします。クライアント用CAは監視専用に分離します。組織共用のCAを使う場合は `client_allowed_sans` に監視元証明書のSANを指定します。
+4. 同じディレクトリの `listen.env` に `NODE_EXPORTER_LISTEN=<管理用IPv4>:9100` を書き、アドレスを実際の管理用インターフェースに置き換えます。VMのファイアウォールで、監視元として承認したホストからこのTCPポートへの経路だけを許可します。`systemctl daemon-reload`、`systemctl enable --now lakehouse-node-exporter` の順に実行します。
+
+### Dokploy側の準備
+
+1. DokployのDocker Engineから参照できるGit管理外のディレクトリを `HOST_METRICS_CONFIG_DIR` に指定します。[監視先の設定例](../../infra/observability/host-targets.example.yml) を `targets.yml` として置きます。接続先には証明書のDNS名とポートを使い、`site` と `vm` の組は重複しない表示用の仮名を指定します。
+2. このディレクトリに、VMのサーバー証明書を発行した `ca.pem`、Prometheusの `client.pem` と `client-key.pem` を置きます。ディレクトリは `0750`、鍵と設定は `0640` を目安にし、Docker Engine上でPrometheusのコンテナUID 65534が読めるグループを設定します。ルートレスDockerではホスト側のマッピングも確認します。
+3. DokployのDeployで標準のComposeに `-f compose.host-metrics.yaml` を追加し、イメージを再ビルドします。アラート通知を併用する場合は既存の `compose.alerting.yaml` も指定します。追加される収集ジョブは30秒間隔で最大32対象を扱います。監視先のファイル更新はPrometheusが検知します。CA、クライアント証明書や設定ファイルを入れ替えたときは再配備と疎通確認を行います。
+4. Grafanaにログインし、UID `lakehouse-r-host-vms` の **Foundation R ホストVM** を開きます。表示は [GrafanaのJSON](../../infra/observability/host-vms.json)、計算と集計は [Prometheusのルール](../../infra/observability/host-metrics-rules.yml) で管理します。
+5. OpenObserveも使う場合は、運用ツールを起動して最初の `provision` でパスコードと [VMダッシュボードのJSON](../../native/tools/openobserve-host-vms.json) を登録します。[転送設定](TOOLS.md#openobserveに監視メトリクスを送る) に従って `--profile tools-metrics` で再配備し、1分ほど待って `verify` を実行します。登録時は同名の既存ダッシュボードを保持します。
+
+**Bash / Zsh共通**
+
+```bash
+python3 -m native.tools.observe provision --directory "$tools" --host-metrics
+# 上の転送設定に従ってtools-metricsを有効にしてから実行する。
+python3 -m native.tools.observe verify --directory "$tools" --host-metrics
+```
+
+OpenObserveの設定を更新するときはダッシュボードから既存JSONをエクスポートし、変更したGit上のJSONを **Edit Dashboard JSON** で反映します。別名で試す場合は **Import → Custom** で追加します。[OpenObserveのダッシュボード管理](https://openobserve.ai/docs/user-guide/analytics/dashboards/manage-dashboards/)
+
+Prometheusで `up{job="host-vm"}` を見ると接続を切り分けられます。`0` の場合はDNS、経路、VMの待受、CA、証明書のSANと期限を確認します。CPUとネットワークは複数の観測点が集まってから表示します。OpenObserveへ転送するのはVM・拠点の仮名と集計済み6系列です。
+
+[Node Exporter公式ガイド](https://prometheus.io/docs/guides/node-exporter/) · [exporter-toolkitのTLS設定](https://github.com/prometheus/exporter-toolkit/blob/master/docs/web-configuration.md) · [Prometheusの設定](https://prometheus.io/docs/prometheus/latest/configuration/configuration/) · [OpenObserveのPrometheus取り込み](https://openobserve.ai/docs/ingestion/metrics/prometheus/)
 
 ## 段階1：VMとコンテナ相当のメトリクス
 

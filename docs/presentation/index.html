@@ -141,9 +141,9 @@
       <p class="lead">時刻・品質・設備IDの契約を揃え、調査の時間幅に合わせて保存先を選ぶ。</p>
       <div class="slide-body">
         <ol class="flow three-flow">
-          <li><h3>設備とゲートウェイ</h3><p>Modbus TCPやOPC UAからの読取を確認。MQTTはMosquitto、Telegraf、Kafka互換のNisshi、Vectorの経路を隔離試験で検証。</p></li>
-          <li><h3>InfluxDB 3 Core</h3><p>測定点を時刻とタグで検索する追加ストア。ExplorerでSQLとチャートを試せる。</p></li>
-          <li><h3>Icebergの設備製品</h3><p>検証した入力から1分集計と品質を公開。業務側のデータと同じ公開世代で参照する。</p></li>
+          <li><h3>設備とゲートウェイ</h3><p>MQTTまたはOPC UA・ModbusをTelegrafで受け、Nisshi／RedpandaとVectorを経てGreptimeDBへ送る経路を隔離試験。</p></li>
+          <li><h3>InfluxDB 3 Core</h3><p>別の時系列ストア。承認した入力をLine Protocolで受け、ExplorerでSQLとチャートを確認。</p></li>
+          <li><h3>Icebergの設備製品</h3><p>検証済みの入力を契約に従って1分集計し、設備の品質と業務集計を公表済みの同じ世代で参照。</p></li>
         </ol>
         <div class="note">合成例ではGOODの測定点を平均に使い、最新点がBADなら値と判定をそのまま調査に残す。</div>
       </div>
@@ -194,12 +194,12 @@
       <div class="slide-body figure-layout wide-figure">
         <figure>
           <a href="../native/images/runtime-demo.png"><img src="../native/images/runtime-demo.png" width="1600" height="1460" alt="合成環境のGrafana。サービスの応答状態、履歴、ジョブの成否と経過時間を表示"></a>
-          <figcaption>Grafanaの設定ファイルから再現できる合成環境。</figcaption>
+          <figcaption>標準・閲覧・運用ツールを組み合わせた合成環境のGrafana。</figcaption>
         </figure>
         <dl class="definition-list">
           <div><dt>Blackbox Exporter</dt><dd>HTTPまたはTCPの疎通を測る。</dd></div>
-          <div><dt>Prometheus</dt><dd>疎通、ジョブ指標、ルールを収集する。</dd></div>
-          <div><dt>Grafana</dt><dd>標準9、GUI付き11、運用ツール付き14、両方付き16の監視対象を表示。</dd></div>
+          <div><dt>Prometheus</dt><dd>アプリの疎通とジョブ指標を取得。追加構成で社内Linux VMの指標も集計する。</dd></div>
+          <div><dt>Grafana</dt><dd>標準9、GUI付き11、運用ツール付き13、両方付き15のアプリ監視を表示。</dd></div>
           <div><dt>設定変更</dt><dd>対象YAMLとパネルJSONをGitで編集し、対象イメージを再ビルド。</dd></div>
         </dl>
       </div>
@@ -214,13 +214,14 @@
         <dl class="definition-list">
           <div><dt>OpenObserve</dt><dd>Rust製の調査基盤。転送した状態指標をPromQLで探し、グラフも設定できる。</dd></div>
           <div><dt>InfluxDB 3・Explorer</dt><dd>測定点を時間で絞り、SQLとチャートで原因を探る。</dd></div>
+          <div><dt>Kafbat UI</dt><dd>CDC専用の管理UI。認証付き隔離LANの短期PoCとして別Composeで起動する。</dd></div>
         </dl>
         <figure>
-          <a href="../native/images/operations-portal.png"><img src="../native/images/operations-portal.png" width="1320" height="1031" alt="n8n移管前の合成環境で撮影した運用ポータル"></a>
-          <figcaption>n8nをFoundation AIへ移管する前の画面記録。</figcaption>
+          <a href="../native/images/operations-portal.png"><img src="../native/images/operations-portal.png" width="1320" height="1031" alt="n8n移管後の構成で撮影した合成環境の運用ポータル"></a>
+          <figcaption>合成環境の運用ポータル。社内VMの監視はGrafanaとOpenObserveで表示。</figcaption>
         </figure>
       </div>
-      <footer class="slide-foot"><a href="https://github.com/hiromura16/lakehouse-foundation-R/blob/main/docs/native/TOOLS.md">運用ツールの導入と設定</a></footer>
+      <footer class="slide-foot"><a href="https://github.com/hiromura16/lakehouse-foundation-R/blob/main/docs/native/TOOLS.md">運用ツール</a><a href="https://github.com/hiromura16/lakehouse-foundation-R/blob/main/docs/native/OBSERVABILITY.md">ホストVM監視</a><a href="https://github.com/hiromura16/lakehouse-foundation-R/blob/main/docs/native/CDC-UI.md">CDC UIの配置条件</a></footer>
     </section>
 
     <section id="ai-access" class="slide" aria-labelledby="title-ai-access" data-chapter="連携と配備">
@@ -249,7 +250,7 @@
           <li><h3>Deployを実行</h3><p>コンテナとログを確認。常駐9サービス、DB移行は終了0。</p></li>
           <li><h3>合成データで受入</h3><p>原本、受入状態、公開世代、Goldの行数を照合。同じ入力で再実行する。</p></li>
         </ol>
-        <div class="note">GUI・運用ツールは標準が通ってから同じプロジェクトに追加。Dockerのサブネット容量と認証付きの画面導線を確認する。</div>
+        <div class="note">GUI・運用ツールは標準が通ってから同じプロジェクトに追加。Dockerのサブネット容量と、ループバックやSSHを使う接続経路を確認する。</div>
       </div>
       <footer class="slide-foot"><a href="https://github.com/hiromura16/lakehouse-foundation-R/blob/main/docs/native/START.md">Dokployの初回導入</a><a href="https://docs.dokploy.com/docs/core/docker-compose">DokployのCompose仕様</a></footer>
     </section>
@@ -362,7 +363,7 @@
             <tr><th scope="row">配備と通信</th><td>Dokploy、Docker Compose、BuildKit、Cloudflare Tunnel・Access</td><td><a href="#dokploy">配備</a> · <a href="#proxy">企業プロキシ</a></td></tr>
             <tr><th scope="row">原本保全と変換</th><td>Python / SQL、DuckDB、SeaweedFS、PyIceberg、Lakekeeper、PostgreSQL</td><td><a href="#data-layers">原本と集計</a> · <a href="#iceberg">公開世代</a></td></tr>
             <tr><th scope="row">業務閲覧とAI</th><td>Gold読取API、Streamlit、LangChain Core、MCP</td><td><a href="#data-browser">業務画面</a> · <a href="#ai-access">AIと読取</a></td></tr>
-            <tr><th scope="row">運用・調査と自動化</th><td>Blackbox、Prometheus、Grafana、OpenObserve、InfluxDB 3、Explorer</td><td><a href="#monitoring">監視</a> · <a href="#operations-tools">運用ツール</a></td></tr>
+            <tr><th scope="row">運用・調査</th><td>Blackbox、Prometheus、Grafana、OpenObserve、Node Exporter、InfluxDB 3 Explorer</td><td><a href="#monitoring">監視</a> · <a href="#operations-tools">運用ツール</a></td></tr>
             <tr><th scope="row">比較と拡張</th><td>DataFusion、RustFS、RisingWave、GreptimeDB、Sail、Ballista、Comet</td><td><a href="#compute">計算</a> · <a href="#alternatives">選択肢</a></td></tr>
           </tbody>
         </table>
@@ -378,7 +379,7 @@
         <div class="metrics" aria-label="プロジェクトごとに必要なIPv4ブリッジ">
           <div><strong>6<span>本</span></strong><p>標準構成</p></div>
           <div><strong>7<span>本</span></strong><p>標準＋閲覧GUI</p></div>
-          <div><strong>10<span>本</span></strong><p>標準＋閲覧GUI＋運用ツール</p></div>
+          <div><strong>8<span>本</span></strong><p>標準＋閲覧GUI＋運用ツール</p></div>
         </div>
         <div class="cards two evidence-cards">
           <article><h3>配置するVMで診断</h3><p>同じApp Name・環境ファイル・Compose順で <code>scripts/preflight.py</code> を実行。Docker接続、ファイル参照、IPv4の空きを読み取り、秘密値やCIDRを伏せて報告する。</p></article>
@@ -488,7 +489,7 @@
       <p class="lead">完了印と全体SHA-256を照合し、S3側でもパートごとの整合性を確認する。</p>
       <div class="slide-body">
         <table class="data-table broker-table">
-          <thead><tr><th scope="col">同じ合成原本での単発試験</th><th scope="col">SeaweedFS 4.53</th><th scope="col">RustFS 1.0.6</th></tr></thead>
+          <thead><tr><th scope="col">2026年11月の合成原本試験</th><th scope="col">SeaweedFS 4.53</th><th scope="col">RustFS 1.0.6</th></tr></thead>
           <tbody>
             <tr><th scope="row">初回の保全と台帳記録</th><td>31.6秒</td><td>54.4秒</td></tr>
             <tr><th scope="row">全2 GiBを再読取してSHA照合</th><td>7.6秒</td><td>5.4秒</td></tr>
@@ -525,10 +526,10 @@
     <section id="postgres-cutover" class="slide" aria-labelledby="title-postgres-cutover" data-chapter="技術付録">
       <header class="slide-header"><span>技術付録</span><span class="folio">29 / 30</span></header>
       <h2 id="title-postgres-cutover">元DBを保全したまま18.7へ切り替える</h2>
-      <p class="lead">合成データの運用環境で、DBを別の空ボリュームへ復元して切り替えた。</p>
+      <p class="lead">2026年11月の合成試験。停止時点をそろえ、別ボリュームに復元して更新前後を照合した。</p>
       <div class="slide-body">
         <ol class="proof-track" aria-label="元環境の保全、別ボリュームで起動、再開判定">
-          <li><strong>前版を停止して保全</strong><span>14ボリュームと設定のSHAを保存</span></li>
+          <li><strong>前版を停止して保全</strong><span>当時の14ボリュームと設定のSHAを保存</span></li>
           <li><strong>DBを隔離展開</strong><span>カタログDBを18.7で起動</span></li>
           <li><strong>照合できたら再開</strong><span>Gold、Raw、S3参照を確認</span></li>
         </ol>
@@ -550,13 +551,13 @@
         <table class="data-table">
           <thead><tr><th scope="col">運用VM上で確認した条件</th><th scope="col">判定</th><th scope="col">合格条件・意味</th></tr></thead>
           <tbody>
-            <tr><th scope="row">同じサービスに再配備</th><td>PASS</td><td>巻き戻しや更新で同じ割当10件を再利用</td></tr>
+            <tr><th scope="row">同じサービスに再配備</th><td>PASS</td><td>移管前の合成試験で割当10件の再利用を確認</td></tr>
             <tr><th scope="row">別プロジェクトで同じ割当</th><td>FAIL</td><td>使用中の固定ポート2件を検出</td></tr>
             <tr><th scope="row">新規配備に空いた割当を使用</th><td>PASS</td><td>新規の固定割当2件を照合</td></tr>
             <tr><th scope="row">所有者が判別できないOSの待受</th><td>WARN</td><td>待受と割当の組を管理者と確認</td></tr>
           </tbody>
         </table>
-        <div class="note">診断は設定を変更せず、結果には件数だけを出す。範囲指定やリモートEngineでは手動確認を残す。</div>
+        <div class="note">現行は標準で2ポート、閲覧と運用ツール付きで9ポート。診断は件数だけを返す。</div>
       </div>
       <footer class="slide-foot"><a href="https://github.com/hiromura16/lakehouse-foundation-R/blob/main/docs/native/COMPANY.md#初回deployの前に配備先vmを診断する">会社VMの診断手順</a><a href="#foundation-r">最初のページへ</a></footer>
     </section>

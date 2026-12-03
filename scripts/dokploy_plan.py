@@ -73,8 +73,6 @@ TOOLS_KEYS = (
 )
 PATH_KEYS = {
     "LANDING_DIR": "landing",
-    "LAKEHOUSE_OPS_HTPASSWD": "ops.htpasswd",
-    "TOOLS_HTPASSWD": "tools.htpasswd",
     "TOOLS_INFLUX_TOKEN_FILE": "influx.placeholder",
     "LOCAL_INFLUX_TOKEN_FILE": "influx-local.placeholder",
     "TOOLS_OBSERVE_PASSCODE_FILE": "observe.placeholder",
@@ -160,14 +158,11 @@ def synthetic_env(directory, files):
     values = dict.fromkeys(SITE_KEYS, "synthetic-only")
     values.update(LANDING_UID="1000", LANDING_GID="1000")
     paths = ["LANDING_DIR"]
-    if "compose.gui.yaml" in files:
-        paths.append("LAKEHOUSE_OPS_HTPASSWD")
     if "compose.tools.yaml" in files:
         values.update(dict.fromkeys(TOOLS_KEYS, "synthetic-only"))
         values["TOOLS_OBSERVE_USER"] = "operator@example.invalid"
         paths.extend(
             (
-                "TOOLS_HTPASSWD",
                 "TOOLS_INFLUX_TOKEN_FILE",
                 "TOOLS_OBSERVE_PASSCODE_FILE",
             )
