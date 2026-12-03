@@ -33,6 +33,20 @@
       "status": "reference"
     },
     {
+      "path": "docs/native/DUCKDB-OFFICIAL-UI.md",
+      "title": "公式 DuckDB UI 2.0.1 の隔離 PoC（実験的）",
+      "purpose": "公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。",
+      "audience": [
+        "基盤構築担当",
+        "データ利用担当"
+      ],
+      "when_to_use": "標準環境を変えず、隔離 PoC で公式画面と SQL を確認するとき。",
+      "category": "01 入口・学習",
+      "prerequisites": [],
+      "next": [],
+      "status": "active"
+    },
+    {
       "path": "samples/README.md",
       "title": "合成入力を最初に作る",
       "purpose": "実データを使わずに最初の6契約素材を生成し、出力と後続処理の境界を確認する。",

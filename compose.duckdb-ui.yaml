@@ -1,0 +1,76 @@
+# 明示起動する独立 PoC。標準・CDC のネットワークや資格情報を共有しない。
+name: foundation-r-duckdb-ui
+
+x-limits: &limits
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options:
+      max-size: 2m
+      max-file: '2'
+
+services:
+  engine:
+    <<: *limits
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: infra/duckdb-ui/Dockerfile
+      target: engine
+    networks: [engine]
+    volumes:
+      - notebook-state:/state
+      - type: bind
+        source: ${DUCKDB_UI_PUBLISHED_DB:?承認済み公開スナップショットの絶対パスが必要です}
+        target: /data/published.duckdb
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    mem_limit: 4g
+    cpus: 2
+    pids_limit: 96
+    depends_on: [asset-relay]
+
+  ingress:
+    <<: *limits
+    image: docker.io/library/nginx:stable-alpine@sha256:8eb2b5540eae779603cc3db84b3986a15ecb5308b54303146eee9837c137b51a
+    user: '65532:65532'
+    entrypoint: [/bin/sh, /etc/duckdb-ui-start.sh]
+    environment:
+      DUCKDB_UI_ACCEPT_UNAUTHENTICATED_LAN: ${DUCKDB_UI_ACCEPT_UNAUTHENTICATED_LAN:-}
+      DUCKDB_UI_LAN_ISOLATION_ATTESTED: ${DUCKDB_UI_LAN_ISOLATION_ATTESTED:-}
+      DUCKDB_UI_BROWSER_HOST: ${DUCKDB_UI_BROWSER_HOST:-127.0.0.1}
+      DUCKDB_UI_BIND_IP: ${DUCKDB_UI_BIND_IP:-127.0.0.1}
+    volumes:
+      - ./infra/duckdb-ui/nginx.conf:/etc/duckdb-ui.template:ro
+      - ./infra/duckdb-ui/start-ingress.sh:/etc/duckdb-ui-start.sh:ro
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    networks: [engine, frontend]
+    ports:
+      - "${DUCKDB_UI_BIND_IP:-127.0.0.1}:18514:8080"
+    mem_limit: 64m
+    pids_limit: 32
+    depends_on: [engine]
+
+  asset-relay:
+    <<: *limits
+    build:
+      context: .
+      dockerfile: infra/duckdb-ui/Dockerfile
+      target: relay
+    command: [assets]
+    networks: [engine, outbound]
+    mem_limit: 64m
+    pids_limit: 32
+
+networks:
+  engine:
+    internal: true
+  frontend:
+  outbound:
+
+volumes:
+  notebook-state:
