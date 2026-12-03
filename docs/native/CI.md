@@ -21,7 +21,7 @@
 | 品質 | `validate.yml`、`native.yml` | 公開ソース・履歴・契約・静的検査、標準Compose起動、閲覧・監視・閉域バックアップ |
 | 保存・処理 | `rustfs.yml`、`iceberg-interoperability.yml`、`archive-multipart.yml`、`evaluation.yml` | S3互換保存、Iceberg V2相互運用、257 MiB原本、処理系と業務SQLの比較 |
 | 入力・接続 | `postgresql.yml`、`sqlserver.yml`、`sqlite.yml`、`influx-local.yml`、`telemetry.yml`、`edge.yml` | DB取込、設備データのMQTT・OPC UA・Modbus、Cloudflareの認証境界 |
-| CDC | `cdc.yml`、`cdc-infrastructure.yml` | 外部Kafka互換CDCの再生、自前Kafka・ConnectからSQL Server CDCを受ける両TLS方式 |
+| CDC | `cdc.yml`、`cdc-infrastructure.yml` | 外部Kafka互換CDCの再生、SQL Serverの変更をKafka・Connectで受けるPoC疎通。完全受入は手動選択 |
 | 障害復旧 | `recovery.yml`、`cdc-continuity.yml`、`cdc-consumer-pause.yml`、`cdc-storage-failure.yml`、`cdc-poison.yml`、`cdc-edge-outbox.yml` | 物理復元、閉域での再開、consumer停止、S3障害、入力隔離、合成宛先の復旧 |
 | 運用・UI | `alerting.yml`、`observability.yml`、`cdc-ui.yml`、`duckdb-ui.yml` | 通知と復旧、リソース監視、Kafbat UI、DuckDB公式UIのブラウザー受入 |
 | 依存管理 | `renovate.yml` | `renovate.json` の検証。依存PRの作成と公開日判定はGitHub Appが担当 |
@@ -36,6 +36,8 @@
 | 手動・定期 | Run workflowボタンがある検査は手動実行できます。Kafbat UIの定期検査は、固定イメージの再評価に使います。閉域CDCの障害シナリオ5件とローカルInfluxDBは関連PRで実行します。 |
 
 外部CDCと閉域CDCの復旧5シナリオは、標準・CDC Compose、`native/Dockerfile`、Native直下の実装と依存、契約、メダリオンSQL、証明書・プロキシのビルド補助、合成ブローカー、シナリオ固有の試験で起動します。GUI、監視、設備テレメトリやDuckDB UIを単独で変更しても、これら6つのCDCワークフローは起動しません。Cloudflare側のoutboxを読む閉域シナリオだけが `native/edge/**` も購読します。
+
+CDC基盤の通常CIは `smoke` を1回実行し、固定イメージを照合してPoC TLSで初期データとSQL Serverの追加1件がKafkaに着くことを確かめます。復元や再起動まで確認したい場合は、**Actions → CDC / CDC基盤 KafkaとConnectの隔離受入 → Run workflow** で `main` を選び、`full-verified` または `full-poc` を指定します。完全受入の各方式は直近の合成試験で約19〜26分かかりました。
 
 同じパスを監視する `push` と `pull_request` はYAMLアンカーを共有します。パスを追加するときは、Dockerfileの `COPY`、Composeがマウントする設定、テストが呼ぶスクリプトまで辿り、共有入力と対象外の例を回帰試験に追加します。GitHubはPRでbaseに対する3点差分を使い、パス判定の対象ファイルは先頭3,000件です。大きな一括変更をレビューするときは、必要なワークフローがChecksに表示されているかを確かめます。[GitHubの起動条件とパス判定](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 

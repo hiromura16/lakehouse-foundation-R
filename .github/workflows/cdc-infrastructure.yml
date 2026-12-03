@@ -19,6 +19,13 @@ on:  # yamllint disable-line rule:truthy
   pull_request:
     branches: [main]
     paths: *cdc_infra_paths
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 検査範囲とTLS方式
+        type: choice
+        options: [smoke, full-verified, full-poc]
+        default: smoke
 
 permissions:
   contents: read
@@ -35,8 +42,9 @@ jobs:
     if: >-
       github.repository == 'hiromura16/lakehouse-foundation-R' &&
       (github.event_name != 'pull_request' ||
-       github.event.pull_request.head.repo.full_name == github.repository)
-    name: isolated
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    name: isolated (${{ inputs.suite || 'smoke' }})
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -75,11 +83,20 @@ jobs:
             "CDC_TRIVY=$tool/trivy" \
             python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate
 
-      - name: 実SQLの完全受入を検証TLS、PoC TLSの順で実行
+      - name: SQL ServerからKafkaまでの受入を実行
         shell: bash
+        env:
+          CDC_INFRA_FIXTURE_SUITE: ${{ inputs.suite || 'smoke' }}
         run: |
           set -Eeuo pipefail
           umask 077
+          suite=${CDC_INFRA_FIXTURE_SUITE:?検査範囲を指定してください}
+          # 通常のCIは自己署名の合成TLSで疎通と実変更だけを確かめる。
+          case "$suite" in
+            smoke) mode=poc; scope=smoke; alias_phase=before ;;
+            full-poc|full-verified) mode=${suite#full-}; scope=full; alias_phase=after ;;
+            *) echo 'CDC_INFRA_BAD_SUITE' >&2; exit 1 ;;
+          esac
           runner="$RUNNER_TEMP/cdc-infrastructure-sql-driver"
           uv venv --python 3.14 "$runner"
           uv pip sync --python "$runner/bin/python" --require-hashes --only-binary :all: \
@@ -155,41 +172,37 @@ jobs:
           PY
           }
 
-          run_mode() {
-            local mode=$1 scratch
-            if ! require_clean_scope; then
-              printf 'CDC_INFRA_SCOPE_NOT_EMPTY=%s:before\n' "$mode" >&2
-              return 1
-            fi
-            if ! isolated_oci_aliases before; then
-              printf 'CDC_INFRA_OCI_ALIAS_SCOPE_FAILED=%s:before\n' "$mode" >&2
-              return 1
-            fi
-            scratch=$(mktemp -d "$RUNNER_TEMP/cdc-sql-${mode}.XXXXXXXX")
-            printf 'CDC_INFRA_MODE_START=%s\n' "$mode"
-            if [[ "$(id -u)" == 1001 ]]; then
-              TMPDIR="$scratch" CDC_INFRA_FIXTURE_TLS="$mode" \
-                bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
-            else
-              # 従来と同じ、使い捨てhosted runner専用の経路。
-              sudo -n env -i PATH="$PATH" HOME="$HOME" \
-                GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
-                RUNNER_OS="$RUNNER_OS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
-                GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
-                TMPDIR="$scratch" CDC_INFRA_FIXTURE_TLS="$mode" \
-                CDC_INFRA_ARCHIVES_DIR="$CDC_INFRA_ARCHIVES_DIR" \
-                bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
-            fi
-            if ! rmdir -- "$scratch" || ! require_clean_scope; then
-              printf 'CDC_INFRA_SCOPE_NOT_EMPTY=%s:after\n' "$mode" >&2
-              return 1
-            fi
-            if ! isolated_oci_aliases after; then
-              printf 'CDC_INFRA_OCI_ALIAS_SCOPE_FAILED=%s:after\n' "$mode" >&2
-              return 1
-            fi
-            printf 'CDC_INFRA_MODE_COMPLETE=%s\n' "$mode"
-          }
-
-          run_mode verified
-          run_mode poc
+          if ! require_clean_scope; then
+            printf 'CDC_INFRA_SCOPE_NOT_EMPTY=%s:before\n' "$mode" >&2
+            exit 1
+          fi
+          if ! isolated_oci_aliases before; then
+            printf 'CDC_INFRA_OCI_ALIAS_SCOPE_FAILED=%s:before\n' "$mode" >&2
+            exit 1
+          fi
+          scratch=$(mktemp -d "$RUNNER_TEMP/cdc-sql-${mode}.XXXXXXXX")
+          printf 'CDC_INFRA_MODE_START=%s\n' "$mode"
+          if [[ "$(id -u)" == 1001 ]]; then
+            TMPDIR="$scratch" CDC_INFRA_FIXTURE_TLS="$mode" CDC_INFRA_FIXTURE_SCOPE="$scope" \
+              bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
+          else
+            # UIDが異なる使い捨てランナーでは、必要な環境値だけを引き継ぐ。
+            sudo -n env -i PATH="$PATH" HOME="$HOME" \
+              GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+              RUNNER_OS="$RUNNER_OS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+              GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
+              GITHUB_REF="$GITHUB_REF" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
+              TMPDIR="$scratch" CDC_INFRA_FIXTURE_TLS="$mode" CDC_INFRA_FIXTURE_SCOPE="$scope" \
+              CDC_INFRA_ARCHIVES_DIR="$CDC_INFRA_ARCHIVES_DIR" \
+              bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
+          fi
+          if ! rmdir -- "$scratch" || ! require_clean_scope; then
+            printf 'CDC_INFRA_SCOPE_NOT_EMPTY=%s:after\n' "$mode" >&2
+            exit 1
+          fi
+          # smokeでは復元用OCI別名が未作成であることを検査する。
+          if ! isolated_oci_aliases "$alias_phase"; then
+            printf 'CDC_INFRA_OCI_ALIAS_SCOPE_FAILED=%s:after\n' "$mode" >&2
+            exit 1
+          fi
+          printf 'CDC_INFRA_MODE_COMPLETE=%s\n' "$mode"

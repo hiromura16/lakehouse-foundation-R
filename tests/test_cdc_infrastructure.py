@@ -413,6 +413,21 @@ class ContractTests(unittest.TestCase):
             stage.image_selection(values, environment)["KAFKA_IMAGE"],
             {"manifest": manifest, "config": config_id},
         )
+        dispatch = environment | {
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_WORKFLOW_REF": (
+                "hiromura16/lakehouse-foundation-R/.github/workflows/"
+                "cdc-infrastructure.yml@refs/heads/main"
+            ),
+        }
+        self.assertTrue(stage.hosted_fixture(dispatch))
+        self.assertFalse(
+            stage.hosted_fixture(dispatch | {"GITHUB_REF": "refs/heads/other"})
+        )
+        self.assertFalse(
+            stage.hosted_fixture(dispatch | {"GITHUB_WORKFLOW_REF": "other"})
+        )
         no_manifest = {
             k: v for k, v in environment.items() if k != manifest_key
         }
