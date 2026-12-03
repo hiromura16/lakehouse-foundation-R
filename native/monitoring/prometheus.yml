@@ -7,6 +7,10 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 
+# 空のパターンは追加構成なしでは取得ジョブを足さない。
+scrape_config_files:
+  - /etc/prometheus/infrastructure-targets/*.yml
+
 scrape_configs:
   - job_name: native-metrics
     static_configs:

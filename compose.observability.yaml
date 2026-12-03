@@ -1,0 +1,59 @@
+# Opt-in overlay for Foundation R only. No new remotely published ports.
+services:
+  prometheus:
+    networks:
+      infrastructure_metrics: {}
+    volumes:
+      - type: bind
+        source: ./infra/observability/collectors.yml
+        target: /etc/prometheus/infrastructure-targets/collectors.yml
+        read_only: true
+        bind:
+          create_host_path: false
+  grafana:
+    volumes:
+      - type: bind
+        source: ./infra/observability/infrastructure.json
+        target: /etc/lakehouse/dashboards/infrastructure.json
+        read_only: true
+        bind:
+          create_host_path: false
+  infra-node:
+    image: docker.io/prom/node-exporter:v1.13.1@sha256:f99f6e8dcad00fb95ff9fe81ceb1e6442fd9b4180f177da02e8437c845d570eb
+    platform: linux/amd64
+    command:
+      - --web.listen-address=:9100
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.loadavg
+      - --collector.meminfo
+      - --collector.time
+    user: '65534:65534'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.25
+    mem_limit: 64m
+    pids_limit: 32
+    networks: [infrastructure_metrics]
+  infra-cadvisor:
+    image: ghcr.io/google/cadvisor:v0.61.1@sha256:9def5b7a01cbf75bad93197bacc08f8e9139223c02083c940dbbd4811a48fb1b
+    platform: linux/amd64
+    command:
+      - --port=8080
+      - --docker_only=false
+      - --enable_metrics=cpu,memory
+      - --store_container_labels=false
+    cgroup: private
+    user: '65534:65534'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.5
+    mem_limit: 192m
+    pids_limit: 64
+    networks: [infrastructure_metrics]
+
+networks:
+  infrastructure_metrics:
+    internal: true
