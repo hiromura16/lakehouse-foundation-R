@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -524,7 +525,7 @@ def create_env(directory, reader, found, *, poc=False):
         )
     env.write_text("".join(f"{key}={value}\n" for key, value in data.items()))
     env.chmod(0o600)
-    return env
+    return env, (None if poc else trust_password)
 
 
 class Runtime:
@@ -690,7 +691,7 @@ class Runtime:
         args = ("--volumes",) if volumes else ()
         self.compose("down", *args)
 
-    def up(self, *, pristine):
+    def up(self, *, pristine, before_register=None):
         """復旧時にはtopicやconnectorを新規に設定し直さない。"""
         self.compose("up", "-d", "--pull", "never", BROKER)
         # 復旧時に既存connectorが直ちにSQLへ接続する前に証跡と経路を確認。
@@ -700,6 +701,8 @@ class Runtime:
             self.attach,
             CONNECT,
         )
+        if before_register:
+            before_register()
         self.contract("register" if pristine else "check")
 
     def exercise_failed_start(self):
@@ -1094,6 +1097,86 @@ def verify_jdbc_hostname(runtime, stage_dir, port):
     stage("SQL_JDBC_CERTIFICATE_NAME_MISMATCH_REJECTED")
 
 
+def verify_host_uid_boundary(runtime):
+    """合成UIDだけをsudoで分け、実plan/topicsが秘密を開かないことを確認する。"""
+    permitted = {
+        "PATH",
+        "GITHUB_ACTIONS",
+        "RUNNER_ENVIRONMENT",
+        "RUNNER_OS",
+        "GITHUB_REPOSITORY",
+        "GITHUB_EVENT_NAME",
+        "GITHUB_EVENT_PATH",
+        *(
+            "CDC_INFRA_" + service + "_CI_IMAGE_" + field
+            for service in ("KAFKA", "CONNECT")
+            for field in ("CONFIG", "MANIFEST")
+        ),
+    }
+    output = command(
+        (
+            "sudo",
+            "-n",
+            "env",
+            "-i",
+            *(
+                f"{name}={value}"
+                for name, value in runtime.cli_env.items()
+                if name in permitted
+            ),
+            "/usr/bin/python3",
+            str(Path(__file__).with_name("cdc_infrastructure_uid_probe.py")),
+            str(runtime.private),
+        ),
+        seconds=170,
+    )
+    check(output.strip() == b"CDC_INFRA_UID1000_METADATA_PROBE_PASS")
+    stage("SQL_PRIVATE_INPUT_HOST_UID1000_METADATA_ONLY")
+
+
+def verify_bad_store_before_register(runtime, stage_dir):
+    """合成の同一bindだけに不正内容を入れ、登録前の拒否を確認する。"""
+    hosted()
+    # workflowはUID1001、またはこの使い捨てrunnerのrootだけで実行する。
+    check(os.getuid() in {0, 1001})
+    truststore = stage_dir / "cdc-infrastructure-private.p12"
+    check(truststore.is_absolute() and truststore.resolve() == truststore)
+    descriptor = os.open(truststore, os.O_RDWR | os.O_NOFOLLOW)
+    with os.fdopen(descriptor, "r+b") as fixture:
+        attributes = os.fstat(fixture.fileno())
+        check(
+            stat.S_ISREG(attributes.st_mode)
+            and attributes.st_uid == 1001
+            and stat.S_IMODE(attributes.st_mode) == 0o600
+            and 0 < attributes.st_size <= 4 * 1024 * 1024
+        )
+        original = fixture.read()
+
+        def replace_synthetic_bytes(content):
+            """bind済みのinode・所有者・権限を変更しない。"""
+            fixture.seek(0)
+            fixture.write(content)
+            fixture.truncate()
+            fixture.flush()
+
+        try:
+            replace_synthetic_bytes(b"invalid synthetic PKCS12")
+            runtime.contract("register", expect="PRIVATE_TRUSTSTORE_INVALID")
+        finally:
+            replace_synthetic_bytes(original)
+    stage("SQL_TLS_BAD_STORE_REJECTED_BEFORE_REGISTER")
+
+
+def verify_private_logs(runtime, reader, trust_password):
+    """合成パスワードをサービスログと比較し、値やログを返さない。"""
+    logs = runtime.compose("logs", "--no-color", CONNECT)
+    values = [reader["SOURCE_SQLSERVER_PASSWORD"]]
+    if trust_password:
+        values.append(trust_password)
+    if any(value.encode("ascii") in logs for value in values):
+        raise FixtureError("SQL_PRIVATE_VALUE_IN_LOGS")
+
+
 def verify(stage_dir, port, site, directory, *, poc=False):
     """同じ専用stateと合成SQLを使い、実変更が復旧後も届くことを確認する。"""
     stage("SQL2022_CONTRACT")
@@ -1102,28 +1185,10 @@ def verify(stage_dir, port, site, directory, *, poc=False):
     found = archives(directory)
     verify_images(found)
     stage("PRIVATE_RUNTIME_CONFIG")
-    private = create_env(stage_dir, reader, found, poc=poc)
+    private, trust_password = create_env(stage_dir, reader, found, poc=poc)
     runtime = Runtime(private, site, found, poc=poc)
     plan = json.loads(runtime.contract("plan"))
     check(plan["sql_tls_mode"] == ("poc" if poc else "verified"))
-    if not poc:
-        invalid = stage_dir / "invalid.p12"
-        invalid.write_bytes(b"not-pkcs12")
-        invalid.chmod(0o600)
-        if invalid.stat().st_uid != 1001:
-            command(("sudo", "-n", "chown", "1001:1001", str(invalid)))
-        original = private.read_text()
-        try:
-            private.write_text(
-                original.replace(
-                    str(stage_dir / "cdc-infrastructure-private.p12"),
-                    str(invalid),
-                )
-            )
-            runtime.contract("plan", expect="PRIVATE_TRUSTSTORE_INVALID")
-        finally:
-            private.write_text(original)
-        stage("SQL_TLS_BAD_STORE_REJECTED")
     stage("CLEAN_DEDICATED_COMPOSE")
     check(not runtime.compose("ps", "--all", "-q").strip())
     # 名称移行後も使う永続リソースは旧プロジェクトから流用しない。
@@ -1156,7 +1221,17 @@ def verify(stage_dir, port, site, directory, *, poc=False):
     failed = False
     try:
         stage(phase)
-        runtime.up(pristine=True)
+        runtime.up(
+            pristine=True,
+            before_register=(
+                None
+                if poc
+                else lambda: verify_bad_store_before_register(
+                    runtime, stage_dir
+                )
+            ),
+        )
+        verify_host_uid_boundary(runtime)
         runtime.java(BROKER)
         runtime.java(CONNECT)
         if not poc:
@@ -1180,6 +1255,7 @@ def verify(stage_dir, port, site, directory, *, poc=False):
         phase = "REGISTRATION_IDEMPOTENT"
         stage(phase)
         runtime.contract("register")
+        verify_private_logs(runtime, reader, trust_password)
         # FreeTDSの初期化接続ではなく、CDC読取アカウントのJDBC接続を選ぶ。
         query = (
             "SELECT c.encrypt_option FROM sys.dm_exec_connections AS c "
@@ -1314,6 +1390,7 @@ def verify(stage_dir, port, site, directory, *, poc=False):
         persisted(runtime, offset, commit=commit)
         check(sibling_state(admin) == sibling and jobs(admin) == capture_jobs)
         runtime.contract("check")
+        verify_private_logs(runtime, reader, trust_password)
     except Exception:
         failed = True
         print(f"CDC_INFRA_FAILED_PHASE={phase}", file=sys.stderr)
