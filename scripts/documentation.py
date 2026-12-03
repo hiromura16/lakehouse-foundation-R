@@ -85,7 +85,12 @@ def load_index(root: Path = ROOT) -> dict[str, dict]:
     本文とGit一覧の照合はcheck_documentsが担う。例外メッセージには
     private設定や実行環境の絶対パスを含めない。
     """
-    data = json.loads((root / REGISTRY).read_text(encoding="utf-8"))
+    return parse_index((root / REGISTRY).read_text(encoding="utf-8"))
+
+
+def parse_index(text: str) -> dict[str, dict]:
+    """取得元に依存せず、公開文書の登録JSONを検査する。"""
+    data = json.loads(text)
     if not isinstance(data, dict) or data.get("schema_version") != 1:
         raise ValueError("Unsupported documentation schema_version.")
     documents = data.get("documents")

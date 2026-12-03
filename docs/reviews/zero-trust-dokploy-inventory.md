@@ -14,9 +14,9 @@
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-追跡済みの宣言を表にした静的基準です。値を解決せず、秘密ファイルを読みません。Docker Engineの配備状態・配布物の利用可否・ホストの実使用量は未確認です。CI専用の合成fixtureは運用サービスに含めません。
+追跡済みの宣言を表にした静的基準です。値を解決せず、秘密ファイルを読みません。Docker Engineの配備状態・配布物の利用可否・ホストの実使用量は未確認です。標準・追加ツール・技術評価の宣言を扱います。専用PoCは [CDC基盤](cdc-infrastructure.md)、[CDC UI](../native/CDC-UI.md)、[DuckDB公式UI](../native/DUCKDB-OFFICIAL-UI.md)、[ローカル時系列](../native/DOKPLOY-MODES.md#wan受入に向けたローカル時系列の候補) に配置条件があります。
 
-## 全サービスの宣言
+## 配備モード別の宣言
 
 「基底継承」は追記／上書きのみの行です。空のnetwork/port列はこのファイルでの追加がない意味で、基底からの削除や隔離を意味しません。networkがない新規サービスの既定はComposeのdefaultです。mountの `変数` は配置側で確定し、会社環境の解決値は記録しません。メモリはMiB/サービス、CPUはvCPU相当の宣言上限であり、0や実測値ではありません。
 
@@ -26,7 +26,7 @@
 - volume定義: `catalog-db`, `grafana`, `prometheus`, `storage`
 - config定義: `filer`, `storage-auth`
 - secret定義: `corporate-ca`, `python-index-auth`, `python-index-config`
-- 参照するEnvironment変数名: `CATALOG_DB_PASSWORD`, `CATALOG_ENCRYPTION_KEY`, `COMPOSE_PROJECT_NAME`, `CORPORATE_CA_FILE`, `CORPORATE_CA_SHA256`, `CORPORATE_PYPI_NETRC_FILE`, `CORPORATE_UV_CONFIG_FILE`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_COOKIE_SECURE`, `GRAFANA_ROOT_URL`, `HTTPS_PROXY`, `HTTP_PROXY`, `LAKEHOUSE_API_PORT`, `LAKEHOUSE_ARCHIVE_MAX_MIB`, `LAKEHOUSE_GOLD_MAX_CONCURRENT`, `LAKEHOUSE_GRAFANA_PORT`, `LANDING_DIR`, `LANDING_GID`, `LANDING_UID`, `NO_PROXY`, `READER_TOKEN`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `WORKER_TOKEN`
+- 参照するEnvironment変数名: `CATALOG_DB_PASSWORD`, `CATALOG_ENCRYPTION_KEY`, `COMPOSE_PROJECT_NAME`, `CORPORATE_CA_FILE`, `CORPORATE_CA_SHA256`, `CORPORATE_PYPI_NETRC_FILE`, `CORPORATE_UV_CONFIG_FILE`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_COOKIE_SECURE`, `GRAFANA_ROOT_URL`, `HTTPS_PROXY`, `HTTP_PROXY`, `LAKEHOUSE_API_PORT`, `LAKEHOUSE_ARCHIVE_MAX_MIB`, `LAKEHOUSE_BIND_IP`, `LAKEHOUSE_GOLD_MAX_CONCURRENT`, `LAKEHOUSE_GRAFANA_PORT`, `LANDING_DIR`, `LANDING_GID`, `LANDING_UID`, `NO_PROXY`, `READER_TOKEN`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `WORKER_TOKEN`
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
@@ -143,7 +143,7 @@
 - volume定義: `tools-explorer`, `tools-influx`, `tools-observe`
 - config定義: `observe-forward`, `tools-ports`
 - secret定義: `influx-admin`, `observe-passcode`
-- 参照するEnvironment変数名: `COMPOSE_PROJECT_NAME`, `LAKEHOUSE_API_PORT`, `LAKEHOUSE_BROWSER_PORT`, `LAKEHOUSE_CATALOG_PORT`, `LAKEHOUSE_GRAFANA_PORT`, `LAKEHOUSE_POC_GUI_BIND_IP`, `LAKEHOUSE_PROMETHEUS_PORT`, `LANDING_GID`, `LANDING_UID`, `OPENOBSERVE_IMAGE_PATH`, `TOOLS_EXPLORER_KEY`, `TOOLS_EXPLORER_PORT`, `TOOLS_INFLUX_PORT`, `TOOLS_INFLUX_TOKEN_FILE`, `TOOLS_OBSERVE_PASSCODE_FILE`, `TOOLS_OBSERVE_PASSWORD`, `TOOLS_OBSERVE_PORT`, `TOOLS_OBSERVE_USER`, `TOOLS_PORT`
+- 参照するEnvironment変数名: `COMPOSE_PROJECT_NAME`, `LAKEHOUSE_API_PORT`, `LAKEHOUSE_BIND_IP`, `LAKEHOUSE_BROWSER_PORT`, `LAKEHOUSE_CATALOG_PORT`, `LAKEHOUSE_GRAFANA_PORT`, `LAKEHOUSE_POC_GUI_BIND_IP`, `LAKEHOUSE_PROMETHEUS_PORT`, `LANDING_GID`, `LANDING_UID`, `OPENOBSERVE_IMAGE_PATH`, `TOOLS_EXPLORER_KEY`, `TOOLS_EXPLORER_PORT`, `TOOLS_INFLUX_PORT`, `TOOLS_INFLUX_TOKEN_FILE`, `TOOLS_OBSERVE_PASSCODE_FILE`, `TOOLS_OBSERVE_PASSWORD`, `TOOLS_OBSERVE_PORT`, `TOOLS_OBSERVE_USER`, `TOOLS_PORT`
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
@@ -154,6 +154,16 @@
 | `tools-portal` | 未設定 / 96 | `tools_apps` | `loopback ${TOOLS_PORT}:8060`, `loopback ${TOOLS_EXPLORER_PORT}:8062` | なし | `${COMPOSE_PROJECT_NAME}-tools-portal` / `build:native/Dockerfile.configured:tools-portal` |
 | `health-relay` | 基底継承 / 基底継承 | `tools_apps` | なし | なし | 基底継承 |
 | `prometheus` | 基底継承 / 基底継承 | なし | なし | なし | 基底継承 / `build:native/Dockerfile.configured:prometheus` |
+
+### [compose.host-metrics.yaml](../../compose.host-metrics.yaml)
+
+- `prometheus` と `grafana` はビルド引数 `HOST_VM_METRICS` を有効にします。
+- `prometheus` は `HOST_METRICS_CONFIG_DIR` を `/etc/prometheus/host-metrics` に読み取り専用でマウントします。既存サービスが取得と表示を担います。
+
+### [compose.observability.yaml](../../compose.observability.yaml)
+
+- `prometheus` と `grafana` はビルド引数 `INFRA_COLLECTORS` を有効にします。
+- `infra-node` は0.25 vCPU／64 MiB、`infra-cadvisor` は0.5 vCPU／192 MiBです。収集2サービスと `prometheus` が内部ネットワーク `infrastructure_metrics` に参加します。配布物の固定版と取得範囲は [リソース監視の検証構成](../native/OBSERVABILITY.md) に記載しています。
 
 ### [examples/marimo/compose.yaml](../../examples/marimo/compose.yaml)
 
@@ -183,7 +193,9 @@
 | --- | ---: | ---: | ---: | --- |
 | core | 10 | 2 | 5088 | CPU未設定9。メモリ未設定は単発catalog-migrate |
 | GUI差分 | 2 | 1 | 608 | ops-proxyのCPU未設定。4つの既存serviceへの追記は重複除外 |
-| tools差分（tools-metrics発効なし） | 6 | なし | 5472 | CPUはいずれも未設定。既存serviceへの追記は重複除外 |
+| tools差分（tools-metrics発効なし） | 4 | なし | 4192 | CPUはいずれも未設定。既存serviceへの追記は重複除外 |
+| ホストVM監視差分 | 0 | 既存設定を継承 | 既存設定を継承 | 別VMで動くNode Exporterは設置先で見積もる |
+| 隔離リソース監視差分 | 2 | 0.75 | 256 | 隔離Node ExporterとcAdvisor |
 | tools-metrics差分 | 1 | なし | 256 | observe-forwarderのCPU未設定 |
 | CDC差分 | 1 | 2 | 2048 | 外部ソース・brokerの資源は含まない |
 | Cloudflare差分 | 2 | なし | 256 | CPU未設定2。read-api追記を除外 |

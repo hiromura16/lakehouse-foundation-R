@@ -93,7 +93,7 @@ python -m native.api gold factory_daily_production --limit 5
 
 VMに直接ブラウザーがない場合は、担当者が許可されたSSH転送で [Grafana](http://localhost:18501/d/lakehouse-r-runtime) を開きます。標準の9対象が緑の✓になったことと、初回ジョブの結果を確認します。[GrafanaのログインとSSH転送](MONITORING.md)
 
-[業務集計の画面](GUI.md) や [運用ポータル・監視ツール](TOOLS.md) は、Dokployの同じComposeサービスの **Run Command** に追加します。[構成ごとの指定ファイルと合格条件](COMPANY.md#追加のcompose構成を有効にする)
+[業務集計の画面](GUI.md)、[運用ポータル](TOOLS.md)、[社内VM監視](OBSERVABILITY.md) は、Dokployの同じComposeサービスの **Run Command** に追加します。[構成ごとの指定ファイルと合格条件](COMPANY.md#追加のcompose構成を有効にする)
 
 合成データの照合が済んでから、会社で使う別の投入アプリを同じ受け渡し先へ接続します。[外部との受け渡し確認](ACCEPTANCE.md#別の投入アプリと受け渡しを照合する)
 
