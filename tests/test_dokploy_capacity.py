@@ -260,7 +260,7 @@ class ComposeInventoryTest(unittest.TestCase):
         for mode, cpu, memory, service_count in (
             ("core-local", 2000, 5088, 10),
             ("local-operations", 3000, 5696, 12),
-            ("standard", 3000, 11168, 18),
+            ("standard", 3000, 9888, 16),
         ):
             with self.subTest(mode=mode):
                 status, result = self.capture(mode)
