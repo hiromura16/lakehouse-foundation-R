@@ -8,13 +8,15 @@ on:  # yamllint disable-line rule:truthy
       - .dockerignore
       - contracts/native/**
       - medallion/**
-      - native/Dockerfile*
+      - native/Dockerfile
       - native/*.py
       - native/openapi.json
+      - native/kafka-settings.example.json
       - native/requirements*.lock
       - native/requirements*.txt
       - infra/cdc/**
       - infra/proxy/**
+      - infra/source/sqlserver-tables.example.json
       - scripts/raw_file_input.py
       - scripts/landing_contract.py
       - scripts/generate-demo.py
@@ -32,6 +34,8 @@ on:  # yamllint disable-line rule:truthy
       - scripts/cdc_local_continuity.py
       - scripts/cdc_storage_failure.py
       - scripts/influx_local_acceptance.py
+      - native/tools/setup.py
+      - scripts/influx_equipment_fixture.py
       - '!**/*.md'
       - '!**/*.mdx'
 

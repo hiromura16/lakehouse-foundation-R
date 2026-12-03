@@ -11,13 +11,15 @@ on:  # yamllint disable-line rule:truthy
       - tests/integration/native/prepare_cdc.py
       - contracts/native/**
       - medallion/**
-      - native/Dockerfile*
+      - native/Dockerfile
       - native/*.py
       - native/openapi.json
+      - native/kafka-settings.example.json
       - native/requirements*.lock
       - native/requirements*.txt
       - infra/cdc/**
       - infra/proxy/**
+      - infra/source/sqlserver-tables.example.json
       - scripts/raw_file_input.py
       - scripts/landing_contract.py
       - scripts/generate-demo.py

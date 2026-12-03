@@ -210,9 +210,11 @@ class TriggerBoundaryTest(unittest.TestCase):
                 "compose.cdc.yaml",
                 "native/Dockerfile",
                 "native/api.py",
+                "native/kafka-settings.example.json",
                 "native/requirements.lock",
                 "infra/cdc/consumer.py",
                 "infra/proxy/uv_sync.py",
+                "infra/source/sqlserver-tables.example.json",
                 "contracts/native/data-products.json",
                 "medallion/03_gold.sql",
                 "scripts/landing_contract.py",
@@ -223,6 +225,7 @@ class TriggerBoundaryTest(unittest.TestCase):
             for path in (
                 "compose.gui.yaml",
                 "compose.duckdb-ui.yaml",
+                "native/Dockerfile.configured",
                 "native/gui/nginx.conf",
                 "native/monitoring/prometheus.yml",
                 "native/telemetry/opcua.Dockerfile",
@@ -235,6 +238,14 @@ class TriggerBoundaryTest(unittest.TestCase):
                 path_match(patterns, "native/edge/outbox.py"),
                 name == "cdc-edge-outbox",
             )
+            for path in (
+                "native/tools/setup.py",
+                "scripts/influx_equipment_fixture.py",
+            ):
+                with self.subTest(workflow=name, path=path):
+                    self.assertEqual(
+                        path_match(patterns, path), name in CDC_RECOVERY
+                    )
 
     def test_concurrency_permissions_and_trusted_pr(self):
         """ワークフローごとの取消、同一repoの通常PR、読取り権限だけ。"""

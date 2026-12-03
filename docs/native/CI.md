@@ -37,7 +37,7 @@
 
 外部CDCと閉域CDCの復旧5シナリオは、標準・CDC Compose、`native/Dockerfile`、Native直下の実装と依存、契約、メダリオンSQL、証明書・プロキシのビルド補助、合成ブローカー、シナリオ固有の試験で起動します。GUI、監視、設備テレメトリやDuckDB UIを単独で変更しても、これら6つのCDCワークフローは起動しません。Cloudflare側のoutboxを読む閉域シナリオだけが `native/edge/**` も購読します。
 
-同じパスを監視する `push` と `pull_request` はYAMLアンカーを共有します。パスを追加するときは、Dockerfileの `COPY`、Composeがマウントする設定、テストが呼ぶスクリプトまで辿り、共有入力と対象外の例を回帰試験に追加します。GitHubはPRでbaseに対する3点差分を使い、パス判定の対象ファイルは先頭300件です。大きな一括変更をレビューするときは、必要なワークフローがChecksに表示されているかを確かめます。[GitHubの起動条件とパス判定](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
+同じパスを監視する `push` と `pull_request` はYAMLアンカーを共有します。パスを追加するときは、Dockerfileの `COPY`、Composeがマウントする設定、テストが呼ぶスクリプトまで辿り、共有入力と対象外の例を回帰試験に追加します。GitHubはPRでbaseに対する3点差分を使い、パス判定の対象ファイルは先頭3,000件です。大きな一括変更をレビューするときは、必要なワークフローがChecksに表示されているかを確かめます。[GitHubの起動条件とパス判定](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
 ## 失敗箇所を確認する
 
