@@ -51,9 +51,10 @@ LEGACY_CORE_IMAGES = {
         "972ba30c529dfc72a6a12ed427e94d99c7b6a6e59d97bfa52be0a849f43e2cc9"
     ),
 }
+# 閉域復元の事前取得手順と同じ固定イメージを使う。
 PYTHON = (
     "docker.io/library/python:3.14-slim@sha256:"
-    "22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b"
+    "f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604"
 )
 CORE_PGDATA = "/var/lib/postgresql/18/docker"
 CORE_MOUNTS = {"catalog-db": "/var/lib/postgresql", "storage": "/data"}

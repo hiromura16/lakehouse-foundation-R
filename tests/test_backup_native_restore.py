@@ -22,6 +22,18 @@ with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
     SPEC.loader.exec_module(backup)
 
 
+class RestoreImageTest(unittest.TestCase):
+    """運用手順で事前取得するイメージを閉域復元でも使う。"""
+
+    def test_restore_helper_matches_documented_base_image(self):
+        """Dockerfile先頭の参照を一度取得すれば補助処理も起動できる。"""
+        dockerfile = SCRIPTS.parent / "native" / "Dockerfile"
+        base_line = dockerfile.read_text(encoding="utf-8").splitlines()[0]
+        instruction, image, *_ = base_line.split()
+        self.assertEqual(instruction, "FROM")
+        self.assertEqual(backup.PYTHON, image)
+
+
 def archive(*entries, permissions=None):
     """ファイル名・形式・内容を指定して、入力用の非圧縮tarを作る。"""
     memory = io.BytesIO()
