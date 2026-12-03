@@ -518,10 +518,12 @@ def cdc_infra_jvm_ip_text(name, text, *, history=False):
     patched = r"21\.0\.13\.1"
     stock = r"21\.0\.12\.1"
     ubi_current = (
-        "5c7ee752acfcb8c3eb961eecb8ec4b489ba3a4fd908db01854d90d177f312acd"
+        "fa0a977a72b614d76ac4b73c740e87d3fa59ab325d98bd25b35f5dfb31a4e7b9"
     )
-    ubi_prior = (
-        "d143795277f77ebba5315b1a2d896fca4527bb9971ddd80db0e85ddf162b6999"
+    ubi_history = (
+        ubi_current,
+        "5c7ee752acfcb8c3eb961eecb8ec4b489ba3a4fd908db01854d90d177f312acd",
+        "d143795277f77ebba5315b1a2d896fca4527bb9971ddd80db0e85ddf162b6999",
     )
     docker = {
         "infra/cdc-infrastructure/kafka.Dockerfile": (
@@ -531,7 +533,7 @@ def cdc_infra_jvm_ip_text(name, text, *, history=False):
         ),
         "infra/cdc-infrastructure/connect.Dockerfile": (
             "ubi9-minimal",
-            f"(?:{ubi_current}|{ubi_prior})" if history else ubi_current,
+            "(?:" + "|".join(ubi_history) + ")" if history else ubi_current,
             r"ENV JAVA_HOME=/opt/stage3-java JAVA_VERSION=jdk-{java}\+2 "
             r"PATH=/opt/stage3-java/bin:\$\{PATH\}",
         ),
