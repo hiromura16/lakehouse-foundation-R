@@ -23,6 +23,7 @@
 | 監視するサービス、グラフ | `native/monitoring/` と `docs/native/MONITORING.md` |
 | 運用ポータル、ワークフロー、時系列 | `native/tools/` と `compose.tools.yaml` |
 | 発表資料と手順 | `docs/presentation/` と `docs/documentation-manifest.json` |
+| GitHub Actionsの起動条件と試験の分類 | [CIの検査一覧](docs/native/CI.md) |
 
 [構成と採用理由](docs/native/ARCHITECTURE.md) で変更対象の責務を確認します。準備、取り込み、集計、公開、閲覧の役割ごとに入力と出力を定義します。エラーの処理は、原因を把握できる呼出元の境界で行います。
 

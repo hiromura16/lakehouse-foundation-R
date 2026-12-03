@@ -82,12 +82,14 @@
 | 文書 | 何のために読むか | 読むタイミング | 区分 |
 | --- | --- | --- | --- |
 | [変更する人のための読みやすさと検証規約](<../CONTRIBUTING.md>) | 読みやすいコード・コメント・CLI説明と、専用uv環境での品質検査規約を揃える。 | コードや文書を変更する前と、差分をレビューに出す前。 | active |
+| [GitHub Actionsの検査一覧と使い方](<native/CI.md>) | 変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。 | CIの失敗を調べるときや、ワークフローの起動条件を変更するとき。 | active |
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<native/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 | WAN復旧時のGold外部配送を設計するとき。 | active |
 | [Foundation R CDC Infrastructure](<reviews/cdc-infrastructure.md>) | Kafka、Connect、実行イメージの検証と復旧の境界を整理する。 | CDC基盤の隔離環境と配布物をレビューするとき。 | reference |
 | [内包CDCの受入と配布物の復旧](<reviews/cdc-self-contained-acceptance.md>) | 連結試験、成果物の復元、WAN断、後続PRの合格条件を定める。 | 試験やサイト受入を計画するとき。 | reference |
 | [ADR: Foundation Rに閉じたCDC取り込みを追加する](<reviews/cdc-self-contained-adr.md>) | 内包CDCを任意構成として追加する理由、代案、取り消し条件を整理する。 | 追加構成の採否と責務を設計するとき。 | reference |
 | [Foundation R内包CDCの現状と設計差分](<reviews/cdc-self-contained-design.md>) | 現行の証拠と未実装範囲を区別し、追加する契約と配置を確認する。 | SQL、topic、配備の後続差分を作る前。 | reference |
 | [内包CDCの権限境界と否定試験](<reviews/cdc-self-contained-threat-model.md>) | SQLとKafkaを主体別に許可し、異なる権限と入力を否定試験で検証する。 | 権限や公開境界を設計・レビューするとき。 | reference |
+| [2026年12月3日 Foundation Rの更新記録](<reviews/updates-2026-12-03.md>) | 11月30日から12月3日までの変更、導入への影響、PRの扱いと検証根拠を追えるようにする。 | 前回確認した版から更新するときや、PRのマージ根拠を見直すとき。 | reference |
 | [アクセス行列: 通常利用・ローカル業務継続・緊急管理](<reviews/zero-trust-dokploy-access-matrix.md>) | アプリ別の認証、認可、ネットワーク、障害時の境界を定める。 | Foundation Rの配備とアクセス分離を設計・レビューするとき。 | active |
 | [ADR: ローカル優先と配備・アクセス境界の分離](<reviews/zero-trust-dokploy-adr.md>) | ローカル優先の設計選択、代案、および取り消せる条件を記録する。 | Foundation Rの配備とアクセス分離を設計・レビューするとき。 | active |
 | [Foundation Rのゼロトラスト・Dokploy・WAN断耐性の差分レビュー](<reviews/zero-trust-dokploy-gap-analysis.md>) | 追跡済み構成を棚卸しし、オンプレの自律運転を守る設計と段階的な受入条件を決める。 | Dokployの配備モードや人アクセス、WAN断耐性の変更を設計・レビューするとき。 | active |
@@ -164,6 +166,7 @@
 | [ADR: Foundation Rに閉じたCDC取り込みを追加する](<reviews/cdc-self-contained-adr.md>) | 内包CDCを任意構成として追加する理由、代案、取り消し条件を整理する。 |
 | [Foundation R内包CDCの現状と設計差分](<reviews/cdc-self-contained-design.md>) | 現行の証拠と未実装範囲を区別し、追加する契約と配置を確認する。 |
 | [内包CDCの権限境界と否定試験](<reviews/cdc-self-contained-threat-model.md>) | SQLとKafkaを主体別に許可し、異なる権限と入力を否定試験で検証する。 |
+| [2026年12月3日 Foundation Rの更新記録](<reviews/updates-2026-12-03.md>) | 11月30日から12月3日までの変更、導入への影響、PRの扱いと検証根拠を追えるようにする。 |
 | [アクセス行列: 通常利用・ローカル業務継続・緊急管理](<reviews/zero-trust-dokploy-access-matrix.md>) | アプリ別の認証、認可、ネットワーク、障害時の境界を定める。 |
 | [ADR: ローカル優先と配備・アクセス境界の分離](<reviews/zero-trust-dokploy-adr.md>) | ローカル優先の設計選択、代案、および取り消せる条件を記録する。 |
 | [Foundation Rのゼロトラスト・Dokploy・WAN断耐性の差分レビュー](<reviews/zero-trust-dokploy-gap-analysis.md>) | 追跡済み構成を棚卸しし、オンプレの自律運転を守る設計と段階的な受入条件を決める。 |
@@ -189,6 +192,7 @@
 | --- | --- |
 | [目的・読者から探す文書マニフェスト](<DOCUMENTATION-MANIFEST.md>) | 公開Markdown全件の固有の目的・読者・読む時点を、目的別と読者別に引く。 |
 | [標準CDCのRawから隔離復元する](<native/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。 |
+| [GitHub Actionsの検査一覧と使い方](<native/CI.md>) | 変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。 |
 | [オンプレとCloudflareをつなぐ](<native/CLOUDFLARE.md>) | Cloudflare TunnelとAccessで承認済みGoldを読み取る経路を配備します。 |
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<native/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |
 | [基盤リソース監視とObservability比較PoC](<native/OBSERVABILITY.md>) | 既存認証を維持し、VMの可視指標と隔離cgroupの監視、ログと収集の比較方針を確認する。 |
@@ -200,6 +204,7 @@
 | [ADR: Foundation Rに閉じたCDC取り込みを追加する](<reviews/cdc-self-contained-adr.md>) | 内包CDCを任意構成として追加する理由、代案、取り消し条件を整理する。 |
 | [Foundation R内包CDCの現状と設計差分](<reviews/cdc-self-contained-design.md>) | 現行の証拠と未実装範囲を区別し、追加する契約と配置を確認する。 |
 | [内包CDCの権限境界と否定試験](<reviews/cdc-self-contained-threat-model.md>) | SQLとKafkaを主体別に許可し、異なる権限と入力を否定試験で検証する。 |
+| [2026年12月3日 Foundation Rの更新記録](<reviews/updates-2026-12-03.md>) | 11月30日から12月3日までの変更、導入への影響、PRの扱いと検証根拠を追えるようにする。 |
 | [アクセス行列: 通常利用・ローカル業務継続・緊急管理](<reviews/zero-trust-dokploy-access-matrix.md>) | アプリ別の認証、認可、ネットワーク、障害時の境界を定める。 |
 | [ADR: ローカル優先と配備・アクセス境界の分離](<reviews/zero-trust-dokploy-adr.md>) | ローカル優先の設計選択、代案、および取り消せる条件を記録する。 |
 | [Foundation Rのゼロトラスト・Dokploy・WAN断耐性の差分レビュー](<reviews/zero-trust-dokploy-gap-analysis.md>) | 追跡済み構成を棚卸しし、オンプレの自律運転を守る設計と段階的な受入条件を決める。 |
@@ -213,6 +218,7 @@
 | --- | --- |
 | [変更する人のための読みやすさと検証規約](<../CONTRIBUTING.md>) | 読みやすいコード・コメント・CLI説明と、専用uv環境での品質検査規約を揃える。 |
 | [目的・読者から探す文書マニフェスト](<DOCUMENTATION-MANIFEST.md>) | 公開Markdown全件の固有の目的・読者・読む時点を、目的別と読者別に引く。 |
+| [GitHub Actionsの検査一覧と使い方](<native/CI.md>) | 変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。 |
 | [ネイティブ処理系の比較試験](<native/EVALUATION.md>) | Sail、RisingWave、GreptimeDB、DataFusion、Ballista、Cometを合成データで起動・検証します。 |
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<native/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |
 | [構想と実装の対応](<native/ROADMAP.md>) | 設計上の目的と稼働する機能、評価候補を確認します。 |
@@ -221,6 +227,7 @@
 | [ADR: Foundation Rに閉じたCDC取り込みを追加する](<reviews/cdc-self-contained-adr.md>) | 内包CDCを任意構成として追加する理由、代案、取り消し条件を整理する。 |
 | [Foundation R内包CDCの現状と設計差分](<reviews/cdc-self-contained-design.md>) | 現行の証拠と未実装範囲を区別し、追加する契約と配置を確認する。 |
 | [内包CDCの権限境界と否定試験](<reviews/cdc-self-contained-threat-model.md>) | SQLとKafkaを主体別に許可し、異なる権限と入力を否定試験で検証する。 |
+| [2026年12月3日 Foundation Rの更新記録](<reviews/updates-2026-12-03.md>) | 11月30日から12月3日までの変更、導入への影響、PRの扱いと検証根拠を追えるようにする。 |
 | [アクセス行列: 通常利用・ローカル業務継続・緊急管理](<reviews/zero-trust-dokploy-access-matrix.md>) | アプリ別の認証、認可、ネットワーク、障害時の境界を定める。 |
 | [ADR: ローカル優先と配備・アクセス境界の分離](<reviews/zero-trust-dokploy-adr.md>) | ローカル優先の設計選択、代案、および取り消せる条件を記録する。 |
 | [Foundation Rのゼロトラスト・Dokploy・WAN断耐性の差分レビュー](<reviews/zero-trust-dokploy-gap-analysis.md>) | 追跡済み構成を棚卸しし、オンプレの自律運転を守る設計と段階的な受入条件を決める。 |

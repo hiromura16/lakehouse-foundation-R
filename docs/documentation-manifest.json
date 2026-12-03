@@ -716,6 +716,42 @@
         "docs/native/EVALUATION.md"
       ],
       "status": "active"
+    },
+    {
+      "path": "docs/native/CI.md",
+      "title": "GitHub Actionsの検査一覧と使い方",
+      "purpose": "変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。",
+      "audience": [
+        "開発・設計担当",
+        "運用担当"
+      ],
+      "when_to_use": "CIの失敗を調べるときや、ワークフローの起動条件を変更するとき。",
+      "category": "06 開発・レビュー",
+      "prerequisites": [
+        "CONTRIBUTING.md"
+      ],
+      "next": [
+        "docs/native/OPERATIONS.md"
+      ],
+      "status": "active"
+    },
+    {
+      "path": "docs/reviews/updates-2026-12-03.md",
+      "title": "2026年12月3日 Foundation Rの更新記録",
+      "purpose": "11月30日から12月3日までの変更、導入への影響、PRの扱いと検証根拠を追えるようにする。",
+      "audience": [
+        "開発・設計担当",
+        "基盤構築担当",
+        "運用担当"
+      ],
+      "when_to_use": "前回確認した版から更新するときや、PRのマージ根拠を見直すとき。",
+      "category": "06 開発・レビュー",
+      "prerequisites": [],
+      "next": [
+        "docs/native/CI.md",
+        "docs/native/TOOLS.md"
+      ],
+      "status": "reference"
     }
   ]
 }
