@@ -1,6 +1,9 @@
 """Foundation Rの起動境界。テストからGitHubやコンテナへ接続しない。"""
 
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -52,6 +55,22 @@ def definition(name):
     )
 
 
+def path_match(patterns, changed):
+    """検証対象の * と **、後勝ちの除外だけを例に使う。"""
+    include = False
+    for rule in patterns:
+        negative = rule.startswith("!")
+        pattern = re.escape(rule[1:] if negative else rule)
+        expression = (
+            pattern.replace(r"\*\*", "\0")
+            .replace(r"\*", "[^/]*")
+            .replace("\0", ".*")
+        )
+        if re.fullmatch(expression, changed):
+            include = not negative
+    return include
+
+
 def example_key(workflow, event, ref, run, attempt=1, *, number=None):
     """上で固定する式の分岐を、合成イベントで具体的なキーにする。"""
     if event == "pull_request":
@@ -72,7 +91,63 @@ class TriggerBoundaryTest(unittest.TestCase):
             events = definition(name)["on"]
             for event in ("push", "pull_request"):
                 with self.subTest(workflow=name, event=event):
-                    self.assertEqual(events[event], {"branches": ["main"]})
+                    self.assertEqual(events[event]["branches"], ["main"])
+                    self.assertTrue(events[event]["paths"])
+            self.assertEqual(
+                events["push"]["paths"], events["pull_request"]["paths"]
+            )
+
+    def test_core_paths_match_real_inputs_not_unrelated_markdown(self):
+        """無関係な文書を除外し、配布物・設定・canaryを外さない。"""
+        native = definition("native")["on"]["pull_request"]["paths"]
+        cdc = definition("cdc-infrastructure")["on"]["pull_request"]["paths"]
+        for path in (
+            "README.md",
+            "docs/native/OPERATIONS.md",
+            "docs/reviews/cdc-infrastructure.md",
+            "native/monitoring/MAINTENANCE.md",
+            "tests/integration/sqlserver/README.md",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(path_match(native, path))
+                self.assertFalse(path_match(cdc, path))
+        for path in (
+            "compose.gui.yaml",
+            "compose.alerting.yaml",
+            "native/gui/nginx.conf",
+            "scripts/backup-native.py",
+            "infra/openobserve/Dockerfile",
+            "examples/ai/requirements-mcp.lock",
+            "tests/integration/native/monitoring_acceptance.py",
+            "docs/presentation/index.html",
+            "docs/native/images/runtime-demo.png",
+            ".github/workflows/native.yml",
+            ".github/actions/setup-pinned-uv/action.yml",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(path_match(native, path))
+        for path in (
+            "compose.cdc.infrastructure.verified-tls.yaml",
+            "infra/cdc-infrastructure/private-sql-check.sh",
+            "infra/cdc-infrastructure/verify-fedora-rpms.sh",
+            "scripts/cdc_infrastructure_records.py",
+            "tests/integration/sqlserver/run.sh",
+            "tests/integration/sqlserver/cdc_infrastructure_secret_gate.py",
+            "tests/test_cdc_infrastructure_secret_gate.py",
+            "tests/test_cdc_host_uid_probe.py",
+            ".github/workflows/cdc-infrastructure.yml",
+            ".github/actions/setup-pinned-uv/action.yml",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(path_match(cdc, path))
+        self.assertFalse(path_match(cdc, "compose.gui.yaml"))
+        self.assertFalse(path_match(native, "compose.cdc.infrastructure.yaml"))
+        for unrelated in (
+            "native/edge/application.py",
+            "native/evaluation/config.toml",
+            "native/telemetry/runtime.py",
+        ):
+            self.assertFalse(path_match(native, unrelated))
 
     def test_existing_focused_workflow_scopes(self):
         """既存の個別受入のパス条件・PR限定・手動・定期を維持する。"""
@@ -152,6 +227,46 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertIn("gitleaks git --redact=100", command_text)
         self.assertIn("gitleaks dir --redact=100", command_text)
         self.assertIn("scripts/check-source.py --history", command_text)
+
+    def test_inline_json_check_rejects_invalid_json(self):
+        """CIの実コードで、隠しJSONまで読み、異常値を表示せず失敗。"""
+        steps = definition(STATIC)["jobs"]["source"]["steps"]
+        run = next(
+            s["run"]
+            for s in steps
+            if "JSON files checked." in s.get("run", "")
+        )
+        snippet = run.split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            hidden = root / ".hidden"
+            hidden.mkdir()
+            source = hidden / "sample.JSON"
+            ignored = root / ".git"
+            ignored.mkdir()
+            (ignored / "mock.json").write_text("ignored invalid")
+            for fixture, success in (
+                ('{"fixture": 1}', True),
+                ('{"fixture": NaN}', False),
+                ('{"fixture":', False),
+            ):
+                source.write_text(fixture)
+                result = subprocess.run(
+                    [sys.executable, "-c", snippet],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode == 0, success)
+                if success:
+                    self.assertEqual(
+                        result.stdout, "PASS: 1 JSON files checked.\n"
+                    )
+                else:
+                    self.assertEqual(
+                        result.stderr, "FAIL: JSON source syntax.\n"
+                    )
 
     def test_verified_and_poc_tls_stay_a_single_matrix(self):
         """二方式の実受入と、verified側だけの固定イメージスキャン。"""

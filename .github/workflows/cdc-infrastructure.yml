@@ -3,8 +3,22 @@ name: CDC基盤 KafkaとConnectの隔離受入
 on:  # yamllint disable-line rule:truthy
   push:
     branches: [main]
+    paths: &cdc_infra_paths
+      - .github/workflows/cdc-infrastructure.yml
+      - .github/actions/setup-pinned-uv/**
+      - .dockerignore
+      - compose.cdc.infrastructure*.yaml
+      - infra/cdc-infrastructure/**
+      - scripts/cdc_infrastructure*.py
+      - scripts/cdc_sql_contract.py
+      - tests/test_cdc_infrastructure*.py
+      - tests/test_cdc_host_uid_probe.py
+      - tests/integration/sqlserver/**
+      - '!**/*.md'
+      - '!**/*.mdx'
   pull_request:
     branches: [main]
+    paths: *cdc_infra_paths
 
 permissions:
   contents: read

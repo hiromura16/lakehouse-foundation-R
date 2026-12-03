@@ -75,7 +75,38 @@ jobs:
         tar -xzf "$tools/gitleaks.tar.gz" -C "$tools" gitleaks
         printf '%s\n' "$tools" "$tools/shellcheck-v0.11.0" >> "$GITHUB_PATH"
     - name: Check every YAML, JSON and shell source including hidden directories
-      run: python scripts/check_ci_sources.py
+      run: |
+        python scripts/check_ci_sources.py
+        python - <<'PY'
+        import json
+        import os
+        from pathlib import Path
+
+        def unreadable(error):
+            raise error
+
+        def invalid_constant(_):
+            raise ValueError("invalid JSON constant")
+
+        count = 0
+        try:
+            for current, folders, names in os.walk(".", onerror=unreadable):
+                folders[:] = [name for name in folders if name != ".git"]
+                for name in names:
+                    if Path(name).suffix.lower() != ".json":
+                        continue
+                    source = Path(current) / name
+                    if source.is_symlink():
+                        raise ValueError("JSON symlink")
+                    json.loads(
+                        source.read_text(encoding="utf-8"),
+                        parse_constant=invalid_constant,
+                    )
+                    count += 1
+        except (OSError, ValueError):
+            raise SystemExit("FAIL: JSON source syntax.") from None
+        print(f"PASS: {count} JSON files checked.")
+        PY
     - name: Scan complete target history and current files with Gitleaks
       # HEADの全祖先を検査する。PR差分限定でも別のローカル枝全体でもない。
       # 値を全redactし、秘密値を含み得るreport/artifactは作成しない。
