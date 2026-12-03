@@ -358,6 +358,10 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertEqual(set(jobs), {"isolated"})
         job = jobs["isolated"]
         self.assertIn("github.ref == 'refs/heads/main'", job["if"])
+        self.assertEqual(
+            job["timeout-minutes"],
+            "${{ startsWith(inputs.suite, 'full-') && 60 || 15 }}",
+        )
         self.assertNotIn("strategy", job)
         self.assertNotIn("continue-on-error", job)
         steps = [step.get("run", "") for step in job["steps"]]
