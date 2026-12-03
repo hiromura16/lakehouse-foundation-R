@@ -15,7 +15,6 @@ HEALTH_TARGETS = (
     "prometheus",
     "catalog",
     "browser",
-    "n8n",
     "openobserve",
     "explorer",
     "influxdb",
@@ -54,11 +53,11 @@ def verify_observe_board(directory, port):
 
 
 def verify(directory, port):
-    """未認証の3入口を拒否し、認証付きの9つの疎通先を確認する。"""
+    """未認証の2入口を拒否し、認証付きの8つの疎通先を確認する。"""
     account = json.loads((directory / "operator.json").read_text())
     raw = (account["user"] + ":" + account["password"]).encode()
     auth = {"Authorization": "Basic " + base64.b64encode(raw).decode()}
-    for offset in (0, 1, 3):
+    for offset in (0, 3):
         address = f"http://127.0.0.1:{port + offset}/"
         try:
             with urlopen(address, timeout=10):
@@ -77,7 +76,7 @@ def verify(directory, port):
             Request(origin + path, headers=auth), timeout=10
         ) as reply:
             assert "Foundation R" in reply.read().decode(), path
-    print("運用ツールの401認証、9件の疎通、ポータルと資料を確認しました。")
+    print("運用ツールの401認証、8件の疎通、ポータルと資料を確認しました。")
 
 
 if __name__ == "__main__":

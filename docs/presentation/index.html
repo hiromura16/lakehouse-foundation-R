@@ -212,10 +212,8 @@
       <p class="lead">運用ポータルで応答を確認し、作業に合うツールへ移動する。</p>
       <div class="slide-body figure-layout">
         <dl class="definition-list">
-          <div><dt>n8n</dt><dd>定型通知やAPI連携。まず同梱の読取ヘルス確認を手動で試す。</dd></div>
           <div><dt>OpenObserve</dt><dd>Rust製の調査基盤。転送した状態指標をPromQLで探し、グラフも設定できる。</dd></div>
           <div><dt>InfluxDB 3・Explorer</dt><dd>測定点を時間で絞り、SQLとチャートで原因を探る。</dd></div>
-          <div><dt>通信の分離</dt><dd>n8nからは固定の読取ゲートへ。S3、カタログDB、Blackboxへ直接接続させない。</dd></div>
         </dl>
         <figure>
           <a href="../native/images/operations-portal.png"><img src="../native/images/operations-portal.png" width="1320" height="1031" alt="合成環境の運用ポータル。監視、調査、自動化、時系列検索への入口を表示"></a>
@@ -364,7 +362,7 @@
             <tr><th scope="row">配備と通信</th><td>Dokploy、Docker Compose、BuildKit、Cloudflare Tunnel・Access</td><td><a href="#dokploy">配備</a> · <a href="#proxy">企業プロキシ</a></td></tr>
             <tr><th scope="row">原本保全と変換</th><td>Python / SQL、DuckDB、SeaweedFS、PyIceberg、Lakekeeper、PostgreSQL</td><td><a href="#data-layers">原本と集計</a> · <a href="#iceberg">公開世代</a></td></tr>
             <tr><th scope="row">業務閲覧とAI</th><td>Gold読取API、Streamlit、LangChain Core、MCP</td><td><a href="#data-browser">業務画面</a> · <a href="#ai-access">AIと読取</a></td></tr>
-            <tr><th scope="row">運用・調査と自動化</th><td>Blackbox、Prometheus、Grafana、OpenObserve、n8n、InfluxDB 3、Explorer</td><td><a href="#monitoring">監視</a> · <a href="#operations-tools">運用ツール</a></td></tr>
+            <tr><th scope="row">運用・調査と自動化</th><td>Blackbox、Prometheus、Grafana、OpenObserve、InfluxDB 3、Explorer</td><td><a href="#monitoring">監視</a> · <a href="#operations-tools">運用ツール</a></td></tr>
             <tr><th scope="row">比較と拡張</th><td>DataFusion、RustFS、RisingWave、GreptimeDB、Sail、Ballista、Comet</td><td><a href="#compute">計算</a> · <a href="#alternatives">選択肢</a></td></tr>
           </tbody>
         </table>
@@ -531,8 +529,8 @@
       <div class="slide-body">
         <ol class="proof-track" aria-label="元環境の保全、別ボリュームで起動、再開判定">
           <li><strong>前版を停止して保全</strong><span>14ボリュームと設定のSHAを保存</span></li>
-          <li><strong>2つのDBを隔離展開</strong><span>カタログDB・n8n用DBを18.7で起動</span></li>
-          <li><strong>照合できたら再開</strong><span>Gold、Raw、S3参照、n8nを確認</span></li>
+          <li><strong>DBを隔離展開</strong><span>カタログDBを18.7で起動</span></li>
+          <li><strong>照合できたら再開</strong><span>Gold、Raw、S3参照を確認</span></li>
         </ol>
         <div class="metrics" aria-label="更新の前後で一致した観測値">
           <div><strong>14<span>行</span></strong><p>日次生産と固定した公開世代</p></div>

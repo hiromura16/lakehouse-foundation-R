@@ -31,7 +31,6 @@
 | Debezium、Redpanda | 外部Debeziumは設置先の採用版。Redpanda 26.3.1は隔離試験のみ | [SQL Server connector](https://debezium.io/documentation/reference/stable/connectors/sqlserver.html) · [Redpanda単一broker](https://docs.redpanda.com/labs/docker-compose/single-broker/) · [Redpanda 26.3のライセンス](https://docs.redpanda.com/streaming/current/get-started/licensing/overview/) |
 | Streamlit、NGINX | 1.67.0、1.30.8 | [Streamlitの表](https://docs.streamlit.io/develop/api-reference/data/st.dataframe) · [NGINXのBasic認証](https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html) · [WebSocket中継](https://nginx.org/en/docs/http/websocket.html) |
 | LangChain Core | 1.7.6 | [Tools](https://docs.langchain.com/oss/python/langchain/tools) |
-| n8n | 2.49.5 | [Docker Compose](https://docs.n8n.io/deploy/host-n8n/install-options/use-a-cloud-provider/use-docker-compose) · [SSRF保護](https://docs.n8n.io/deploy/host-n8n/configure-n8n/security/enable-ssrf-protection) · [Sustainable Use License](https://docs.n8n.io/n8n-community-license) · [2.49.5の変更](https://github.com/n8n-io/n8n/releases/tag/n8n%402.49.5) |
 | OpenObserve | 1.2.0 | [Prometheus remote write](https://openobserve.ai/docs/ingestion/metrics/prometheus/) · [ダッシュボード](https://openobserve.ai/docs/user-guide/analytics/dashboards/) |
 | InfluxDB 3 Core、Explorer | 3 Coreはdigest固定、Explorer 1.12.0 | [管理用トークン](https://docs.influxdata.com/influxdb3/core/admin/tokens/admin/preconfigured/) · [SQL API](https://docs.influxdata.com/influxdb3/core/query-data/execute-queries/) · [Explorer](https://docs.influxdata.com/influxdb3/explorer/) |
 
@@ -44,7 +43,6 @@
 | OpenObserve OSS | Rust、TypeScript | AGPL-3.0。メトリクスを別の調査画面でも検索する用途で追加できます。 [公式ソース](https://github.com/openobserve/openobserve#license) |
 | InfluxDB 3 Core | Rust | MITまたはApache-2.0。 [公式ソース](https://github.com/influxdata/influxdb#license) |
 | InfluxDB 3 Explorer 1.12.0 | タイムシリーズのWeb画面 | 採用したDockerイメージの `/app-root/license.txt` に専用Software License Agreementを同梱。利用前に組織で契約条件を確認します。 [Explorerの公式配布手順](https://docs.influxdata.com/influxdb3/explorer/install/) |
-| n8n Community | Node.js、TypeScript | ソース公開のSustainable Use License。自組織内の利用、提供や再配布の条件を公式文書で確認します。 [ライセンス本文](https://github.com/n8n-io/n8n/blob/master/LICENSE.md) · [用途別案内](https://docs.n8n.io/n8n-community-license) |
 | RustFS 1.0.7 | Rust | Apache-2.0。 [公式リリース](https://github.com/rustfs/rustfs/releases/tag/1.0.7) · [S3互換性](https://docs.rustfs.com/en/reference/s3-compatibility) |
 | Nisshi 0.8.2 | Rust | Apache-2.0。 [公式リリース](https://github.com/nisshi-io/solace-nisshi/releases/tag/v0.8.2) · [Kafka互換性](https://docs.nisshi.io/docs/compatibility) |
 | Redpanda 26.3.1 Community | C++ | 提供元の専用ライセンス。26.3.1以降のブローカー本体はソース非公開で、無償枠は組織全体で合計50コアです。同梱の隔離試験は固定版イメージを各環境で取得します。 [変更の公式発表](https://www.redpanda.com/blog/r2-the-engine-of-engines) · [契約本文](https://docs.redpanda.com/streaming/current/get-started/licensing/redpanda-community-edition-license/) |

@@ -37,7 +37,7 @@ PUBLISH = {
     "compose.tools.yaml": {
         "openobserve": [(18508, 5080)],
         "influxdb3": [(18510, 8181)],
-        "tools-portal": [(18506, 8060), (18507, 8061), (18509, 8062)],
+        "tools-portal": [(18506, 8060), (18509, 8062)],
     },
     "compose.alerting.yaml": {},
 }

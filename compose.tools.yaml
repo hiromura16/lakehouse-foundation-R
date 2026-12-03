@@ -4,75 +4,6 @@ x-tool-logging: &tool-logging
   options: {max-size: 10m, max-file: '3'}
 
 services:
-  tools-db:
-    networks:
-      automation_db: {}
-    image: postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
-    environment:
-      POSTGRES_DB: automation
-      POSTGRES_USER: automation
-      POSTGRES_PASSWORD: ${TOOLS_DB_PASSWORD:?追加ツールの専用設定を生成してください}
-    volumes:
-      - tools-db:/var/lib/postgresql
-    healthcheck:
-      test: [CMD, pg_isready, -U, automation, -d, automation]
-      interval: 5s
-      timeout: 3s
-      retries: 24
-    restart: unless-stopped
-    mem_limit: 256m
-    logging: *tool-logging
-
-  n8n:
-    networks:
-      automation_db: {}
-      automation_apps: {}
-    image: ${COMPOSE_PROJECT_NAME:-lakehouse-r}-n8n
-    pull_policy: build
-    build:
-      context: .
-      dockerfile: native/Dockerfile.configured
-      target: n8n
-      args:
-        N8N_IMAGE_REPO: ${N8N_IMAGE_REPO:-ghcr.io/n8n-io/n8n}
-    environment:
-      DB_TYPE: postgresdb
-      DB_POSTGRESDB_HOST: tools-db
-      DB_POSTGRESDB_DATABASE: automation
-      DB_POSTGRESDB_USER: automation
-      DB_POSTGRESDB_PASSWORD: ${TOOLS_DB_PASSWORD:?追加ツールの専用設定を生成してください}
-      N8N_ENCRYPTION_KEY: ${TOOLS_N8N_KEY:?追加ツールの専用設定を生成してください}
-      N8N_EDITOR_BASE_URL: ${TOOLS_N8N_URL:-http://localhost:18507/}
-      N8N_WEBHOOK_URL: ${TOOLS_N8N_URL:-http://localhost:18507/}
-      N8N_PROXY_HOPS: ${TOOLS_N8N_PROXY_HOPS:-1}
-      N8N_SECURE_COOKIE: ${TOOLS_SECURE_COOKIES:-false}
-      N8N_DIAGNOSTICS_ENABLED: 'false'
-      N8N_PERSONALIZATION_ENABLED: 'false'
-      N8N_VERSION_NOTIFICATIONS_ENABLED: 'false'
-      N8N_COMMUNITY_PACKAGES_ENABLED: 'false'
-      N8N_BLOCK_ENV_ACCESS_IN_NODE: 'true'
-      N8N_SSRF_PROTECTION_ENABLED: 'true'
-      N8N_SSRF_BLOCKED_IP_RANGES: default,100.64.0.0/10
-      # 同梱フローが参照する固定の内部宛先だけを明示する。
-      N8N_SSRF_ALLOWED_HOSTNAMES: lakehouse
-      EXECUTIONS_DATA_PRUNE: 'true'
-      EXECUTIONS_DATA_MAX_AGE: '168'
-      GENERIC_TIMEZONE: Asia/Tokyo
-      TZ: Asia/Tokyo
-    volumes:
-      - tools-n8n:/home/node/.n8n
-    depends_on:
-      tools-db:
-        condition: service_healthy
-    healthcheck:
-      test: [CMD, node, -e, "fetch('http://127.0.0.1:5678/healthz/readiness').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-      interval: 10s
-      timeout: 5s
-      retries: 24
-    restart: unless-stopped
-    mem_limit: 1024m
-    logging: *tool-logging
-
   openobserve:
     networks:
       tools_apps: {}
@@ -209,7 +140,6 @@ services:
   tools-portal:
     networks:
       tools_apps: {}
-      automation_apps: {}
     image: ${COMPOSE_PROJECT_NAME:-lakehouse-r}-tools-portal
     pull_policy: build
     build:
@@ -228,7 +158,6 @@ services:
     secrets: [tools-htpasswd]
     ports:
       - ${LAKEHOUSE_BIND_IP:-127.0.0.1}:${TOOLS_PORT:-18506}:8060
-      - ${LAKEHOUSE_BIND_IP:-127.0.0.1}:${TOOLS_N8N_PORT:-18507}:8061
       - ${LAKEHOUSE_BIND_IP:-127.0.0.1}:${TOOLS_EXPLORER_PORT:-18509}:8062
     healthcheck:
       test: [CMD, wget, -Y, 'off', -q, -O, /dev/null, "http://127.0.0.1:8060/_health"]
@@ -239,15 +168,9 @@ services:
     mem_limit: 96m
     logging: *tool-logging
 
-  read-api:
-    networks:
-      automation_apps:
-        aliases: [lakehouse]
-
   health-relay:
     networks:
       tools_apps: {}
-      automation_apps: {}
 
   prometheus:
     build:
@@ -255,9 +178,6 @@ services:
         TOOL_TARGETS: '1'
 
 networks:
-  automation_db:
-    internal: true
-  automation_apps:
   tools_apps:
 
 configs:
@@ -265,7 +185,7 @@ configs:
     content: |
       {"grafana":${LAKEHOUSE_GRAFANA_PORT:-18501},"lakehouse":${LAKEHOUSE_API_PORT:-18502},
        "browser":${LAKEHOUSE_BROWSER_PORT:-18503},"catalog":${LAKEHOUSE_CATALOG_PORT:-18504},
-       "prometheus":${LAKEHOUSE_PROMETHEUS_PORT:-18505},"n8n":${TOOLS_N8N_PORT:-18507},
+       "prometheus":${LAKEHOUSE_PROMETHEUS_PORT:-18505},
        "openobserve":${TOOLS_OBSERVE_PORT:-18508},"explorer":${TOOLS_EXPLORER_PORT:-18509},
        "influxdb":${TOOLS_INFLUX_PORT:-18510}}
   observe-forward:
@@ -296,8 +216,6 @@ secrets:
     file: ${TOOLS_HTPASSWD:?追加ツールの専用設定を生成してください}
 
 volumes:
-  tools-db:
-  tools-n8n:
   tools-observe:
   tools-influx:
   tools-explorer:
