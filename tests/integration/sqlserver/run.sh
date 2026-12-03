@@ -59,6 +59,11 @@ trap 'exit 143' TERM
 tls_mode=verified
 if [[ "$mode" == cdc-infrastructure ]]; then
   tls_mode="${CDC_INFRA_FIXTURE_TLS:-verified}"
+  scope="${CDC_INFRA_FIXTURE_SCOPE:-full}"
+  case "$scope:$tls_mode" in
+    smoke:poc|full:verified|full:poc) ;;
+    *) echo 'CDC_INFRA_BAD_SCOPE' >&2; exit 1 ;;
+  esac
 fi
 case "$tls_mode" in
   poc)
@@ -135,9 +140,10 @@ if [[ "$mode" == cdc-infrastructure ]]; then
     GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
     RUNNER_OS="$RUNNER_OS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
     GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
+    GITHUB_REF="$GITHUB_REF" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
     CDC_INFRA_ARCHIVES_DIR="${CDC_INFRA_ARCHIVES_DIR:?CDC_INFRA_ARCHIVES_REQUIRED}" \
     "$check_python" "$fixture/cdc_infrastructure_acceptance.py" \
-    "$stage" "${BASH_REMATCH[1]}" "$site" "$tls_mode"
+    "$stage" "${BASH_REMATCH[1]}" "$site" "$tls_mode" "$scope"
   exit 0
 fi
 entry=acceptance.py

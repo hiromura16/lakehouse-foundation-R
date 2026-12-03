@@ -346,13 +346,24 @@ class TriggerBoundaryTest(unittest.TestCase):
                         result.stderr, "FAIL: JSON source syntax.\n"
                     )
 
-    def test_verified_and_poc_tls_stay_in_a_single_job(self):
-        """二方式を一つのジョブに保ち、不変イメージの検査を一度だけ行う。"""
-        jobs = definition("cdc-infrastructure")["jobs"]
+    def test_cdc_smoke_is_default_and_full_acceptance_is_explicit(self):
+        """自動実行の短縮範囲と手動の完全受入を確認する。"""
+        workflow = definition("cdc-infrastructure")
+        choices = workflow["on"]["workflow_dispatch"]["inputs"]["suite"]
+        self.assertEqual(choices["default"], "smoke")
+        self.assertEqual(
+            choices["options"], ["smoke", "full-verified", "full-poc"]
+        )
+        jobs = workflow["jobs"]
         self.assertEqual(set(jobs), {"isolated"})
         job = jobs["isolated"]
-        self.assertEqual(job["name"], "isolated")
+        self.assertIn("github.ref == 'refs/heads/main'", job["if"])
+        self.assertEqual(
+            job["timeout-minutes"],
+            "${{ startsWith(inputs.suite, 'full-') && 60 || 15 }}",
+        )
         self.assertNotIn("strategy", job)
+        self.assertNotIn("continue-on-error", job)
         steps = [step.get("run", "") for step in job["steps"]]
         self.assertEqual(
             sum("cdc_infrastructure_image_gate" in s for s in steps), 1
@@ -363,30 +374,43 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertEqual(
             sum("run.sh --cdc-infrastructure" in s for s in steps), 1
         )
+        acceptance = next(
+            step
+            for step in job["steps"]
+            if "run.sh --cdc-infrastructure" in step.get("run", "")
+        )
+        self.assertEqual(
+            acceptance["env"],
+            {"CDC_INFRA_FIXTURE_SUITE": "${{ inputs.suite || 'smoke' }}"},
+        )
 
-    def test_full_modes_stop_on_failure_or_residual_state(self):
-        """実ワークフローを固定モックで起動し、直列進行・停止を検査する。"""
+    def test_requested_cdc_scope_rejects_failure_or_residual_state(self):
+        """実ワークフローで指定した受入だけが一度動くことを確認する。"""
         steps = definition("cdc-infrastructure")["jobs"]["isolated"]["steps"]
         run = next(
             s["run"]
             for s in steps
             if "run.sh --cdc-infrastructure" in s.get("run", "")
         )
-        for case, expected in (
-            ("ok", ["verified", "poc"]),
-            ("failed", ["verified"]),
-            ("residual", ["verified"]),
-            ("inspect-error", []),
-            ("stale-alias", []),
-            ("wrong-alias", ["verified"]),
-            ("wrong-oci-id", ["verified"]),
-            ("typed-manifest", ["verified"]),
-            ("alias-inspect-error", ["verified"]),
-            ("alias-remove-error", ["verified"]),
-            ("alias-stuck", ["verified"]),
+        for suite, case, expected in (
+            ("smoke", "ok", [("poc", "smoke")]),
+            ("full-verified", "ok", [("verified", "full")]),
+            ("full-poc", "ok", [("poc", "full")]),
+            ("invalid", "invalid-suite", []),
+            ("smoke", "unexpected-alias", [("poc", "smoke")]),
+            ("smoke", "failed", [("poc", "smoke")]),
+            ("full-poc", "residual", [("poc", "full")]),
+            ("full-verified", "inspect-error", []),
+            ("full-verified", "stale-alias", []),
+            ("full-verified", "wrong-alias", [("verified", "full")]),
+            ("full-verified", "wrong-oci-id", [("verified", "full")]),
+            ("full-verified", "typed-manifest", [("verified", "full")]),
+            ("full-verified", "alias-inspect-error", [("verified", "full")]),
+            ("full-verified", "alias-remove-error", [("verified", "full")]),
+            ("full-verified", "alias-stuck", [("verified", "full")]),
         ):
             with (
-                self.subTest(case=case),
+                self.subTest(suite=suite, case=case),
                 tempfile.TemporaryDirectory() as directory,
             ):
                 root = Path(directory)
@@ -420,13 +444,17 @@ class TriggerBoundaryTest(unittest.TestCase):
                     "set -eu\n"
                     'test "$1" = --cdc-infrastructure\n'
                     'test -d "$TMPDIR"\n'
-                    'printf "%s %s\\n" "$CDC_INFRA_FIXTURE_TLS" "$TMPDIR" '
+                    'printf "%s %s %s\\n" "$CDC_INFRA_FIXTURE_TLS" '
+                    '"$CDC_INFRA_FIXTURE_SCOPE" "$TMPDIR" '
                     '>> "$RUNNER_TEMP/modes"\n'
                     '[[ "$CASE" != failed ]] || exit 19\n'
                     'if [[ "$CASE" == residual ]]; '
                     'then touch "$RUNNER_TEMP/residual"; fi\n'
-                    'touch "$RUNNER_TEMP/kafka.alias" '
-                    '"$RUNNER_TEMP/connect.alias"\n',
+                    'if [[ "$CDC_INFRA_FIXTURE_SCOPE" == full || '
+                    '"$CASE" == unexpected-alias ]]; then\n'
+                    '  touch "$RUNNER_TEMP/kafka.alias" '
+                    '"$RUNNER_TEMP/connect.alias"\n'
+                    "fi\n",
                     encoding="utf-8",
                 )
                 for name, body in (
@@ -488,6 +516,7 @@ esac""",
                     env={
                         "PATH": f"{commands}{os.pathsep}{os.defpath}",
                         "CASE": case,
+                        "CDC_INFRA_FIXTURE_SUITE": suite,
                         "RUNNER_TEMP": str(root),
                         "CDC_INFRA_ARCHIVES_DIR": str(root),
                     },
@@ -505,16 +534,27 @@ esac""",
                         else []
                     )
                 ]
-                self.assertEqual([mode for mode, _ in called], expected)
-                self.assertEqual(
-                    len({directory for _, directory in called}), len(called)
-                )
+                self.assertEqual([entry[:2] for entry in called], expected)
+                for mode, _, scratch in called:
+                    path = Path(scratch)
+                    self.assertEqual(path.parent, root)
+                    self.assertTrue(path.name.startswith(f"cdc-sql-{mode}."))
                 self.assertEqual(result.returncode == 0, case == "ok")
                 self.assertNotIn("residual-id", result.stdout + result.stderr)
+                self.assertEqual(
+                    "CDC_INFRA_MODE_COMPLETE=" in result.stdout,
+                    case == "ok",
+                )
+                if case == "invalid-suite":
+                    self.assertIn("CDC_INFRA_BAD_SUITE", result.stderr)
                 if case in ("residual", "inspect-error"):
-                    phase = "after" if case == "residual" else "before"
                     self.assertIn(
-                        f"CDC_INFRA_SCOPE_NOT_EMPTY=verified:{phase}",
+                        "CDC_INFRA_SCOPE_NOT_EMPTY="
+                        + (
+                            "poc:after"
+                            if case == "residual"
+                            else "verified:before"
+                        ),
                         result.stderr,
                     )
                 if case in (
@@ -541,3 +581,9 @@ esac""",
                     self.assertTrue((root / "connect.alias").exists())
                 if case == "ok":
                     self.assertFalse(list(root.glob("*.alias")))
+                if case == "unexpected-alias":
+                    self.assertIn(
+                        "CDC_INFRA_OCI_ALIAS_SCOPE_FAILED=poc:after",
+                        result.stderr,
+                    )
+                    self.assertTrue((root / "kafka.alias").exists())

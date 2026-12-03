@@ -35,6 +35,7 @@ CONNECT_LOG_CHECKPOINTS = {
     "after_archive_start",
     "before_final_down",
 }
+SMOKE_CONNECT_LOG_CHECKPOINTS = {"before_register", "before_final_down"}
 INITIALIZATION_FIELDS = {
     "stdout_match",
     "stderr_match",
@@ -143,16 +144,23 @@ class SecretAudit:
             for part, count in observations.items():
                 self.rest_methods[verb][part] += count
 
-    def completeness(self):
-        """全種類の測定を通らない実行を合格にしない。"""
+    def completeness(self, *, smoke=False):
+        """受入範囲に必要なREST、ログ、観測面を照合する。"""
         if not all(
             all(sides.values()) for sides in self.rest_methods.values()
         ):
             raise SyntheticSecretFound(
                 "SYNTHETIC_REST_REQUEST_OR_RESPONSE_MISSING"
             )
-        if self.connect_logs.keys() != CONNECT_LOG_CHECKPOINTS:
+        checkpoints = (
+            SMOKE_CONNECT_LOG_CHECKPOINTS if smoke else CONNECT_LOG_CHECKPOINTS
+        )
+        if self.connect_logs.keys() != checkpoints:
             raise SyntheticSecretFound("SYNTHETIC_LOG_CHECKPOINT_MISSING")
+        if smoke:
+            if any(self.matches.values()):
+                raise SyntheticSecretFound("SYNTHETIC_PRIVATE_VALUE_FOUND")
+            return
         for phase, counters in self.by_phase.items():
             fields = (
                 INITIALIZATION_FIELDS if phase == "initialization" else FIELDS

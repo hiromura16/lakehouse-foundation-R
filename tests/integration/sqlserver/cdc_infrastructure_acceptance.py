@@ -144,7 +144,7 @@ def stage(name):
 
 
 def hosted():
-    """同repoのhosted Push/PR以外には、SQLに接続する前に拒否する。"""
+    """許可した同repoの使い捨てrunnerだけがSQLへ接続する。"""
     if not hosted_fixture(os.environ):
         raise FixtureError("CDC_INFRA_HOSTED_ONLY")
 
@@ -1247,6 +1247,8 @@ def verify_host_uid_boundary(runtime):
         "GITHUB_REPOSITORY",
         "GITHUB_EVENT_NAME",
         "GITHUB_EVENT_PATH",
+        "GITHUB_REF",
+        "GITHUB_WORKFLOW_REF",
         *(
             "CDC_INFRA_" + service + "_CI_IMAGE_" + field
             for service in ("KAFKA", "CONNECT")
@@ -1389,7 +1391,7 @@ def inspect_and_top(container, component):
     check(process_argv_rows(processes), "SYNTHETIC_CONTAINER_TOP_INVALID")
 
 
-def verify(stage_dir, port, site, directory, *, poc=False):
+def verify(stage_dir, port, site, directory, *, poc, scope):
     """公開する合成CIログを先に照合してからランナーへ渡す。"""
     global ACTIVE_SECRET_AUDIT
     fixture_passwords = {
@@ -1416,11 +1418,15 @@ def verify(stage_dir, port, site, directory, *, poc=False):
                 fixture,
                 trust_password,
                 poc=poc,
+                scope=scope,
             )
-            print(
-                "CDC_INFRA_SYNTHETIC_FINGERPRINTS=" + audit.fingerprints(),
-                flush=True,
-            )
+            if scope == "smoke":
+                audit.completeness(smoke=True)
+            else:
+                print(
+                    "CDC_INFRA_SYNTHETIC_FINGERPRINTS=" + audit.fingerprints(),
+                    flush=True,
+                )
             stage("FIXTURE_PASS")
     except SyntheticSecretFound:
         raise FixtureError("SYNTHETIC_PRIVATE_GATE_FAILED") from None
@@ -1433,10 +1439,20 @@ def verify(stage_dir, port, site, directory, *, poc=False):
         )
 
 
+def prove_poc_stream(runtime, writer):
+    """初期イベントの到着後にSQLへ1件追加し、Kafkaの変更を照合する。"""
+    expected = [(FIXTURE_IDS[0], "r", None, "cdc-infrastructure snapshot")]
+    assert_events(runtime, expected)
+    key = FIXTURE_IDS[1]
+    value = "cdc-infrastructure smoke insert"
+    product(writer, "insert", key, value)
+    assert_events(runtime, [*expected, (key, "c", None, value)])
+
+
 def verify_runtime(
-    stage_dir, port, site, directory, fixture, trust_password, *, poc
+    stage_dir, port, site, directory, fixture, trust_password, *, poc, scope
 ):
-    """専用合成SQLで登録、実変更、TLS、復旧の従来ゲートを維持する。"""
+    """共通の起動・片付けの間で、指定範囲の実SQL受入を行う。"""
     admin, reader, writer, sibling, capture_jobs = fixture
     stage("ARCHIVE_EXPECTED_EVIDENCE")
     found = archives(directory)
@@ -1488,6 +1504,12 @@ def verify_runtime(
                 )
             ),
         )
+        if scope == "smoke":
+            phase = "POC_SMOKE_KAFKA_INSERT"
+            stage(phase)
+            prove_poc_stream(runtime, writer)
+            stage("POC_SMOKE_PASS")
+            return
         stage("REGISTERED_CONNECT_READY_BEFORE_HOST_UID_PROBE")
         phase = "HOST_UID_METADATA_PROBE"
         stage(phase)
@@ -1680,8 +1702,13 @@ def verify_runtime(
 def main():
     """静的診断だけを出力し、scriptの引数は自動生成された合成場所に限る。"""
     hosted()
-    check(len(sys.argv) == 5 and sys.argv[4] in {"verified", "poc"})
-    directory, port, site = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+    check(len(sys.argv) == 6)
+    stage_path, port, site, tls, scope = sys.argv[1:]
+    check(
+        (scope, tls)
+        in {("smoke", "poc"), ("full", "verified"), ("full", "poc")}
+    )
+    directory = Path(stage_path)
     check(
         directory.is_dir()
         and port.isdecimal()
@@ -1696,7 +1723,8 @@ def main():
         port,
         site,
         Path(os.environ["CDC_INFRA_ARCHIVES_DIR"]),
-        poc=sys.argv[4] == "poc",
+        poc=tls == "poc",
+        scope=scope,
     )
 
 

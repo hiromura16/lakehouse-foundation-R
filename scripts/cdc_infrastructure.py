@@ -320,9 +320,18 @@ def hosted_fixture(environment):
         != "hiromura16/lakehouse-foundation-r"
     ):
         return False
-    if environment.get("GITHUB_EVENT_NAME") == "push":
+    event_name = environment.get("GITHUB_EVENT_NAME")
+    if event_name == "push":
         return True
-    if environment.get("GITHUB_EVENT_NAME") != "pull_request":
+    if event_name == "workflow_dispatch":
+        # 手動の全検査も、mainに置いた専用Actionsファイルから実行する。
+        return (
+            environment.get("GITHUB_REF") == "refs/heads/main"
+            and environment.get("GITHUB_WORKFLOW_REF", "").casefold()
+            == "hiromura16/lakehouse-foundation-r/.github/workflows/"
+            "cdc-infrastructure.yml@refs/heads/main"
+        )
+    if event_name != "pull_request":
         return False
     event = json.loads(Path(environment["GITHUB_EVENT_PATH"]).read_bytes())
     return (
