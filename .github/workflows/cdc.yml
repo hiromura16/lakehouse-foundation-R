@@ -3,10 +3,27 @@ name: 外部CDCの隔離受入
 on:  # yamllint disable-line rule:truthy
   push:
     branches: [main]
-    paths: ['compose*.yaml', 'native/**', 'infra/cdc/**', 'tests/integration/native/**', '.github/workflows/cdc.yml', '.github/actions/setup-pinned-uv/action.yml']
+    paths: &external_cdc_paths
+      - 'compose*.yaml'
+      - native/**
+      - infra/cdc/**
+      - tests/integration/native/**
+      - .github/workflows/cdc.yml
+      - .github/workflows/cdc-infrastructure.yml
+      - .github/actions/setup-pinned-uv/**
+      - .dockerignore
+      - compose.cdc.infrastructure*.yaml
+      - infra/cdc-infrastructure/**
+      - scripts/cdc_infrastructure*.py
+      - scripts/cdc_sql_contract.py
+      - tests/test_cdc_infrastructure*.py
+      - tests/test_cdc_host_uid_probe.py
+      - tests/integration/sqlserver/**
+      - '!**/*.md'
+      - '!**/*.mdx'
   pull_request:
     branches: [main]
-    paths: ['compose*.yaml', 'native/**', 'infra/cdc/**', 'tests/integration/native/**', '.github/workflows/cdc.yml', '.github/actions/setup-pinned-uv/action.yml']
+    paths: *external_cdc_paths
   workflow_dispatch:
 
 permissions:

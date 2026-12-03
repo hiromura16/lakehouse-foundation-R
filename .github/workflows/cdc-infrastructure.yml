@@ -36,13 +36,9 @@ jobs:
       github.repository == 'hiromura16/lakehouse-foundation-R' &&
       (github.event_name != 'pull_request' ||
        github.event.pull_request.head.repo.full_name == github.repository)
-    name: ${{ matrix.sql-tls == 'verified' && 'isolated' || 'isolated-poc-tls' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        sql-tls: [verified, poc]
+    name: isolated
     runs-on: ubuntu-26.04
-    timeout-minutes: ${{ matrix.sql-tls == 'verified' && 38 || 27 }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -51,32 +47,7 @@ jobs:
       - name: 不変入力、OCIアーカイブと実JVMを確認
         shell: bash
         run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
-      - name: 実SQLのsnapshotと変更、再起動後の復帰を確認
-        shell: bash
-        env:
-          CDC_INFRA_FIXTURE_TLS: ${{ matrix.sql-tls }}
-        run: |
-          set -Eeuo pipefail
-          runner="$RUNNER_TEMP/cdc-infrastructure-sql-driver"
-          uv venv --python 3.14 "$runner"
-          uv pip sync --python "$runner/bin/python" --require-hashes --only-binary :all: \
-            tests/integration/sqlserver/requirements.lock
-          if [[ "$(id -u)" == 1001 ]]; then
-            bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
-          else
-            # 使い捨てhosted runnerのみ。CLIはUID 1001所有の0600を読み、
-            # Connectコンテナ自体は引き続きイメージ既定の非root UID 1001で動く。
-            sudo -n env -i PATH="$PATH" HOME="$HOME" \
-              GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
-              RUNNER_OS="$RUNNER_OS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
-              GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
-              CDC_INFRA_FIXTURE_TLS="$CDC_INFRA_FIXTURE_TLS" \
-              CDC_INFRA_ARCHIVES_DIR="$CDC_INFRA_ARCHIVES_DIR" \
-              bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
-          fi
-
       - name: SHA-256固定のTrivyとFedora補完で実行イメージを照合
-        if: ${{ matrix.sql-tls == 'verified' }}
         timeout-minutes: 10
         shell: bash
         run: |
@@ -103,3 +74,122 @@ jobs:
             "GITHUB_SHA=$GITHUB_SHA" "CDC_INFRA_ARCHIVES_DIR=$CDC_INFRA_ARCHIVES_DIR" \
             "CDC_TRIVY=$tool/trivy" \
             python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate
+
+      - name: 実SQLの完全受入を検証TLS、PoC TLSの順で実行
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          runner="$RUNNER_TEMP/cdc-infrastructure-sql-driver"
+          uv venv --python 3.14 "$runner"
+          uv pip sync --python "$runner/bin/python" --require-hashes --only-binary :all: \
+            tests/integration/sqlserver/requirements.lock
+
+          # 固定Compose名に別の状態が残っていないことを確認する。
+          # 確認のみ。想定外のリソースをこちらから削除しない。
+          require_clean_scope() {
+            local rows
+            local project=label=com.docker.compose.project=foundation-r-cdc-poc
+            local prefix=foundation-r-cdc-stage3_
+            for kind in network volume; do
+              rows=$(docker --context default "$kind" ls -q --filter "$project") || return 1
+              [[ -z "$rows" ]] || return 1
+            done
+            rows=$(docker --context default container ls -aq \
+              --filter name=foundation-r-sqlserver-) || return 1
+            [[ -z "$rows" ]] || return 1
+            rows=$(docker --context default container ls -aq --filter "$project") || return 1
+            [[ -z "$rows" ]] || return 1
+            for kind in network volume; do
+              rows=$(docker --context default "$kind" ls -q --filter "name=$prefix") || return 1
+              [[ -z "$rows" ]] || return 1
+            done
+            rows=$(docker --context default volume ls -q --filter name=foundation-r-sqlserver-) || return 1
+            [[ -z "$rows" ]] || return 1
+          }
+
+          isolated_oci_aliases() {
+            python3 - "$1" "$CDC_INFRA_ARCHIVES_DIR" <<'PY'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          from scripts.cdc_infrastructure_images import local_tag
+
+
+          def docker(*args):
+              return subprocess.check_output(
+                  ("docker", "--context", "default", "image", *args),
+                  text=True, stderr=subprocess.DEVNULL, timeout=30,
+              ).strip()
+
+
+          def present(alias):
+              return bool(docker("ls", "-q", "--filter", f"reference={alias}"))
+
+
+          phase, directory = sys.argv[1:]
+          try:
+              aliases = []
+              for kind in ("kafka", "connect"):
+                  receipt = Path(directory) / f"{kind}.json"
+                  record = json.loads(receipt.read_bytes())
+                  alias = local_tag(kind, "oci", record["config"])
+                  aliases.append((alias, record["manifest"]))
+              if phase == "after":
+                  # 両方が正しい場合だけ除去する。source/ciタグは残す。
+                  for alias, manifest in aliases:
+                      subprocess.run(
+                          (sys.executable, "scripts/cdc_infrastructure_images.py",
+                           "inspect-local", alias, "--manifest", manifest),
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          timeout=30, check=True,
+                      )
+                  for alias, _ in aliases:
+                      docker("rm", "--no-prune", alias)
+              if any(present(alias) for alias, _ in aliases):
+                  raise ValueError("OCI aliases remain")
+          except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+              sys.exit(1)
+          PY
+          }
+
+          run_mode() {
+            local mode=$1 scratch
+            if ! require_clean_scope; then
+              printf 'CDC_INFRA_SCOPE_NOT_EMPTY=%s:before\n' "$mode" >&2
+              return 1
+            fi
+            if ! isolated_oci_aliases before; then
+              printf 'CDC_INFRA_OCI_ALIAS_SCOPE_FAILED=%s:before\n' "$mode" >&2
+              return 1
+            fi
+            scratch=$(mktemp -d "$RUNNER_TEMP/cdc-sql-${mode}.XXXXXXXX")
+            printf 'CDC_INFRA_MODE_START=%s\n' "$mode"
+            if [[ "$(id -u)" == 1001 ]]; then
+              TMPDIR="$scratch" CDC_INFRA_FIXTURE_TLS="$mode" \
+                bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
+            else
+              # 従来と同じ、使い捨てhosted runner専用の経路。
+              sudo -n env -i PATH="$PATH" HOME="$HOME" \
+                GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+                RUNNER_OS="$RUNNER_OS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+                GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
+                TMPDIR="$scratch" CDC_INFRA_FIXTURE_TLS="$mode" \
+                CDC_INFRA_ARCHIVES_DIR="$CDC_INFRA_ARCHIVES_DIR" \
+                bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
+            fi
+            if ! rmdir -- "$scratch" || ! require_clean_scope; then
+              printf 'CDC_INFRA_SCOPE_NOT_EMPTY=%s:after\n' "$mode" >&2
+              return 1
+            fi
+            if ! isolated_oci_aliases after; then
+              printf 'CDC_INFRA_OCI_ALIAS_SCOPE_FAILED=%s:after\n' "$mode" >&2
+              return 1
+            fi
+            printf 'CDC_INFRA_MODE_COMPLETE=%s\n' "$mode"
+          }
+
+          run_mode verified
+          run_mode poc

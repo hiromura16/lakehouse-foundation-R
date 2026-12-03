@@ -1,6 +1,9 @@
 """Foundation Rの起動境界。テストからGitHubやコンテナへ接続しない。"""
 
+import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -101,6 +104,7 @@ class TriggerBoundaryTest(unittest.TestCase):
         """無関係な文書を除外し、配布物・設定・canaryを外さない。"""
         native = definition("native")["on"]["pull_request"]["paths"]
         cdc = definition("cdc-infrastructure")["on"]["pull_request"]["paths"]
+        external = definition("cdc")["on"]["pull_request"]["paths"]
         for path in (
             "README.md",
             "docs/native/OPERATIONS.md",
@@ -111,6 +115,7 @@ class TriggerBoundaryTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(path_match(native, path))
                 self.assertFalse(path_match(cdc, path))
+                self.assertFalse(path_match(external, path))
         for path in (
             "compose.gui.yaml",
             "compose.alerting.yaml",
@@ -140,8 +145,10 @@ class TriggerBoundaryTest(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertTrue(path_match(cdc, path))
+                self.assertTrue(path_match(native, path))
+                self.assertTrue(path_match(external, path))
         self.assertFalse(path_match(cdc, "compose.gui.yaml"))
-        self.assertFalse(path_match(native, "compose.cdc.infrastructure.yaml"))
+        self.assertTrue(path_match(native, "compose.cdc.infrastructure.yaml"))
         for unrelated in (
             "native/edge/application.py",
             "native/evaluation/config.toml",
@@ -268,25 +275,198 @@ class TriggerBoundaryTest(unittest.TestCase):
                         result.stderr, "FAIL: JSON source syntax.\n"
                     )
 
-    def test_verified_and_poc_tls_stay_a_single_matrix(self):
-        """二方式の実受入と、verified側だけの固定イメージスキャン。"""
+    def test_verified_and_poc_tls_stay_in_a_single_job(self):
+        """二方式を一つのジョブに保ち、不変イメージの検査を一度だけ行う。"""
         jobs = definition("cdc-infrastructure")["jobs"]
         self.assertEqual(set(jobs), {"isolated"})
         job = jobs["isolated"]
-        values = job["strategy"]["matrix"]["sql-tls"]
-        self.assertEqual(values, ["verified", "poc"])
-        steps = job["steps"]
+        self.assertEqual(job["name"], "isolated")
+        self.assertNotIn("strategy", job)
+        steps = [step.get("run", "") for step in job["steps"]]
         self.assertEqual(
-            sum(
-                "run.sh --cdc-infrastructure" in step.get("run", "")
-                for step in steps
-            ),
-            1,
+            sum("cdc_infrastructure_image_gate" in s for s in steps), 1
         )
-        scanners = [
-            step
-            for step in steps
-            if "cdc_infrastructure_image_gate" in step.get("run", "")
-        ]
-        self.assertEqual(len(scanners), 1)
-        self.assertIn("matrix.sql-tls == 'verified'", scanners[0]["if"])
+        self.assertEqual(
+            sum("cdc_infrastructure_images.sh" in s for s in steps), 1
+        )
+        self.assertEqual(
+            sum("run.sh --cdc-infrastructure" in s for s in steps), 1
+        )
+
+    def test_full_modes_stop_on_failure_or_residual_state(self):
+        """実ワークフローを固定モックで起動し、直列進行・停止を検査する。"""
+        steps = definition("cdc-infrastructure")["jobs"]["isolated"]["steps"]
+        run = next(
+            s["run"]
+            for s in steps
+            if "run.sh --cdc-infrastructure" in s.get("run", "")
+        )
+        for case, expected in (
+            ("ok", ["verified", "poc"]),
+            ("failed", ["verified"]),
+            ("residual", ["verified"]),
+            ("inspect-error", []),
+            ("stale-alias", []),
+            ("wrong-alias", ["verified"]),
+            ("wrong-oci-id", ["verified"]),
+            ("typed-manifest", ["verified"]),
+            ("alias-inspect-error", ["verified"]),
+            ("alias-remove-error", ["verified"]),
+            ("alias-stuck", ["verified"]),
+        ):
+            with (
+                self.subTest(case=case),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                root = Path(directory)
+                commands = root / "bin"
+                commands.mkdir()
+                fixture = root / "tests/integration/sqlserver"
+                fixture.mkdir(parents=True)
+                (root / "scripts").mkdir()
+                script = "scripts/cdc_infrastructure_images.py"
+                shutil.copyfile(WORKFLOWS.parents[1] / script, root / script)
+
+                for kind, config, manifest in (
+                    ("kafka", "a", "c"),
+                    ("connect", "b", "d"),
+                ):
+                    manifest_value = "sha256:" + manifest * 64
+                    if case == "typed-manifest" and kind == "connect":
+                        manifest_value = 7
+                    (root / f"{kind}.json").write_text(
+                        json.dumps(
+                            {
+                                "config": "sha256:" + config * 64,
+                                "manifest": manifest_value,
+                            }
+                        ),
+                        encoding="utf-8",
+                    )
+                if case == "stale-alias":
+                    (root / "kafka.alias").touch()
+                (fixture / "run.sh").write_text(
+                    "set -eu\n"
+                    'test "$1" = --cdc-infrastructure\n'
+                    'test -d "$TMPDIR"\n'
+                    'printf "%s %s\\n" "$CDC_INFRA_FIXTURE_TLS" "$TMPDIR" '
+                    '>> "$RUNNER_TEMP/modes"\n'
+                    '[[ "$CASE" != failed ]] || exit 19\n'
+                    'if [[ "$CASE" == residual ]]; '
+                    'then touch "$RUNNER_TEMP/residual"; fi\n'
+                    'touch "$RUNNER_TEMP/kafka.alias" '
+                    '"$RUNNER_TEMP/connect.alias"\n',
+                    encoding="utf-8",
+                )
+                for name, body in (
+                    ("id", "echo 1001"),
+                    ("uv", "exit 0"),
+                    (
+                        "docker",
+                        """set -eu
+[[ "$CASE" != inspect-error ]] || exit 22
+[[ "$1 $2" == "--context default" ]]
+if [[ "$3" != image ]]; then
+  if [[ -f "$RUNNER_TEMP/residual" && "$3" == volume ]]; then
+    echo residual-id
+  fi
+  exit 0
+fi
+case "${!#}" in
+  *-kafka:oci-*) kind=kafka; letter=c; config=a ;;
+  *-connect:oci-*) kind=connect; letter=d; config=b ;;
+  *) exit 23 ;;
+esac
+printf -v digits '%064d' 0
+ref="foundation-r-cdc-stage3-$kind:oci-${digits//0/$config}"
+[[ "${!#}" == "$ref" || "${!#}" == "reference=$ref" ]]
+tag="$RUNNER_TEMP/$kind.alias"
+case "$4" in
+  ls) if [[ -f "$tag" ]]; then echo alias-id; fi ;;
+  inspect)
+    [[ -f "$tag" && "$CASE" != alias-inspect-error ]]
+    [[ "$5 $6" == "--platform linux/amd64" && "$7" == --format ]]
+    type=application/vnd.oci.image.manifest.v1+json
+    if [[ "$CASE" == wrong-alias && "$kind" == connect ]]; then
+      letter=b
+    fi
+    manifest="sha256:${digits//0/$letter}"
+    id="$manifest"
+    if [[ "$CASE" == wrong-oci-id && "$kind" == connect ]]; then
+      id="sha256:${digits//0/$config}"
+    fi
+    printf '{"mediaType":"%s","digest":"%s"}\\n' "$type" "$manifest"
+    printf '"%s"\\n"linux"\\n"amd64"\\n' "$id"
+    ;;
+  rm)
+    [[ "$5" == --no-prune && "$CASE" != alias-remove-error ]]
+    if [[ "$CASE" != alias-stuck ]]; then rm -- "$tag"; fi
+    ;;
+  *) exit 24 ;;
+esac""",
+                    ),
+                ):
+                    command = commands / name
+                    command.write_text(
+                        "#!/bin/bash\n" + body + "\n", encoding="utf-8"
+                    )
+                    command.chmod(0o700)
+                result = subprocess.run(
+                    ["bash", "-c", run],
+                    cwd=root,
+                    env={
+                        "PATH": f"{commands}{os.pathsep}{os.defpath}",
+                        "CASE": case,
+                        "RUNNER_TEMP": str(root),
+                        "CDC_INFRA_ARCHIVES_DIR": str(root),
+                    },
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=False,
+                )
+                rows = root / "modes"
+                called = [
+                    tuple(row.split())
+                    for row in (
+                        rows.read_text(encoding="utf-8").splitlines()
+                        if rows.exists()
+                        else []
+                    )
+                ]
+                self.assertEqual([mode for mode, _ in called], expected)
+                self.assertEqual(
+                    len({directory for _, directory in called}), len(called)
+                )
+                self.assertEqual(result.returncode == 0, case == "ok")
+                self.assertNotIn("residual-id", result.stdout + result.stderr)
+                if case in ("residual", "inspect-error"):
+                    phase = "after" if case == "residual" else "before"
+                    self.assertIn(
+                        f"CDC_INFRA_SCOPE_NOT_EMPTY=verified:{phase}",
+                        result.stderr,
+                    )
+                if case in (
+                    "stale-alias",
+                    "wrong-alias",
+                    "wrong-oci-id",
+                    "typed-manifest",
+                    "alias-inspect-error",
+                    "alias-remove-error",
+                    "alias-stuck",
+                ):
+                    phase = "before" if case == "stale-alias" else "after"
+                    self.assertIn(
+                        f"CDC_INFRA_OCI_ALIAS_SCOPE_FAILED=verified:{phase}",
+                        result.stderr,
+                    )
+                    self.assertTrue((root / "kafka.alias").exists())
+                if case in (
+                    "wrong-alias",
+                    "wrong-oci-id",
+                    "typed-manifest",
+                    "alias-inspect-error",
+                ):
+                    self.assertTrue((root / "connect.alias").exists())
+                if case == "ok":
+                    self.assertFalse(list(root.glob("*.alias")))
