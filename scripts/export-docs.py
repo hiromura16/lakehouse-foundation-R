@@ -21,19 +21,31 @@ HTML_DOCUMENTS = {
 ENTRY_POINTS = ("README.md", "docs/native/START.md")
 
 
-def git(*args: str) -> str:
-    """同じチェックアウトのGitオブジェクトだけを読み取る。"""
+def git(*args: str, env: dict[str, str]) -> str:
+    """環境で指定された他のリポジトリや置換オブジェクトを使わない。"""
     return subprocess.run(
-        ["git", "-C", str(ROOT), *args],
+        ["git", "--no-replace-objects", "-C", str(ROOT), *args],
         check=True,
         capture_output=True,
         encoding="utf-8",
+        env=env,
     ).stdout
 
 
-def blob(commit: str, path: str) -> str:
-    """公開用に選んだ文書をコミットに固定して読む。"""
-    return git("cat-file", "blob", f"{commit}:{path}")
+def git_environment() -> dict[str, str]:
+    """Git自身が列挙するリポジトリ固有の環境変数を子プロセスから外す。"""
+    local_vars = subprocess.run(
+        ["git", "rev-parse", "--local-env-vars"],
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+    ).stdout.splitlines()
+    excluded = {*local_vars, "GIT_NAMESPACE"}
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if name not in excluded
+    }
 
 
 def escape_label(label: str) -> str:
@@ -43,10 +55,21 @@ def escape_label(label: str) -> str:
 
 def collect() -> tuple[str, int, int]:
     """登録を照合し、全文と出典の付き合わせができる本文を作る。"""
-    commit = git("rev-parse", "--verify", "HEAD^{commit}").strip()
-    index = parse_index(blob(commit, REGISTRY))
+    env = git_environment()
+    top_level = git("rev-parse", "--show-toplevel", env=env).rstrip("\n")
+    if Path(top_level).resolve() != ROOT:
+        raise ValueError(
+            "スクリプトを置いたリポジトリのルートを確認できません。"
+        )
+    commit = git("rev-parse", "--verify", "HEAD^{commit}", env=env).strip()
+
+    def blob(path: str) -> str:
+        """同じコミットから文書と登録を読む。"""
+        return git("cat-file", "blob", f"{commit}:{path}", env=env)
+
+    index = parse_index(blob(REGISTRY))
     tracked = set(
-        git("ls-tree", "-r", "--name-only", "-z", commit).split("\0")
+        git("ls-tree", "-r", "--name-only", "-z", commit, env=env).split("\0")
     )
     if {path for path in tracked if path.endswith(".md")} != set(index):
         raise ValueError(
@@ -93,7 +116,7 @@ def collect() -> tuple[str, int, int]:
                 "",
             ]
         )
-        source = blob(commit, path).rstrip("\n")
+        source = blob(path).rstrip("\n")
         if path in HTML_DOCUMENTS:
             # HTMLは生の要素として表示せず、Markdown内のコードとして保持する。
             longest = max(

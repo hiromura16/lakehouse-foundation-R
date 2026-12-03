@@ -121,7 +121,10 @@ class DocumentationTests(unittest.TestCase):
             "--output",
             str(output),
         ]
-        subprocess.run(command, check=True, capture_output=True)
+        environment = dict(os.environ, GIT_DIR=str(self.root / "other.git"))
+        subprocess.run(
+            command, env=environment, check=True, capture_output=True
+        )
         content = output.read_text(encoding="utf-8")
         for marker in (
             revision,
