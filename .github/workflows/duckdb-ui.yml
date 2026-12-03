@@ -104,10 +104,36 @@ jobs:
             exit 1
           fi
           docker compose -f ../../../compose.duckdb-ui.yaml stop asset-relay
+          engine_id=$(docker compose -f ../../../compose.duckdb-ui.yaml ps -q engine)
+          ingress_id=$(docker compose -f ../../../compose.duckdb-ui.yaml ps -q ingress)
+          [[ "$engine_id" =~ ^[a-f0-9]{64}$ && "$ingress_id" =~ ^[a-f0-9]{64}$ ]]
           docker compose -f ../../../compose.duckdb-ui.yaml stop engine
-          engine_status=$(curl --noproxy '*' -sS --max-time 30 -o /dev/null \
-            -w '%{http_code}' http://127.0.0.1:18514/info)
-          test "$engine_status" = 502 || { echo 'DUCKDB_UI_ENGINE_OUTAGE_NOT_REPORTED'; exit 1; }
+          engine_outage_ok=no
+          for attempt in {1..10}; do
+            if engine_status=$(curl --noproxy '*' -sS --max-time 5 -o /dev/null \
+                -w '%{http_code}' http://127.0.0.1:18514/info) && [[ "$engine_status" == 502 ]]; then
+              engine_outage_ok=yes
+              break
+            fi
+            sleep 1
+          done
+          test "$engine_outage_ok" = yes || { echo 'DUCKDB_UI_ENGINE_OUTAGE_NOT_REPORTED'; exit 1; }
+          # ingressは作り直さず、DNSで新しいengineを再取得できることを確認。
+          docker compose -f ../../../compose.duckdb-ui.yaml up \
+            -d --no-deps --force-recreate --no-build --pull never engine
+          new_engine_id=$(docker compose -f ../../../compose.duckdb-ui.yaml ps -q engine)
+          [[ "$new_engine_id" =~ ^[a-f0-9]{64}$ && "$new_engine_id" != "$engine_id" ]]
+          test "$(docker compose -f ../../../compose.duckdb-ui.yaml ps -q ingress)" = "$ingress_id"
+          engine_recovery_ok=no
+          for attempt in {1..10}; do
+            if engine_status=$(curl --noproxy '*' -sS --max-time 5 -o /dev/null \
+                -w '%{http_code}' http://127.0.0.1:18514/info) && [[ "$engine_status" == 200 ]]; then
+              engine_recovery_ok=yes
+              break
+            fi
+            sleep 1
+          done
+          test "$engine_recovery_ok" = yes || { echo 'DUCKDB_UI_ENGINE_RECREATION_NOT_OBSERVED'; exit 1; }
       - name: 合成環境を削除
         if: always()
         run: docker compose -f compose.duckdb-ui.yaml down --volumes --remove-orphans
