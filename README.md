@@ -40,6 +40,7 @@ Dokployの **Projects → Create Service → Compose** から、公開GitHubの 
 | 自動化・調査・時系列を追加する | [n8n、OpenObserve、InfluxDB、運用ポータル](docs/native/TOOLS.md) |
 | 導入と運用を説明する | [説明スライドとPowerPoint](docs/native/PRESENTATION.md) |
 | オンプレのGoldをCloudflare Accessで提供する | [オンプレとCloudflare](docs/native/CLOUDFLARE.md) |
+| 公式 DuckDB UI を明示起動で試す（既定はループバック・合成データ専用） | [公式 DuckDB UI 隔離 PoC](docs/native/DUCKDB-OFFICIAL-UI.md) |
 | GoldをアプリやLangChainから参照する | [APIとLangChain](docs/native/API.md) |
 | 工場の夜勤・日勤ごとに公開済みデータを照合する | [シフト照合CLI](docs/native/SHIFT-REPORT.md) |
 | 障害を切り分ける、会社VMで受入試験を行う | [運用とバックアップ](docs/native/OPERATIONS.md) · [受入手順と合格条件](docs/native/ACCEPTANCE.md) |
