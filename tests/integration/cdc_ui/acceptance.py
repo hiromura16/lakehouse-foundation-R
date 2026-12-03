@@ -251,13 +251,16 @@ def verify_no_nonloopback_listener():
 
 
 def check_scan(work):
-    """通常起動と同じ判定で、正式な生JSONを照合する。"""
-    return cdc_ui.selected_image(
-        "up",
-        isolated_poc=True,
-        scan_report=work / "scan.json",
-        ingress_report=work / "ingress-scan.json",
-    )
+    """CIでのみ24時間以内の無加工証跡を、両イメージ別に照合する。"""
+    record = cdc_ui.runtime_record()
+    reports = []
+    for name in ("scan.json", "ingress-scan.json"):
+        path = work / name
+        cdc_ui.private_path(path, directory=False)
+        require(path.stat().st_size <= 8 * 1024 * 1024, "SCAN_REPORT_SIZE")
+        reports.append(json.loads(path.read_text(encoding="utf-8")))
+    cdc_ui_scan.validate_scan(record, reports[0])
+    cdc_ui_scan.validate_ingress_scan(reports[1])
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -989,12 +992,14 @@ def main():
         fixture = Fixture(options.work)
         if options.action == "cleanup":
             fixture.cleanup()
+        elif options.action == "run":
+            # ランナーだけの起動前提。既存証跡を再照合し、再スキャンしない。
+            check_scan(fixture.work)
+            image = cdc_ui.selected_image("up", isolated_poc=True)
+            acceptance(fixture, image)
         else:
-            image = check_scan(fixture.work)
-            if options.action == "run":
-                acceptance(fixture, image)
-            else:
-                print("CDC_UI_SCOPED_IMAGE_SCAN_OK")
+            check_scan(fixture.work)
+            print("CDC_UI_SCOPED_IMAGE_SCAN_OK")
     except AcceptanceError as error:
         parser.exit(1, f"CDC_UI_ACCEPTANCE_FAILED {error}\n")
     except (
