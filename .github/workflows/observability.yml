@@ -1,0 +1,31 @@
+name: 基盤リソース監視の隔離受入
+
+on:  # yamllint disable-line rule:truthy
+  push:
+    paths: &observability_paths
+      - .github/workflows/observability.yml
+      - compose.yaml
+      - compose.observability.yaml
+      - native/monitoring/prometheus.yml
+      - infra/observability/**
+      - tests/integration/observability/**
+  pull_request:
+    paths: *observability_paths
+
+permissions:
+  contents: read
+
+jobs:
+  collectors:
+    if: >-
+      github.repository == 'hiromura16/lakehouse-foundation-R' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 合成環境のメトリクスと認証を確認
+        run: python3 tests/integration/observability/acceptance.py
