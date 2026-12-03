@@ -10,12 +10,23 @@ ENTRYPOINT ["python", "relay.py"]
 FROM relay AS engine
 USER 0:0
 COPY --from=official /duckdb /usr/local/bin/duckdb
-COPY infra/duckdb-ui/fetch.py infra/duckdb-ui/start.py ./
+COPY infra/duckdb-ui/start.py ./
+# 公式coreの名前解決を固定CLIに委ね、展開後の署名付きbytesを照合する。
 RUN mkdir -p /opt/extensions /state/.duckdb /data && chown -R 65532:65532 /state && \
-    python fetch.py
-RUN --network=none HOME=/state duckdb -init /dev/null -batch -bail -c \
-    "SET extension_directory='/opt/extensions'; INSTALL '/tmp/ui.duckdb_extension'; LOAD ui; SELECT version();" && \
-    rm /tmp/ui.duckdb_extension && chown -R 65532:65532 /state
+    HOME=/state /usr/local/bin/duckdb -init /dev/null -batch -bail \
+    -c "SET extension_directory='/opt/extensions';" \
+    -c "SET allow_community_extensions=false; SET allow_unsigned_extensions=false;" \
+    -c "SET autoinstall_known_extensions=false; SET autoload_known_extensions=false;" \
+    -c "INSTALL ui FROM core;" && \
+    printf '%s  %s\n' \
+    0312222117b062a9122fb47dc42580c6adf260d4b102537f918d1fd0ddc9fa88 \
+    /opt/extensions/v2.0.1/linux_amd64/ui.duckdb_extension | sha256sum --check --strict
+# 取得から分離して、署名を必須にした状態で同じローカルbytesだけをロードする。
+RUN --network=none HOME=/state /usr/local/bin/duckdb -init /dev/null -batch -bail \
+    -c "SET extension_directory='/opt/extensions';" \
+    -c "SET allow_community_extensions=false; SET allow_unsigned_extensions=false;" \
+    -c "SET autoinstall_known_extensions=false; SET autoload_known_extensions=false;" \
+    -c "LOAD ui; SELECT version();" && chown -R 65532:65532 /state
 ENV HOME=/state
 USER 65532:65532
 ENTRYPOINT ["python", "start.py"]
