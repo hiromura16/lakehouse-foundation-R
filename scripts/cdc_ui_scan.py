@@ -1,4 +1,4 @@
-"""Kafbat UIの個別例外に対し、対象とスキャン結果を厳格に照合する。"""
+"""Kafbat UIと入口それぞれの固定イメージ・例外・検査範囲を照合する。"""
 
 from datetime import UTC, datetime, timedelta
 
@@ -18,6 +18,14 @@ INGRESS_CONFIG = (
 INGRESS_IMAGE = "docker.io/library/nginx:stable-alpine@" + INGRESS_MANIFEST
 INGRESS_SCAN_REF = "docker.io/library/nginx@" + INGRESS_MANIFEST
 INGRESS_REFS = frozenset({INGRESS_SCAN_REF, "nginx@" + INGRESS_MANIFEST})
+# Alpine Secdbが修正版を示した行だけ。固定入口のUNKNOWN限定で使用する。
+INGRESS_UNKNOWN_ROWS = {
+    ("CVE-2026-140044", "busybox"): ("1.37.0-r31", "1.37.0-r32"),
+    ("CVE-2026-140044", "busybox-binsh"): ("1.37.0-r31", "1.37.0-r32"),
+    ("CVE-2026-140044", "ssl_client"): ("1.37.0-r31", "1.37.0-r32"),
+    ("CVE-2026-120666", "libcrypto3"): ("3.5.9-r1", "3.5.10-r0"),
+    ("CVE-2026-120666", "libssl3"): ("3.5.9-r1", "3.5.10-r0"),
+}
 INDEX = (
     "sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1"
 )
@@ -116,7 +124,7 @@ def validate_scan(record, report, *, now=None):
 
 
 def validate_ingress_scan(report, *, now=None):
-    """固定NginxのOS証跡を検査し、例外なしで重大・不明を拒否する。"""
+    """固定NginxのOS証跡を照合し、CRITICALと指定外UNKNOWNを拒否する。"""
     meta = report["Metadata"]
     results = report["Results"]
     created = datetime.fromisoformat(report["CreatedAt"])
@@ -139,11 +147,47 @@ def validate_ingress_scan(report, *, now=None):
         and len(results) == 1
     )
     (result,) = results
+    packages = result["Packages"]
     require(
         (result["Class"], result["Type"]) == ("os-pkgs", "alpine")
-        and bool(result["Packages"])
-        and any(p["Name"] == "nginx" for p in result["Packages"])
+        and isinstance(packages, list)
+        and bool(packages)
+        and all(
+            isinstance(pkg, dict)
+            and isinstance(pkg.get("Name"), str)
+            and bool(pkg["Name"].strip())
+            and isinstance(pkg.get("Version"), str)
+            and bool(pkg["Version"].strip())
+            for pkg in packages
+        )
+        and any(pkg["Name"] == "nginx" for pkg in packages)
+        and result.get("ExperimentalModifiedFindings", []) == []
     )
+    inventory = {(pkg["Name"], pkg["Version"]) for pkg in packages}
     findings = result.get("Vulnerabilities", [])
     require(isinstance(findings, list))
-    require(all(v["Severity"] in {"LOW", "MEDIUM", "HIGH"} for v in findings))
+    accepted = set()
+    for finding in findings:
+        require(isinstance(finding, dict))
+        severity = finding.get("Severity")
+        cve = finding.get("VulnerabilityID")
+        require(isinstance(cve, str) and bool(cve.strip()))
+        if severity in ("LOW", "MEDIUM", "HIGH"):
+            continue
+        require(severity == "UNKNOWN")
+        package = finding.get("PkgName")
+        require(isinstance(package, str))
+        row = (cve, package)
+        installed = finding.get("InstalledVersion")
+        fixed = finding.get("FixedVersion")
+        source = finding.get("DataSource")
+        require(
+            row not in accepted
+            and INGRESS_UNKNOWN_ROWS.get(row) == (installed, fixed)
+            and (package, installed) in inventory
+            and finding.get("Status") == "fixed"
+            and isinstance(source, dict)
+            and source.get("ID") == "alpine"
+            and source.get("Name") == "Alpine Secdb"
+        )
+        accepted.add(row)
