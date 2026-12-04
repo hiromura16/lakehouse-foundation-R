@@ -14,7 +14,7 @@ from pathlib import Path
 from setup.initialize_platform import initialize
 from tests.integration.factory.influx_local_acceptance import (
     AcceptanceError,
-    check_runner,
+    hosted_runner_temp,
     no_prior_resources,
     require,
     run,
@@ -443,6 +443,26 @@ def exercise(stage, *, fixture=None, overlay=None, fixture_name="STORAGE"):
             + " failure and exact recovery"
         )
     return 0
+
+
+def check_runner(env):
+    """同一リポジトリのPRとブランチ指定の手動実行を受け付ける。
+
+    Args:
+        env: GitHub Actionsがrunnerに渡したイベント・OS・一時領域の環境変数。
+
+    Returns:
+        使い捨ての合成構成を作成するrunner内の一時ディレクトリ。
+    """
+    event = env.get("GITHUB_EVENT_NAME")
+    require(
+        (event == "pull_request" and bool(env.get("GITHUB_BASE_REF")))
+        or (
+            event == "workflow_dispatch"
+            and env.get("GITHUB_REF_TYPE") == "branch"
+        )
+    )
+    return hosted_runner_temp(env)
 
 
 def main(*, fixture=None, overlay=None, fixture_name="STORAGE"):

@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from tests.integration.factory import cdc_local_continuity as cdc
+from tests.integration.factory import influx_local_acceptance as influx
 
 PROJECT = "foundation-r-cdc-local-ci-0123456789abcdef"
 IDS = {name: f"{index + 1:064x}" for index, name in enumerate(cdc.NETWORKS)}
@@ -480,6 +481,46 @@ class ContinuityTest(unittest.TestCase):
                 "catalog",
             ],
         )
+
+    def test_hosted_recovery_accepts_stacked_pr_and_manual_branch(self):
+        """CDCの起動範囲を広げてもInfluxDBの既存条件を適用し続ける。"""
+        with (
+            tempfile.TemporaryDirectory() as scratch,
+            patch("os.getuid", return_value=1001),
+        ):
+            hosted = {
+                "GITHUB_ACTIONS": "true",
+                "RUNNER_ENVIRONMENT": "github-hosted",
+                "GITHUB_REPOSITORY": "hiromura16/lakehouse-foundation-R",
+                "RUNNER_OS": "Linux",
+                "RUNNER_ARCH": "X64",
+                "RUNNER_TEMP": scratch,
+            }
+            pr = {
+                **hosted,
+                "GITHUB_EVENT_NAME": "pull_request",
+                "GITHUB_BASE_REF": "codex/review-base",
+            }
+            manual = {
+                **hosted,
+                "GITHUB_EVENT_NAME": "workflow_dispatch",
+                "GITHUB_REF_TYPE": "branch",
+            }
+
+            for event in (pr, manual):
+                with self.subTest(event=event["GITHUB_EVENT_NAME"]):
+                    self.assertEqual(cdc.check_runner(event), Path(scratch))
+                    with self.assertRaises(cdc.AcceptanceError):
+                        influx.check_runner(event)
+
+            for event in (
+                {**pr, "RUNNER_ENVIRONMENT": "self-hosted"},
+                {**pr, "GITHUB_REPOSITORY": "other/fork"},
+                {**pr, "GITHUB_EVENT_NAME": "push"},
+                {**manual, "GITHUB_REF_TYPE": "tag"},
+            ):
+                with self.assertRaises(cdc.AcceptanceError):
+                    cdc.check_runner(event)
 
     def test_outside_host_fails_before_docker(self):
         with (

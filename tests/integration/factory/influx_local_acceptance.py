@@ -34,20 +34,27 @@ def require(condition):
         raise AcceptanceError
 
 
-def check_runner(env):
-    """この受入を通常のホスト、手動ジョブ、他リポジトリで実行しない。"""
+def hosted_runner_temp(env):
+    """このリポジトリの非root Linux hosted runnerの一時領域を返す。"""
     require(
         env.get("GITHUB_ACTIONS") == "true"
         and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
-        and env.get("GITHUB_EVENT_NAME") == "pull_request"
         and env.get("GITHUB_REPOSITORY") == "hiromura16/lakehouse-foundation-R"
         and env.get("RUNNER_OS") == "Linux"
-        and env.get("GITHUB_BASE_REF") == "main"
         and env.get("RUNNER_ARCH") == "X64"
     )
     root = Path(env["RUNNER_TEMP"])
     require(root.is_absolute() and root.is_dir() and os.getuid() != 0)
     return root
+
+
+def check_runner(env):
+    """InfluxDBの再起動試験はmain向けPRだけを受け付ける。"""
+    require(
+        env.get("GITHUB_EVENT_NAME") == "pull_request"
+        and env.get("GITHUB_BASE_REF") == "main"
+    )
+    return hosted_runner_temp(env)
 
 
 class FixtureError(AcceptanceError):
