@@ -22,7 +22,7 @@ Coreの連結・実サイトの配置はここでは扱いません。以下は�
 
 | 追跡箇所 | 何が確認できるか | 何を証明しないか |
 | --- | --- | --- |
-| [CDC Compose](../../compose.cdc.yaml)、[Native CDC入口](../../native/cdc.py) | 既存ブローカーにつなぐConsumerをCoreに追加する | ブローカー、Connect、SQL Serverの配備 |
+| [CDC Compose](../../deploy/sources/compose.cdc.yaml)、[Native CDC入口](../../native/cdc.py) | 既存ブローカーにつなぐConsumerをCoreに追加する | ブローカー、Connect、SQL Serverの配備 |
 | [CDC CI](../../.github/workflows/cdc.yml)、[合成イベント準備](../../tests/integration/native/prepare_cdc.py) | 隔離ブローカーと合成イベントを使う現行の受入経路 | 実SQLと実Debeziumの接続、限定readerの権限 |
 | [SQL Server CI](../../.github/workflows/sqlserver.yml)、[既存SQLデモ](../../scripts/sqlserver_demo.py) | SQL側入力や抽出の別試験。既存の安全拒否は維持する | 1環境でSQLから非空Goldまで届くこと |
 

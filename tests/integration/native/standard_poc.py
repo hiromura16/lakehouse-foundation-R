@@ -230,7 +230,7 @@ def verify(compose):
 
 def verify_provision(path):
     """API発行値だけを0600で保存し、CLIを再実行しても保つか試す。"""
-    from native.tools.observe import local_api
+    from monitoring.openobserve.client import local_api
 
     directory = Path(path)
     saved = directory / "observe-passcode"
@@ -245,8 +245,7 @@ def verify_provision(path):
         [
             sys.executable,
             "-m",
-            "native.tools.observe",
-            "provision",
+            "setup.configure_openobserve",
             "--directory",
             path,
             "--port",

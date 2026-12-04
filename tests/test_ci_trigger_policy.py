@@ -107,9 +107,9 @@ class TriggerBoundaryTest(unittest.TestCase):
         external = definition("cdc")["on"]["pull_request"]["paths"]
         for path in (
             "README.md",
-            "docs/native/OPERATIONS.md",
+            "docs/operations/OPERATIONS.md",
             "docs/reviews/cdc-infrastructure.md",
-            "native/monitoring/MAINTENANCE.md",
+            "monitoring/core/MAINTENANCE.md",
             "tests/integration/sqlserver/README.md",
         ):
             with self.subTest(path=path):
@@ -117,10 +117,10 @@ class TriggerBoundaryTest(unittest.TestCase):
                 self.assertFalse(path_match(cdc, path))
                 self.assertFalse(path_match(external, path))
         for path in (
-            "compose.gui.yaml",
-            "compose.alerting.yaml",
+            "deploy/operations/compose.gui.yaml",
+            "deploy/monitoring/compose.alerting.yaml",
             "native/gui/nginx.conf",
-            "scripts/backup-native.py",
+            "operations/backup/backup-native.py",
             "infra/openobserve/Dockerfile",
             "examples/ai/requirements-mcp.lock",
             "tests/integration/native/monitoring_acceptance.py",
@@ -147,7 +147,7 @@ class TriggerBoundaryTest(unittest.TestCase):
                 self.assertTrue(path_match(cdc, path))
                 self.assertTrue(path_match(native, path))
                 self.assertTrue(path_match(external, path))
-        self.assertFalse(path_match(cdc, "compose.gui.yaml"))
+        self.assertFalse(path_match(cdc, "deploy/operations/compose.gui.yaml"))
         self.assertTrue(path_match(native, "compose.cdc.infrastructure.yaml"))
         for unrelated in (
             "native/edge/application.py",
@@ -207,7 +207,7 @@ class TriggerBoundaryTest(unittest.TestCase):
             patterns = definition(name)["on"]["pull_request"]["paths"]
             for path in (
                 "compose.yaml",
-                "compose.cdc.yaml",
+                "deploy/sources/compose.cdc.yaml",
                 "native/Dockerfile",
                 "native/api.py",
                 "native/kafka-settings.example.json",
@@ -223,11 +223,11 @@ class TriggerBoundaryTest(unittest.TestCase):
                 with self.subTest(workflow=name, path=path):
                     self.assertTrue(path_match(patterns, path))
             for path in (
-                "compose.gui.yaml",
-                "compose.duckdb-ui.yaml",
+                "deploy/operations/compose.gui.yaml",
+                "tests/compose/compose.duckdb-ui.yaml",
                 "native/Dockerfile.configured",
                 "native/gui/nginx.conf",
-                "native/monitoring/prometheus.yml",
+                "monitoring/core/prometheus.yml",
                 "native/telemetry/opcua.Dockerfile",
                 "tests/integration/native/monitoring_acceptance.py",
                 "infra/cdc/README.md",
@@ -239,8 +239,8 @@ class TriggerBoundaryTest(unittest.TestCase):
                 name == "cdc-edge-outbox",
             )
             for path in (
-                "native/tools/setup.py",
-                "scripts/influx_equipment_fixture.py",
+                "setup/initialize_tools.py",
+                "tests/integration/factory/influx_equipment_fixture.py",
             ):
                 with self.subTest(workflow=name, path=path):
                     self.assertEqual(
@@ -304,7 +304,7 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertIn("python -m unittest discover", command_text)
         self.assertIn("gitleaks git --redact=100", command_text)
         self.assertIn("gitleaks dir --redact=100", command_text)
-        self.assertIn("scripts/check-source.py --history", command_text)
+        self.assertIn("tools/quality/check-source.py --history", command_text)
 
     def test_inline_json_check_rejects_invalid_json(self):
         """CIの実コードで、隠しJSONまで読み、異常値を表示せず失敗。"""

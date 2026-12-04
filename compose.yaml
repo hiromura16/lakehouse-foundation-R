@@ -8,11 +8,11 @@ x-logging: &logging
     max-file: '3'
 
 # 変数は非公開設定から展開する。PostgreSQLのURLとS3のJSONへ安全に
-# 埋め込める初期値をnative/setup.pyで生成する。
+# 埋め込める初期値をsetup/initialize_platform.pyで生成する。
 x-catalog: &catalog-env
-  LAKEKEEPER__PG_ENCRYPTION_KEY: ${CATALOG_ENCRYPTION_KEY:?native/setup.pyで非公開設定を作成してください}
-  LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper:${CATALOG_DB_PASSWORD:?native/setup.pyで非公開設定を作成してください}@catalog-db:5432/lakekeeper
-  LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper:${CATALOG_DB_PASSWORD:?native/setup.pyで非公開設定を作成してください}@catalog-db:5432/lakekeeper
+  LAKEKEEPER__PG_ENCRYPTION_KEY: ${CATALOG_ENCRYPTION_KEY:?setup/initialize_platform.pyで非公開設定を作成してください}
+  LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper:${CATALOG_DB_PASSWORD:?setup/initialize_platform.pyで非公開設定を作成してください}@catalog-db:5432/lakekeeper
+  LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper:${CATALOG_DB_PASSWORD:?setup/initialize_platform.pyで非公開設定を作成してください}@catalog-db:5432/lakekeeper
   LAKEKEEPER__BASE_URI: http://catalog:8181
   LAKEKEEPER__AUTHZ_BACKEND: allowall
 
@@ -48,7 +48,7 @@ services:
     environment:
       POSTGRES_DB: lakekeeper
       POSTGRES_USER: lakekeeper
-      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?native/setup.pyで非公開設定を作成してください}
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?setup/initialize_platform.pyで非公開設定を作成してください}
     volumes:
       # PostgreSQL 18の公式イメージはこの配下に版別のPGDATAを置く。
       - catalog-db:/var/lib/postgresql
@@ -148,14 +148,14 @@ services:
     logging: *logging
     mem_limit: 2g
     cpus: 2
-    user: "${LANDING_UID:?native/setup.pyで非公開設定を作成してください}:${LANDING_GID:?native/setup.pyで非公開設定を作成してください}"
+    user: "${LANDING_UID:?setup/initialize_platform.pyで非公開設定を作成してください}:${LANDING_GID:?setup/initialize_platform.pyで非公開設定を作成してください}"
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     tmpfs: ["/tmp:size=268435456,mode=1777"]
     environment:
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?native/setup.pyで非公開設定を作成してください}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:?native/setup.pyで非公開設定を作成してください}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?setup/initialize_platform.pyで非公開設定を作成してください}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?setup/initialize_platform.pyで非公開設定を作成してください}
       S3_BUCKET_RAW: lakehouse-r-raw
       S3_BUCKET_WAREHOUSE: lakehouse-r-warehouse
       WAREHOUSE_NAME: foundation-r
@@ -163,13 +163,13 @@ services:
       PYICEBERG_MAX_WORKERS: '2'
       LAKEHOUSE_GOLD_MAX_CONCURRENT: ${LAKEHOUSE_GOLD_MAX_CONCURRENT:-2}
       LAKEHOUSE_ARCHIVE_MAX_MIB: ${LAKEHOUSE_ARCHIVE_MAX_MIB:-256}
-      WORKER_TOKEN: ${WORKER_TOKEN:?native/setup.pyで非公開設定を作成してください}
-      READER_TOKEN: ${READER_TOKEN:?native/setup.pyで非公開設定を作成してください}
+      WORKER_TOKEN: ${WORKER_TOKEN:?setup/initialize_platform.pyで非公開設定を作成してください}
+      READER_TOKEN: ${READER_TOKEN:?setup/initialize_platform.pyで非公開設定を作成してください}
       NO_PROXY: *no-proxy
       no_proxy: *no-proxy
     volumes:
       - type: bind
-        source: ${LANDING_DIR:?native/setup.pyで非公開設定を作成してください}
+        source: ${LANDING_DIR:?setup/initialize_platform.pyで非公開設定を作成してください}
         target: /landing
         read_only: true
         bind:
@@ -245,7 +245,7 @@ services:
     logging: *logging
     mem_limit: 512m
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?native/setup.pyで非公開設定を作成してください}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?setup/initialize_platform.pyで非公開設定を作成してください}
       GF_AUTH_ANONYMOUS_ENABLED: 'false'
       GF_USERS_ALLOW_SIGN_UP: 'false'
       GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:18501/}

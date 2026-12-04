@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import dokploy_plan as plan
+from setup import dokploy_plan as plan
 
 
 class RecipeTest(unittest.TestCase):
@@ -29,10 +29,10 @@ class RecipeTest(unittest.TestCase):
             files,
             [
                 "compose.yaml",
-                "compose.cdc.yaml",
-                "compose.alerting.yaml",
-                "compose.gui.yaml",
-                "compose.tools.yaml",
+                "deploy/sources/compose.cdc.yaml",
+                "deploy/monitoring/compose.alerting.yaml",
+                "deploy/operations/compose.gui.yaml",
+                "deploy/operations/compose.tools.yaml",
             ],
         )
         self.assertEqual(profiles, ["tools-metrics"])
@@ -85,7 +85,7 @@ class IsolationTest(unittest.TestCase):
         }
         with (
             patch.dict(os.environ, ambient),
-            patch("scripts.dokploy_plan.subprocess.run") as run,
+            patch("setup.dokploy_plan.subprocess.run") as run,
         ):
             run.return_value.stdout = b"{}"
             self.assertEqual(plan.normalize([plan.BASE], []), {})
@@ -111,7 +111,7 @@ class IsolationTest(unittest.TestCase):
         stderr, stdout = io.StringIO(), io.StringIO()
         with (
             patch(
-                "scripts.dokploy_plan.subprocess.run",
+                "setup.dokploy_plan.subprocess.run",
                 side_effect=subprocess.CalledProcessError(
                     1, [value], output=value
                 ),
@@ -126,7 +126,7 @@ class IsolationTest(unittest.TestCase):
         )
 
     def test_catalog_does_not_invoke_docker(self):
-        with patch("scripts.dokploy_plan.normalize") as render:
+        with patch("setup.dokploy_plan.normalize") as render:
             with contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(plan.main(["catalog"]), 0)
         render.assert_not_called()

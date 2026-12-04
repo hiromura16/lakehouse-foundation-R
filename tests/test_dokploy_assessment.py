@@ -6,7 +6,7 @@ import json
 import unittest
 from pathlib import Path
 
-from scripts import dokploy_assessment as assessment
+from setup import dokploy_assessment as assessment
 
 SAMPLE = (
     Path(__file__).resolve().parents[1]

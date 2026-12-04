@@ -9,7 +9,7 @@
 >
 > **前提となる資料:** [Foundation Rのゼロトラスト・Dokploy・WAN断耐性の差分レビュー](<zero-trust-dokploy-gap-analysis.md>)
 >
-> **次に読む資料:** [会社VMの受入手順と合格条件](<../native/ACCEPTANCE.md>)
+> **次に読む資料:** [会社VMの受入手順と合格条件](<../testing/ACCEPTANCE.md>)
 >
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->

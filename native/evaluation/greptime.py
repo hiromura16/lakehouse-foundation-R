@@ -5,7 +5,7 @@ import json
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
 
-from native.tools.demo import NoRedirect
+from native.http_client import NoRedirect
 
 
 def main():

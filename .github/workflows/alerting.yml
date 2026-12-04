@@ -6,11 +6,11 @@ on:  # yamllint disable-line rule:truthy
     paths: &alerting_paths
       - .github/workflows/alerting.yml
       - compose.yaml
-      - compose.alerting.yaml
+      - deploy/monitoring/compose.alerting.yaml
       - native/Dockerfile.configured
-      - native/monitoring/**
-      - native/setup.py
-      - native/tools/targets.yml
+      - monitoring/core/**
+      - setup/initialize_platform.py
+      - monitoring/tools-targets.yml
       - tests/integration/alerting/**
   pull_request:
     branches: [main]

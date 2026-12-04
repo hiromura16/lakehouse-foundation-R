@@ -11,7 +11,9 @@ class ExplorerReferenceVersionTest(unittest.TestCase):
 
     def test_reference_versions_match_pinned_compose_tag(self):
         """採用版表と配布条件表の片方だけが古い場合も検出する。"""
-        image = services("compose.tools.yaml")["influx-explorer"]["image"]
+        image = services("deploy/operations/compose.tools.yaml")[
+            "influx-explorer"
+        ]["image"]
         match = re.fullmatch(
             r"docker\.io/influxdata/influxdb3-ui:(\d+\.\d+\.\d+)"
             r"@sha256:[0-9a-f]{64}",
@@ -19,7 +21,7 @@ class ExplorerReferenceVersionTest(unittest.TestCase):
         )
         self.assertIsNotNone(match, "Explorer image requires a pinned tag")
         version = match.group(1)
-        document = (ROOT / "docs/native/REFERENCES.md").read_text(
+        document = (ROOT / "docs/reference/REFERENCES.md").read_text(
             encoding="utf-8"
         )
         patterns = (

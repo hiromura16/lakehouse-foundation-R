@@ -16,13 +16,13 @@ PROBES = {
         "read-api": "http://127.0.0.1:8080/_gateway-health",
         "health-relay": "http://127.0.0.1:8120/_relay-health",
     },
-    "compose.gui.yaml": {
+    "deploy/operations/compose.gui.yaml": {
         "ops-proxy": "http://127.0.0.1:8501/_proxy-health",
     },
-    "compose.tools.yaml": {
+    "deploy/operations/compose.tools.yaml": {
         "tools-portal": "http://127.0.0.1:8060/_health",
     },
-    "compose.alerting.yaml": {
+    "deploy/monitoring/compose.alerting.yaml": {
         "alertmanager": "http://127.0.0.1:9093/-/ready",
     },
 }
@@ -31,15 +31,15 @@ PUBLISH = {
         "lakehouse": [(18502, 8080)],
         "grafana": [(18501, 3000)],
     },
-    "compose.gui.yaml": {
+    "deploy/operations/compose.gui.yaml": {
         "ops-proxy": [(18503, 8501), (18504, 8181), (18505, 9090)]
     },
-    "compose.tools.yaml": {
+    "deploy/operations/compose.tools.yaml": {
         "openobserve": [(18508, 5080)],
         "influxdb3": [(18510, 8181)],
         "tools-portal": [(18506, 8060), (18509, 8062)],
     },
-    "compose.alerting.yaml": {},
+    "deploy/monitoring/compose.alerting.yaml": {},
 }
 BIND = re.compile(
     r"\$\{(LAKEHOUSE(?:_POC_GUI)?_BIND_IP):-127\.0\.0\.1\}:"

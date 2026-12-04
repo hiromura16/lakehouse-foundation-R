@@ -58,7 +58,7 @@ openssl x509 -req -in "$stage/server.csr" -CA "$stage/ca.pem" \
   -CAkey "$stage/ca-key.pem" -CAcreateserial -days 1 \
   -extfile "$stage/extensions" -out "$input/server.pem" 2>/dev/null
 
-python3 native/setup.py --output "$site" --landing "$stage/landing"
+python3 setup/initialize_platform.py --output "$site" --landing "$stage/landing"
 printf 'POSTGRES_FIXTURE_INPUT=%s\n' "$input" >> "$site"
 "${suite[@]}" config --quiet
 "${suite[@]}" up -d --build --wait --wait-timeout 180 postgres-source lakehouse

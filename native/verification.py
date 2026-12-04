@@ -84,7 +84,7 @@ def verify(*, transform, run_query):
         ) as directory:
             command = [
                 sys.executable,
-                str(ROOT / "scripts" / "generate-demo.py"),
+                str(ROOT / "samples" / "generate-demo.py"),
                 "--output",
                 directory,
                 "--seed",

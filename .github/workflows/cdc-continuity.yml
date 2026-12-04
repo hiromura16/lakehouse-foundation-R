@@ -19,21 +19,21 @@ on:  # yamllint disable-line rule:truthy
       - infra/source/sqlserver-tables.example.json
       - scripts/raw_file_input.py
       - scripts/landing_contract.py
-      - scripts/generate-demo.py
-      - scripts/source_scenarios.py
+      - samples/generate-demo.py
+      - samples/source_scenarios.py
       - scripts/sql_batch_worker.py
       - compose.yaml
-      - compose.cdc.yaml
+      - deploy/sources/compose.cdc.yaml
       - tests/integration/native/compose.broker.yaml
       - tests/integration/native/compose.cdc-continuity.yaml
       - tests/integration/native/cdc_acceptance.py
       - tests/integration/native/cdc_checkpoint.py
       - tests/integration/native/prepare_cdc.py
       - tests/test_cdc_local_continuity.py
-      - scripts/cdc_local_continuity.py
-      - scripts/influx_local_acceptance.py
-      - native/tools/setup.py
-      - scripts/influx_equipment_fixture.py
+      - tests/integration/factory/cdc_local_continuity.py
+      - tests/integration/factory/influx_local_acceptance.py
+      - setup/initialize_tools.py
+      - tests/integration/factory/influx_equipment_fixture.py
       - '!**/*.md'
       - '!**/*.mdx'
 
@@ -57,4 +57,4 @@ jobs:
         with:
           persist-credentials: false
       - name: 閉域ネットワーク、broker・consumer再開と確定位置
-        run: python3 -m scripts.cdc_local_continuity
+        run: python3 -m tests.integration.factory.cdc_local_continuity

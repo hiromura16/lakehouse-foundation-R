@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from urllib.request import urlopen
 
-from native.tools.observe import DASHBOARD, local_api
+from monitoring.openobserve.client import DASHBOARD, local_api
 
 HEALTH_TARGETS = (
     "lakehouse",
@@ -62,6 +62,11 @@ def verify(port):
     for target in HEALTH_TARGETS:
         with urlopen(f"{origin}/status/{target}", timeout=10) as response:
             assert response.status == 200, target
+    with urlopen(origin + "/services.json", timeout=10) as reply:
+        inventory = json.load(reply)
+    assert set(row["id"] for row in inventory) == set(HEALTH_TARGETS)
+    with urlopen(origin + "/status.js", timeout=10) as reply:
+        assert "readHealth" in reply.read().decode()
     for path in ("/", "/slides/"):
         with urlopen(origin + path, timeout=10) as reply:
             assert "Foundation R" in reply.read().decode(), path

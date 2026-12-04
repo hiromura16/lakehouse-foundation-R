@@ -3,7 +3,7 @@ name: 運用・UI / DuckDB 公式 UI 隔離 PoC
 on:  # yamllint disable-line rule:truthy
   push:
     branches: [main]
-    paths: &acceptance_paths [compose.duckdb-ui.yaml, infra/duckdb-ui/**, tests/integration/duckdb-ui/**, .github/workflows/duckdb-ui.yml]
+    paths: &acceptance_paths [tests/compose/compose.duckdb-ui.yaml, infra/duckdb-ui/**, tests/integration/duckdb-ui/**, .github/workflows/duckdb-ui.yml]
   pull_request:
     branches: [main]
     paths: *acceptance_paths
@@ -43,8 +43,8 @@ jobs:
             /fixture/published.duckdb < tests/integration/duckdb-ui/fixture.sql
           chmod 444 "$DUCKDB_UI_PUBLISHED_DB"
           sha256sum "$DUCKDB_UI_PUBLISHED_DB" > "$RUNNER_TEMP/duckdb-ui-fixture.sha256"
-          docker compose -f compose.duckdb-ui.yaml config --quiet
-          docker compose -f compose.duckdb-ui.yaml up --detach --build
+          docker compose --project-directory . -f tests/compose/compose.duckdb-ui.yaml config --quiet
+          docker compose --project-directory . -f tests/compose/compose.duckdb-ui.yaml up --detach --build
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:18514/info >/dev/null
           curl -fsS --retry 2 --retry-all-errors -o /dev/null \
             -w '公式 UI 初回 HTML: %{http_code} (%{time_total} 秒)\n' http://127.0.0.1:18514/
@@ -56,7 +56,7 @@ jobs:
           loopback = {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": "18514"}]}
           for service in ("engine", "asset-relay", "ingress"):
               container = subprocess.check_output(
-                  ["docker", "compose", "-f", "compose.duckdb-ui.yaml",
+                  ["docker", "compose", "--project-directory", ".", "-f", "tests/compose/compose.duckdb-ui.yaml",
                    "ps", "-q", service], text=True,
               ).strip()
               if not re.fullmatch(r"[a-f0-9]{64}", container):
@@ -89,7 +89,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx --no-install playwright install --with-deps chromium
           node browser.mjs cold
-          docker compose -f ../../../compose.duckdb-ui.yaml restart engine
+          docker compose --project-directory ../../.. -f ../../../tests/compose/compose.duckdb-ui.yaml restart engine
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:18514/info >/dev/null
           curl -fsS --retry 2 --retry-all-errors -o /dev/null \
             -w '公式 UI 再起動後 HTML: %{http_code} (%{time_total} 秒)\n' http://127.0.0.1:18514/
@@ -97,7 +97,7 @@ jobs:
           sha256sum --check "$RUNNER_TEMP/duckdb-ui-fixture.sha256"
           # Compose DNS と内部リレーを維持し、合成プロジェクトの外向き経路だけ切る。
           # relayを先に止めると、extension側のDNS待ちが主な観測になってしまう。
-          relay_id=$(docker compose -f ../../../compose.duckdb-ui.yaml ps -q asset-relay)
+          relay_id=$(docker compose --project-directory ../../.. -f ../../../tests/compose/compose.duckdb-ui.yaml ps -q asset-relay)
           [[ "$relay_id" =~ ^[a-f0-9]{64}$ ]]
           outbound=foundation-r-duckdb-ui_outbound
           net_labels=$(docker network inspect --format \
@@ -115,7 +115,7 @@ jobs:
             echo 'DUCKDB_UI_ASSET_OUTAGE_NOT_REPORTED'
             exit 1
           fi
-          docker compose -f ../../../compose.duckdb-ui.yaml stop asset-relay
+          docker compose --project-directory ../../.. -f ../../../tests/compose/compose.duckdb-ui.yaml stop asset-relay
           require_engine_status() {
             local phase="$1" expected="$2" status
             local -a observed=()
@@ -138,20 +138,20 @@ jobs:
             printf 'DUCKDB_UI_ENGINE_%s_NOT_OBSERVED states=%s\n' "$phase" "${observed[*]}"
             return 1
           }
-          engine_id=$(docker compose -f ../../../compose.duckdb-ui.yaml ps -q engine)
-          ingress_id=$(docker compose -f ../../../compose.duckdb-ui.yaml ps -q ingress)
+          engine_id=$(docker compose --project-directory ../../.. -f ../../../tests/compose/compose.duckdb-ui.yaml ps -q engine)
+          ingress_id=$(docker compose --project-directory ../../.. -f ../../../tests/compose/compose.duckdb-ui.yaml ps -q ingress)
           [[ "$engine_id" =~ ^[a-f0-9]{64}$ && "$ingress_id" =~ ^[a-f0-9]{64}$ ]]
-          docker compose -f ../../../compose.duckdb-ui.yaml stop engine
+          docker compose --project-directory ../../.. -f ../../../tests/compose/compose.duckdb-ui.yaml stop engine
           # 合成の停止済みコンテナだけを削除し、名前の登録を外す。
-          docker compose -f ../../../compose.duckdb-ui.yaml rm --force engine
+          docker compose --project-directory ../../.. -f ../../../tests/compose/compose.duckdb-ui.yaml rm --force engine
           require_engine_status OUTAGE 502
           # ingressは作り直さず、DNSで新しいengineを再取得できることを確認。
-          docker compose -f ../../../compose.duckdb-ui.yaml up \
+          docker compose --project-directory ../../.. -f ../../../tests/compose/compose.duckdb-ui.yaml up \
             -d --no-deps --force-recreate --no-build --pull never engine
-          new_engine_id=$(docker compose -f ../../../compose.duckdb-ui.yaml ps -q engine)
+          new_engine_id=$(docker compose --project-directory ../../.. -f ../../../tests/compose/compose.duckdb-ui.yaml ps -q engine)
           [[ "$new_engine_id" =~ ^[a-f0-9]{64}$ && "$new_engine_id" != "$engine_id" ]]
-          test "$(docker compose -f ../../../compose.duckdb-ui.yaml ps -q ingress)" = "$ingress_id"
+          test "$(docker compose --project-directory ../../.. -f ../../../tests/compose/compose.duckdb-ui.yaml ps -q ingress)" = "$ingress_id"
           require_engine_status RECOVERY 200
       - name: 合成環境を削除
         if: always()
-        run: docker compose -f compose.duckdb-ui.yaml down --volumes --remove-orphans
+        run: docker compose --project-directory . -f tests/compose/compose.duckdb-ui.yaml down --volumes --remove-orphans

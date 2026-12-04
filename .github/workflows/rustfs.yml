@@ -5,7 +5,7 @@ on:  # yamllint disable-line rule:truthy
     branches: [main]
     paths: &acceptance_paths
       - compose.yaml
-      - compose.storage.rustfs.yaml
+      - tests/compose/compose.storage.rustfs.yaml
       - native/**
       - tests/integration/native/rustfs_storage.py
       - tests/integration/native/rustfs_archive.py
@@ -44,9 +44,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           stage="$RUNNER_TEMP/rustfs"
-          python3 native/setup.py --output "$stage/site.env" --landing "$stage/landing"
+          python3 setup/initialize_platform.py --output "$stage/site.env" --landing "$stage/landing"
           docker compose -p native-rustfs-ci --env-file "$stage/site.env" \
-            -f compose.yaml -f compose.storage.rustfs.yaml pull \
+            -f compose.yaml -f tests/compose/compose.storage.rustfs.yaml pull \
             storage catalog-db catalog catalog-migrate
           docker compose -p native-rustfs-ci --env-file "$stage/site.env" build lakehouse
       - name: 認証、256 MiB原本の保全、再起動後のRawとGoldを照合
@@ -55,12 +55,12 @@ jobs:
           set -Eeuo pipefail
           stage="$RUNNER_TEMP/rustfs"
           dc=(docker compose -p native-rustfs-ci --env-file "$stage/site.env"
-            -f compose.yaml -f compose.storage.rustfs.yaml)
+            -f compose.yaml -f tests/compose/compose.storage.rustfs.yaml)
           "${dc[@]}" config --quiet
           "${dc[@]}" up -d --no-build --pull never --wait --wait-timeout 160 lakehouse
           "${dc[@]}" exec -T lakehouse python - < tests/integration/native/rustfs_storage.py
           "${dc[@]}" exec -T lakehouse python -m native.api verify
-          python3 scripts/generate-demo.py --output "$stage/landing" --seed 42 --orders 20 --days 7 --scenario edge
+          python3 samples/generate-demo.py --output "$stage/landing" --seed 42 --orders 20 --days 7 --scenario edge
           "${dc[@]}" exec -T lakehouse python -m native.api medallion
           python3 tests/integration/native/rustfs_archive.py seed "$stage/landing"
           "${dc[@]}" exec -T lakehouse python - before \
@@ -85,7 +85,7 @@ jobs:
           site="$RUNNER_TEMP/rustfs/site.env"
           if test -f "$site"; then
             docker compose -p native-rustfs-ci --env-file "$site" \
-              -f compose.yaml -f compose.storage.rustfs.yaml logs --no-log-prefix lakehouse \
+              -f compose.yaml -f tests/compose/compose.storage.rustfs.yaml logs --no-log-prefix lakehouse \
               | grep -F '"event": "native.operation_failed"' || true
           fi
       - name: 試験用のDocker資源を破棄
@@ -94,5 +94,5 @@ jobs:
           site="$RUNNER_TEMP/rustfs/site.env"
           if test -f "$site"; then
             docker compose -p native-rustfs-ci --env-file "$site" \
-              -f compose.yaml -f compose.storage.rustfs.yaml down --volumes --remove-orphans
+              -f compose.yaml -f tests/compose/compose.storage.rustfs.yaml down --volumes --remove-orphans
           fi

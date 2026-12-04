@@ -6,7 +6,6 @@
 """
 
 import argparse
-import importlib.util
 import json
 import math
 import os
@@ -21,19 +20,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from native import source_files  # noqa: E402
+
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 SYSTEM_DATABASES = {"master", "model", "msdb", "tempdb"}
 MAX_ROWS = 100000
-
-
-def source_io():
-    """デモCLIを起動せず、形式変換と不可分なファイル公開の関数を読み込む。"""
-    specification = importlib.util.spec_from_file_location(
-        "landing_source_io", ROOT / "scripts/generate-demo.py"
-    )
-    module = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(module)
-    return module
 
 
 def private_file(path):
@@ -396,11 +388,10 @@ def main(argv=None):
         ),
     )
     args = parser.parse_args(argv)
-    helper = source_io()
-    contracts = helper.contracts()
+    contracts = source_files.contracts()
     values = read_settings(args.env_file)
     mapping = read_mapping(args.table_map, contracts)
-    output = helper.output_directory(args.output)
+    output = source_files.output_directory(args.output)
     filenames = [source["path"] for source in contracts]
     targets = [output / filename for filename in filenames]
     targets += [output / (filename + ".ready") for filename in filenames]
@@ -420,11 +411,11 @@ def main(argv=None):
         args.test_trust_server_certificate,
         snapshot=args.snapshot,
     )
-    payloads = helper.encoded_sources(datasets)
+    payloads = source_files.encoded_sources(datasets)
     # 6件すべての問合せと値の変換が成功した後に、ファイルを公開する。
     for filename, payload in payloads.items():
-        helper.publish_file(output / filename, payload, args.force)
-        helper.publish_file(
+        source_files.publish_file(output / filename, payload, args.force)
+        source_files.publish_file(
             output / (filename + ".ready"),
             (sha256(payload).hexdigest() + "\n").encode(),
             args.force,
@@ -444,7 +435,7 @@ def main(argv=None):
             for source in contracts
         ],
     }
-    helper.publish_file(
+    source_files.publish_file(
         output / "source-extract.json",
         (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode(),
         args.force,

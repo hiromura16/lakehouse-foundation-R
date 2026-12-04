@@ -18,8 +18,12 @@ SPEC = importlib.util.spec_from_file_location(
 )
 EXTRACTOR = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(EXTRACTOR)
-HELPER = EXTRACTOR.source_io()
-CONTRACTS = HELPER.contracts()
+FIXTURE_SPEC = importlib.util.spec_from_file_location(
+    "source_extractor_fixture", ROOT / "samples/generate-demo.py"
+)
+FIXTURE = importlib.util.module_from_spec(FIXTURE_SPEC)
+FIXTURE_SPEC.loader.exec_module(FIXTURE)
+CONTRACTS = EXTRACTOR.source_files.contracts()
 EXAMPLE = json.loads(
     (ROOT / "infra/source/sqlserver-tables.example.json").read_text()
 )
@@ -101,7 +105,7 @@ class SourceExtractionTests(unittest.TestCase):
         return settings, mapping
 
     def test_select_only_with_explicit_columns_and_tls(self):
-        data = HELPER.build_data(scenario="clean")
+        data = FIXTURE.build_data(scenario="clean")
         connection = SourceConnection(data)
         driver = mock.Mock()
         driver.connect.return_value = connection
@@ -133,7 +137,7 @@ class SourceExtractionTests(unittest.TestCase):
         self.assertEqual(arguments["encryption"], "require")
 
     def test_snapshot_starts_before_first_select_and_ends_before_close(self):
-        connection = SourceConnection(HELPER.build_data())
+        connection = SourceConnection(FIXTURE.build_data())
         driver = mock.Mock()
         driver.connect.return_value = connection
         mapping = {item["target_table"]: item for item in EXAMPLE["tables"]}
@@ -181,7 +185,7 @@ class SourceExtractionTests(unittest.TestCase):
             EXTRACTOR.canonical_value(b"unsupported-binary", zone)
 
     def test_row_limit_publishes_nothing(self):
-        connection = SourceConnection(HELPER.build_data())
+        connection = SourceConnection(FIXTURE.build_data())
         driver = mock.Mock()
         driver.connect.return_value = connection
         with tempfile.TemporaryDirectory() as directory:
@@ -219,7 +223,7 @@ class SourceExtractionTests(unittest.TestCase):
                 EXTRACTOR.read_mapping(mapping, CONTRACTS)
 
     def test_completed_files_and_overwrite_refusal(self):
-        connection = SourceConnection(HELPER.build_data())
+        connection = SourceConnection(FIXTURE.build_data())
         driver = mock.Mock()
         driver.connect.return_value = connection
         with tempfile.TemporaryDirectory() as directory:

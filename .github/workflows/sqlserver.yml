@@ -10,11 +10,11 @@ on:  # yamllint disable-line rule:truthy
       - medallion/sources.json
       - scripts/cdc_sql_contract.py
       - scripts/extract-sqlserver.py
-      - scripts/generate-demo.py
+      - samples/generate-demo.py
       - scripts/sqlserver_demo.py
       - scripts/sqlserver_safety.sql
-      - scripts/sqlserver_writer_legacy_policy.sql
-      - scripts/sqlserver_writer_legacy_delegation.sql
+      - setup/sqlserver/writer_legacy_policy.sql
+      - setup/sqlserver/writer_legacy_delegation.sql
       - tests/integration/sqlserver/**
   pull_request:
     branches: [main]

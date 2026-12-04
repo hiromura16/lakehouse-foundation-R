@@ -6,14 +6,15 @@ on:  # yamllint disable-line rule:truthy
     paths: &observability_paths
       - .github/workflows/observability.yml
       - compose.yaml
-      - compose.observability.yaml
-      - compose.host-metrics.yaml
-      - compose.tools.yaml
+      - tests/compose/compose.observability.yaml
+      - deploy/monitoring/compose.host-metrics.yaml
+      - deploy/operations/compose.tools.yaml
       - native/Dockerfile.configured
-      - native/monitoring/prometheus.yml
-      - native/tools/observe.py
-      - native/tools/openobserve-host-vms.json
-      - infra/observability/**
+      - monitoring/core/prometheus.yml
+      - monitoring/openobserve/**
+      - setup/configure_openobserve.py
+      - operations/monitoring/verify_openobserve.py
+      - monitoring/hosts/**
       - tests/integration/observability/**
   pull_request:
     branches: [main]

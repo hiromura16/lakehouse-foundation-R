@@ -38,12 +38,14 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 WORKDIR /opt/lakehouse
-COPY --chmod=644 scripts/raw_file_input.py scripts/landing_contract.py scripts/generate-demo.py scripts/source_scenarios.py scripts/sql_batch_worker.py ./scripts/
+COPY --chmod=644 scripts/raw_file_input.py scripts/landing_contract.py scripts/sql_batch_worker.py ./scripts/
+# 明示した verify 操作の合成素材。稼働中に自動実行される処理とは別に置く。
+COPY --chmod=644 samples/generate-demo.py samples/source_scenarios.py ./samples/
 COPY --chmod=644 contracts/native/data-products.json ./contracts/native/data-products.json
 COPY --chmod=755 medallion ./medallion
 COPY --chmod=644 native/*.py native/openapi.json ./native/
 COPY --chmod=644 infra/cdc/config.py infra/cdc/consumer.py infra/cdc/consumer_runtime.py infra/cdc/event_limits.py infra/cdc/fixed_source.py infra/cdc/raw_writer.py infra/cdc/runtime_control.py infra/cdc/state.py infra/cdc/raw_history.py infra/cdc/cdc_replay.py ./cdc/
-RUN chmod 755 /opt/lakehouse/native /opt/lakehouse/scripts /opt/lakehouse/cdc \
+RUN chmod 755 /opt/lakehouse/native /opt/lakehouse/scripts /opt/lakehouse/cdc /opt/lakehouse/samples \
     /opt/lakehouse/contracts /opt/lakehouse/contracts/native
 USER 10001:10001
 CMD ["python", "-m", "native.api", "serve"]

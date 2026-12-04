@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import yaml
 
-from scripts import dokploy_capacity as capacity
-from scripts import dokploy_plan as plan
+from setup import dokploy_capacity as capacity
+from setup import dokploy_plan as plan
 
 
 class SelectionTest(unittest.TestCase):
@@ -21,8 +21,8 @@ class SelectionTest(unittest.TestCase):
             files,
             [
                 "compose.yaml",
-                "compose.cdc.yaml",
-                "compose.alerting.yaml",
+                "deploy/sources/compose.cdc.yaml",
+                "deploy/monitoring/compose.alerting.yaml",
                 plan.LOCAL_INFLUX,
             ],
         )
@@ -148,7 +148,7 @@ class OfflineRenderTest(unittest.TestCase):
 
     def test_plan_refuses_unexpected_effective_project(self):
         files, profiles, _ = plan.recipe("core-local", local_influx=True)
-        with patch("scripts.dokploy_plan.subprocess.run") as render:
+        with patch("setup.dokploy_plan.subprocess.run") as render:
             render.return_value.stdout = b'{"name":"foundation-r-plan"}'
             with self.assertRaisesRegex(plan.PlanError, "UNEXPECTED_PROJECT"):
                 plan.normalize(files, profiles)
@@ -168,7 +168,7 @@ class OfflineRenderTest(unittest.TestCase):
 
             with (
                 self.subTest(missing=missing),
-                patch("scripts.dokploy_plan.synthetic_env", omit),
+                patch("setup.dokploy_plan.synthetic_env", omit),
                 self.assertRaisesRegex(
                     plan.PlanError, "COMPOSE_CONFIG_FAILED"
                 ),

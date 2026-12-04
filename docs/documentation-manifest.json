@@ -33,7 +33,7 @@
       "status": "reference"
     },
     {
-      "path": "docs/native/DUCKDB-OFFICIAL-UI.md",
+      "path": "docs/testing/DUCKDB-OFFICIAL-UI.md",
       "title": "公式 DuckDB UI 2.0.1 の隔離 PoC（実験的）",
       "purpose": "公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。",
       "audience": [
@@ -57,10 +57,10 @@
       "when_to_use": "空の検証用landingに小さい固定条件の合成入力を初めて用意するとき。",
       "category": "03 データ・操作",
       "prerequisites": [
-        "docs/native/START.md"
+        "docs/setup/START.md"
       ],
       "next": [
-        "docs/native/ACCEPTANCE.md"
+        "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
     },
@@ -76,13 +76,13 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/START.md",
-        "docs/native/ACCEPTANCE.md"
+        "docs/setup/START.md",
+        "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/API.md",
+      "path": "docs/reference/API.md",
       "title": "認証付きAPIとLangChain",
       "purpose": "固定API操作とスナップショットを根拠にしたLangChain利用を確認します。",
       "audience": [
@@ -93,12 +93,12 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/ARCHITECTURE.md"
+        "docs/architecture/ARCHITECTURE.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/ARCHITECTURE.md",
+      "path": "docs/architecture/ARCHITECTURE.md",
       "title": "アーキテクチャと業務契約",
       "purpose": "コンポーネントの役割と採用理由、業務契約と公開世代を確認します。",
       "audience": [
@@ -109,13 +109,13 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/DESIGN.md",
-        "docs/native/SOURCES.md"
+        "docs/architecture/DESIGN.md",
+        "docs/setup/SOURCES.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/DESIGN.md",
+      "path": "docs/architecture/DESIGN.md",
       "title": "レイクハウスの設計思想",
       "purpose": "データの保存、品質、所有、AI利用の考え方をFoundation Rの実装と照らし合わせます。",
       "audience": [
@@ -126,12 +126,12 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/ARCHITECTURE.md"
+        "docs/architecture/ARCHITECTURE.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/COMPANY.md",
+      "path": "docs/setup/COMPANY.md",
       "title": "Dokployと企業ネットワーク",
       "purpose": "Git・Docker・BuildKitの通信を準備し、Dokployで配備します。",
       "audience": [
@@ -142,12 +142,12 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/OPERATIONS.md"
+        "docs/operations/OPERATIONS.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/MONITORING.md",
+      "path": "docs/monitoring/MONITORING.md",
       "title": "Grafanaの稼働監視を設定ファイルで管理する",
       "purpose": "PrometheusとGrafanaの監視対象・パネルを変更します。",
       "audience": [
@@ -158,12 +158,12 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/OPERATIONS.md"
+        "docs/operations/OPERATIONS.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/OPERATIONS.md",
+      "path": "docs/operations/OPERATIONS.md",
       "title": "運用、バックアップ、受入試験",
       "purpose": "障害対応、状態の保全と合成データでの受入を行います。",
       "audience": [
@@ -174,13 +174,13 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/ACCEPTANCE.md",
-        "docs/native/REFERENCES.md"
+        "docs/testing/ACCEPTANCE.md",
+        "docs/reference/REFERENCES.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/REFERENCES.md",
+      "path": "docs/reference/REFERENCES.md",
       "title": "公式リファレンスと採用バージョン",
       "purpose": "固定した版と公式仕様への参照を調べます。",
       "audience": [
@@ -191,12 +191,12 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/OPERATIONS.md"
+        "docs/operations/OPERATIONS.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/SHIFT-REPORT.md",
+      "path": "docs/operations/SHIFT-REPORT.md",
       "title": "工場のシフト暦で公開結果を照合する",
       "purpose": "公開世代のSilverを工場の現地シフト暦と照合し、実績・停止報告の根拠を保存します。",
       "audience": [
@@ -206,15 +206,15 @@
       "when_to_use": "夜勤・日勤の集計を、同じ公開世代のまま再照合するとき。",
       "category": "03 データ・操作",
       "prerequisites": [
-        "docs/native/SOURCES.md"
+        "docs/setup/SOURCES.md"
       ],
       "next": [
-        "docs/native/OPERATIONS.md"
+        "docs/operations/OPERATIONS.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/SOURCES.md",
+      "path": "docs/setup/SOURCES.md",
       "title": "ファイル・SQL・Kafka・設備の入力契約",
       "purpose": "ファイル・SQLバッチ・Kafka・設備の入力契約を確認します。",
       "audience": [
@@ -225,12 +225,12 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/API.md"
+        "docs/reference/API.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/START.md",
+      "path": "docs/setup/START.md",
       "title": "Foundation Rの初回導入と操作",
       "purpose": "会社VMにDokployで配備し、合成データから業務集計までを確認します。",
       "audience": [
@@ -241,12 +241,12 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/COMPANY.md"
+        "docs/setup/COMPANY.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/GUI.md",
+      "path": "docs/operations/GUI.md",
       "title": "データ閲覧と管理画面を追加する",
       "purpose": "Gold・Lakekeeper・Prometheusの閲覧画面を用意します。",
       "audience": [
@@ -256,15 +256,15 @@
       "when_to_use": "ブラウザーで実データと運用状態を確認するとき。",
       "category": "01 入口・学習",
       "prerequisites": [
-        "docs/native/START.md"
+        "docs/setup/START.md"
       ],
       "next": [
-        "docs/native/MONITORING.md"
+        "docs/monitoring/MONITORING.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/ACCEPTANCE.md",
+      "path": "docs/testing/ACCEPTANCE.md",
       "title": "会社VMの受入手順と合格条件",
       "purpose": "導入後の検査を観測できる合格条件と照合します。",
       "audience": [
@@ -275,12 +275,12 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/OPERATIONS.md"
+        "docs/operations/OPERATIONS.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/TOOLS.md",
+      "path": "docs/operations/TOOLS.md",
       "title": "運用ポータルと追加ツール",
       "purpose": "OpenObserve、InfluxDBの設置と初回操作を確認します。",
       "audience": [
@@ -291,12 +291,12 @@
       "category": "05 運用・検証",
       "prerequisites": [],
       "next": [
-        "docs/native/OPERATIONS.md"
+        "docs/operations/OPERATIONS.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/PRESENTATION.md",
+      "path": "docs/presentation/PRESENTATION.md",
       "title": "説明スライド",
       "purpose": "概要、データの流れ、構成と配備を説明する資料です。",
       "audience": [
@@ -306,12 +306,12 @@
       "category": "01 入口・学習",
       "prerequisites": [],
       "next": [
-        "docs/native/ARCHITECTURE.md"
+        "docs/architecture/ARCHITECTURE.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/ROADMAP.md",
+      "path": "docs/architecture/ROADMAP.md",
       "title": "構想と実装の対応",
       "purpose": "設計上の目的と稼働する機能、評価候補を確認します。",
       "audience": [
@@ -322,12 +322,12 @@
       "category": "02 設計・仕様",
       "prerequisites": [],
       "next": [
-        "docs/native/REFERENCES.md"
+        "docs/reference/REFERENCES.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/EVALUATION.md",
+      "path": "docs/testing/EVALUATION.md",
       "title": "ネイティブ処理系の比較試験",
       "purpose": "Sail、RisingWave、GreptimeDB、DataFusion、Ballista、Cometを合成データで起動・検証します。",
       "audience": [
@@ -338,12 +338,12 @@
       "category": "05 運用・検証",
       "prerequisites": [],
       "next": [
-        "docs/native/ROADMAP.md"
+        "docs/architecture/ROADMAP.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/GOLD-OUTBOX.md",
+      "path": "docs/architecture/GOLD-OUTBOX.md",
       "title": "承認済みGoldの送信待ち台帳（オフライン試作）",
       "purpose": "承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。",
       "audience": [
@@ -354,7 +354,7 @@
       "when_to_use": "WAN復旧時のGold外部配送を設計するとき。",
       "category": "06 開発・レビュー",
       "prerequisites": [
-        "docs/native/CLOUDFLARE.md"
+        "docs/setup/CLOUDFLARE.md"
       ],
       "next": [
         "docs/reviews/zero-trust-dokploy-wan-recovery.md"
@@ -362,7 +362,7 @@
       "status": "active"
     },
     {
-      "path": "docs/native/CLOUDFLARE.md",
+      "path": "docs/setup/CLOUDFLARE.md",
       "title": "オンプレとCloudflareをつなぐ",
       "purpose": "Cloudflare TunnelとAccessで承認済みGoldを読み取る経路を配備します。",
       "audience": [
@@ -372,15 +372,15 @@
       "when_to_use": "オンプレの業務集計を拠点外の承認済みアプリへ提供するとき。",
       "category": "04 配備・接続",
       "prerequisites": [
-        "docs/native/START.md"
+        "docs/setup/START.md"
       ],
       "next": [
-        "docs/native/ACCEPTANCE.md"
+        "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/TELEMETRY.md",
+      "path": "docs/operations/TELEMETRY.md",
       "title": "工場テレメトリの接続と受入",
       "purpose": "設備のMQTTを集め、Kafka経由の再送とGreptimeDBの時系列検索を検証します。",
       "audience": [
@@ -390,11 +390,11 @@
       "when_to_use": "合成の設備テレメトリを隔離環境で検証するとき。",
       "category": "03 データ・操作",
       "prerequisites": [
-        "docs/native/START.md"
+        "docs/setup/START.md"
       ],
       "next": [
-        "docs/native/SOURCES.md",
-        "docs/native/ACCEPTANCE.md"
+        "docs/setup/SOURCES.md",
+        "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
     },
@@ -409,11 +409,11 @@
       "when_to_use": "入力のハッシュと公開世代を固定し、調査を他の担当者と再現するとき。",
       "category": "03 データ・操作",
       "prerequisites": [
-        "docs/native/API.md"
+        "docs/reference/API.md"
       ],
       "next": [
-        "docs/native/GUI.md",
-        "docs/native/ACCEPTANCE.md"
+        "docs/operations/GUI.md",
+        "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
     },
@@ -431,12 +431,12 @@
         "examples/marimo/README.md"
       ],
       "next": [
-        "docs/native/GUI.md"
+        "docs/operations/GUI.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/CDC-UI.md",
+      "path": "docs/operations/CDC-UI.md",
       "title": "Foundation R CDCのKafka管理画面（PoC）",
       "purpose": "独立した管理UIの認証付き構成と隔離受入の条件を説明する。",
       "audience": [
@@ -451,7 +451,7 @@
       "status": "active"
     },
     {
-      "path": "docs/native/CDC-SHADOW.md",
+      "path": "docs/testing/CDC-SHADOW.md",
       "title": "標準CDCのRawから隔離復元する",
       "purpose": "汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。",
       "audience": [
@@ -461,10 +461,10 @@
       "when_to_use": "固定したRawスナップショットからの復元を、稼働中の保存先に影響を与えず検証するとき。",
       "category": "05 運用・検証",
       "prerequisites": [
-        "docs/native/SOURCES.md"
+        "docs/setup/SOURCES.md"
       ],
       "next": [
-        "docs/native/OPERATIONS.md"
+        "docs/operations/OPERATIONS.md"
       ],
       "status": "active"
     },
@@ -480,12 +480,12 @@
       "when_to_use": "Dokployの配備モードや人アクセス、WAN断耐性の変更を設計・レビューするとき。",
       "category": "06 開発・レビュー",
       "prerequisites": [
-        "docs/native/ARCHITECTURE.md",
-        "docs/native/COMPANY.md"
+        "docs/architecture/ARCHITECTURE.md",
+        "docs/setup/COMPANY.md"
       ],
       "next": [
-        "docs/native/CLOUDFLARE.md",
-        "docs/native/ACCEPTANCE.md"
+        "docs/setup/CLOUDFLARE.md",
+        "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
     },
@@ -504,7 +504,7 @@
         "docs/reviews/zero-trust-dokploy-gap-analysis.md"
       ],
       "next": [
-        "docs/native/ACCEPTANCE.md"
+        "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
     },
@@ -523,7 +523,7 @@
         "docs/reviews/zero-trust-dokploy-gap-analysis.md"
       ],
       "next": [
-        "docs/native/ACCEPTANCE.md"
+        "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
     },
@@ -542,7 +542,7 @@
         "docs/reviews/zero-trust-dokploy-gap-analysis.md"
       ],
       "next": [
-        "docs/native/ACCEPTANCE.md"
+        "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
     },
@@ -561,7 +561,7 @@
         "docs/reviews/zero-trust-dokploy-gap-analysis.md"
       ],
       "next": [
-        "docs/native/ACCEPTANCE.md"
+        "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
     },
@@ -585,7 +585,7 @@
       "status": "active"
     },
     {
-      "path": "docs/native/DOKPLOY-MODES.md",
+      "path": "docs/setup/DOKPLOY-MODES.md",
       "title": "Dokploy配備モードの合成プラン",
       "purpose": "既存Composeを合成値だけで展開し、配備モードごとの差を確認する。",
       "audience": [
@@ -595,10 +595,10 @@
       "when_to_use": "Dokployの配備構成を選ぶ前、またはレシピ変更をレビューするとき。",
       "category": "01 入口・学習",
       "prerequisites": [
-        "docs/native/COMPANY.md"
+        "docs/setup/COMPANY.md"
       ],
       "next": [
-        "docs/native/ACCEPTANCE.md"
+        "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
     },
@@ -614,7 +614,7 @@
       "when_to_use": "追加構成の採否と責務を設計するとき。",
       "category": "06 開発・レビュー",
       "prerequisites": [
-        "docs/native/ARCHITECTURE.md"
+        "docs/architecture/ARCHITECTURE.md"
       ],
       "next": [
         "docs/reviews/cdc-self-contained-design.md",
@@ -699,7 +699,7 @@
       "status": "reference"
     },
     {
-      "path": "docs/native/OBSERVABILITY.md",
+      "path": "docs/monitoring/OBSERVABILITY.md",
       "title": "基盤リソース監視とObservability比較PoC",
       "purpose": "社内Linux VMをGrafanaとOpenObserveで監視し、隔離cgroupの指標と収集方式を比較する。",
       "audience": [
@@ -710,15 +710,15 @@
       "when_to_use": "合成環境で監視を追加し、次の比較段階を計画するとき。",
       "category": "04 構築・運用",
       "prerequisites": [
-        "docs/native/MONITORING.md"
+        "docs/monitoring/MONITORING.md"
       ],
       "next": [
-        "docs/native/EVALUATION.md"
+        "docs/testing/EVALUATION.md"
       ],
       "status": "active"
     },
     {
-      "path": "docs/native/CI.md",
+      "path": "docs/testing/CI.md",
       "title": "GitHub Actionsの検査一覧と使い方",
       "purpose": "変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。",
       "audience": [
@@ -731,7 +731,7 @@
         "CONTRIBUTING.md"
       ],
       "next": [
-        "docs/native/OPERATIONS.md"
+        "docs/operations/OPERATIONS.md"
       ],
       "status": "active"
     },
@@ -748,8 +748,8 @@
       "category": "06 開発・レビュー",
       "prerequisites": [],
       "next": [
-        "docs/native/CI.md",
-        "docs/native/TOOLS.md"
+        "docs/testing/CI.md",
+        "docs/operations/TOOLS.md"
       ],
       "status": "reference"
     },
@@ -768,7 +768,7 @@
         "docs/reviews/updates-2026-12-03.md"
       ],
       "next": [
-        "docs/native/CI.md",
+        "docs/testing/CI.md",
         "docs/reviews/cdc-infrastructure.md"
       ],
       "status": "reference"

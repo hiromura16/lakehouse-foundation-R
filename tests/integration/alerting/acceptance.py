@@ -62,7 +62,7 @@ def prepare(stage):
     execute(
         [
             sys.executable,
-            "native/setup.py",
+            "setup/initialize_platform.py",
             "--output",
             str(site),
             "--landing",
@@ -238,7 +238,7 @@ def main():
             "-f",
             "compose.yaml",
             "-f",
-            "compose.alerting.yaml",
+            "deploy/monitoring/compose.alerting.yaml",
             "-f",
             str(FIXTURE / "compose.fixture.yaml"),
         ]

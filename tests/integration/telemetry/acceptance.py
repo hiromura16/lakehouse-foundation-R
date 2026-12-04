@@ -519,10 +519,12 @@ def verify(docker, root, *, opcua=False, nisshi=False, capacity_rows=None):
         project,
         "--env-file",
         str(env),
+        "--project-directory",
+        str(Path(__file__).resolve().parents[3]),
         "-f",
-        "compose.evaluation.yaml",
+        "tests/compose/compose.evaluation.yaml",
         "-f",
-        "compose.telemetry.yaml",
+        "tests/compose/compose.telemetry.yaml",
         "--profile",
         "stream",
         "--profile",
@@ -532,7 +534,7 @@ def verify(docker, root, *, opcua=False, nisshi=False, capacity_rows=None):
     ]
 
     if nisshi:
-        compose.extend(("-f", "compose.telemetry.nisshi.yaml"))
+        compose.extend(("-f", "tests/compose/compose.telemetry.nisshi.yaml"))
     if opcua:
         compose.extend(
             (

@@ -7,14 +7,14 @@
 >
 > **読むタイミング:** Dokployの配備モードや人アクセス、WAN断耐性の変更を設計・レビューするとき。
 >
-> **前提となる資料:** [アーキテクチャと業務契約](<../native/ARCHITECTURE.md>) / [Dokployと企業ネットワーク](<../native/COMPANY.md>)
+> **前提となる資料:** [アーキテクチャと業務契約](<../architecture/ARCHITECTURE.md>) / [Dokployと企業ネットワーク](<../setup/COMPANY.md>)
 >
-> **次に読む資料:** [オンプレとCloudflareをつなぐ](<../native/CLOUDFLARE.md>) / [会社VMの受入手順と合格条件](<../native/ACCEPTANCE.md>)
+> **次に読む資料:** [オンプレとCloudflareをつなぐ](<../setup/CLOUDFLARE.md>) / [会社VMの受入手順と合格条件](<../testing/ACCEPTANCE.md>)
 >
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-> このレビューは調査時点の記録です。n8n移管とPoCのGUI入口を変更する前の設計を含みます。現行の閲覧経路は [GUI手順](../native/GUI.md) を参照してください。現行の運用ツールと移管時の保全は [運用ツールの現行手順](../native/TOOLS.md) を参照してください。
+> このレビューは調査時点の記録です。n8n移管とPoCのGUI入口を変更する前の設計を含みます。現行の閲覧経路は [GUI手順](../operations/GUI.md) を参照してください。現行の運用ツールと移管時の保全は [運用ツールの現行手順](../operations/TOOLS.md) を参照してください。
 
 対象: Foundation R の `main`（調査時点の先頭: `8eda78b82bac77c14374e8fa4ba843cbdf2faaf8`）。既存Foundation/PoCは対象外。リポジトリの宣言・実装・既存テストに基づく静的レビューであり、配備先・認証基盤の実態や本差分の実機受入を確認したものではない。以下の「現状」は追跡済みソースで確認した事実、「提案」は実装前の判断案、「未確認」はマージ判定に必要な証拠を表す。
 
@@ -40,14 +40,14 @@
 | --- | --- | --- |
 | [core Compose](../../compose.yaml) | `catalog-db`、`catalog-migrate`、`catalog`、`storage`、`lakehouse`。PostgreSQL、Lakekeeper、SeaweedFS、DuckDB/PyIcebergによるローカル経路。DBは `catalog_db`、書込・保管は `writer`。双方とも内部。 | cloudflared/R2/外部DNS/IdPを起動依存とローカルliveness/readinessから除外することを合成モデルと障害試験で保証する。DB/storageを公開対象にしない。Lakekeeperの内部認可設定はネットワーク保護の代わりにならない。 |
 | 同ファイルのAPI・監視 | `read-api` は `api_origin`＋`probes`、`health-relay` は `probes`＋`catalog_view`＋`metrics_view` に接続する。 `blackbox`、`prometheus`、`grafana` で局所監視。 `lakehouse` API とGrafanaはloopbackホストportあり。 | APIホストportの利用者（管理・定期実行・ローカル試験）を確認してから分離。Grafana閲覧と管理はアプリ内roleを保持。Prometheus直公開は不採用。 |
-| [GUI Compose](../../compose.gui.yaml) | `data-browser`、`ops-proxy`、Lakekeeper UI設定のoverride、既存API・probeの `gui_apps` への接続。 `ops-proxy` はブラウザー、カタログ、Prometheus向けのloopback入口を持つ。 | 新しい通常WAN経路をそのまま旧プロキシへ重ねない。Lakekeeperの限定参照境界を保持し、公開対象のUIと内部APIを別々に検証する。 |
-| [Tools Compose](../../compose.tools.yaml) | `tools-db`、`n8n`、`openobserve`、任意の `observe-forwarder`、`influxdb3`、`influx-explorer`、`tools-portal`。DB専用 `automation_db`、 `automation_apps`、 `tools_apps`。OpenObserve、InfluxDB、tools-portalの複数loopback portあり。 | n8nの編集UI・手動操作と受信webhookは別の対象。診断UI・管理UI・APIの一括公開はしない。ブラウザー向けbase URLと内部サービス接続先を分離。 |
-| [CDC Compose](../../compose.cdc.yaml) | `native-cdc` は `lakehouse` 準備を待つ。 `writer` と `cdc_egress` に接続し、ソース設定は外部の読取用ファイル。単体でKafka/Connectを起動する定義ではない。 | WAN断でも続く範囲はサイト内broker、ソース、DNS、資格と保持時間を実測するまで保証不可。比較用brokerを自動で標準に昇格させない。 |
-| [Cloudflare Compose](../../compose.cloudflare.yaml) | `edge-gold` は `edge_read` と `edge` に接続し、限定 `read-api` を読む。 `cloudflared` は同じ `edge` のみに接続して `edge-gold` を待つ。一般利用者のTraefikまでを収容するファイルではない。 | 既存の承認済みGold APIを人向けトンネルと扱わない。人向けコネクタは別ネットワーク・資格・policy、データpull型とR2 push型も別の契約として管理。 |
-| [通知](../../compose.alerting.yaml)・[計測](../../compose.telemetry.yaml)・[設備差分](../../compose.telemetry.nisshi.yaml) | `alertmanager` と `prometheus` の配送用接続、 `mosquitto`、 `telegraf`、 `vector`、broker差分。送信先への到達とローカルの監視対象は同義ではない。 | ローカル保存・監視を継続し、外部通知不能は別状態として記録する。設備側の運用契約なしにportを追加しない。 |
-| [評価Compose](../../compose.evaluation.yaml)・[RustFS差分](../../compose.storage.rustfs.yaml) | `sail`、 `broker`、 `risingwave`、 `greptime`、 `ballista-scheduler`／`ballista-executor`／`ballista-check`、 `comet`。RustFSは `storage` を置換する別構成。 | RustFSは既存SeaweedFSと同じprojectやvolumeを使わない。評価は候補別に起動する。Rill・marimoは個別例であり、標準の常駐GUIには含めない。 |
+| [GUI Compose](../../deploy/operations/compose.gui.yaml) | `data-browser`、`ops-proxy`、Lakekeeper UI設定のoverride、既存API・probeの `gui_apps` への接続。 `ops-proxy` はブラウザー、カタログ、Prometheus向けのloopback入口を持つ。 | 新しい通常WAN経路をそのまま旧プロキシへ重ねない。Lakekeeperの限定参照境界を保持し、公開対象のUIと内部APIを別々に検証する。 |
+| [Tools Compose](../../deploy/operations/compose.tools.yaml) | `tools-db`、`n8n`、`openobserve`、任意の `observe-forwarder`、`influxdb3`、`influx-explorer`、`tools-portal`。DB専用 `automation_db`、 `automation_apps`、 `tools_apps`。OpenObserve、InfluxDB、tools-portalの複数loopback portあり。 | n8nの編集UI・手動操作と受信webhookは別の対象。診断UI・管理UI・APIの一括公開はしない。ブラウザー向けbase URLと内部サービス接続先を分離。 |
+| [CDC Compose](../../deploy/sources/compose.cdc.yaml) | `native-cdc` は `lakehouse` 準備を待つ。 `writer` と `cdc_egress` に接続し、ソース設定は外部の読取用ファイル。単体でKafka/Connectを起動する定義ではない。 | WAN断でも続く範囲はサイト内broker、ソース、DNS、資格と保持時間を実測するまで保証不可。比較用brokerを自動で標準に昇格させない。 |
+| [Cloudflare Compose](../../deploy/network/compose.cloudflare.yaml) | `edge-gold` は `edge_read` と `edge` に接続し、限定 `read-api` を読む。 `cloudflared` は同じ `edge` のみに接続して `edge-gold` を待つ。一般利用者のTraefikまでを収容するファイルではない。 | 既存の承認済みGold APIを人向けトンネルと扱わない。人向けコネクタは別ネットワーク・資格・policy、データpull型とR2 push型も別の契約として管理。 |
+| [通知](../../deploy/monitoring/compose.alerting.yaml)・[計測](../../tests/compose/compose.telemetry.yaml)・[設備差分](../../tests/compose/compose.telemetry.nisshi.yaml) | `alertmanager` と `prometheus` の配送用接続、 `mosquitto`、 `telegraf`、 `vector`、broker差分。送信先への到達とローカルの監視対象は同義ではない。 | ローカル保存・監視を継続し、外部通知不能は別状態として記録する。設備側の運用契約なしにportを追加しない。 |
+| [評価Compose](../../tests/compose/compose.evaluation.yaml)・[RustFS差分](../../tests/compose/compose.storage.rustfs.yaml) | `sail`、 `broker`、 `risingwave`、 `greptime`、 `ballista-scheduler`／`ballista-executor`／`ballista-check`、 `comet`。RustFSは `storage` を置換する別構成。 | RustFSは既存SeaweedFSと同じprojectやvolumeを使わない。評価は候補別に起動する。Rill・marimoは個別例であり、標準の常駐GUIには含めない。 |
 
-基点のルートComposeにはDokploy向けの有効な公開Traefikルーターや `dokploy-network` 接続は見当たらない。一方、[配置文書](../native/COMPANY.md)にはDomainsでGrafanaをHTTPS化する手順がある。リポジトリ外の実際のDomains、ネットワーク、listen、firewallの有無を否定する根拠にはならない。loopback宣言も、別コンテナ・同一ホスト・既存ポート転送経由からの到達不可を証明しない。
+基点のルートComposeにはDokploy向けの有効な公開Traefikルーターや `dokploy-network` 接続は見当たらない。一方、[配置文書](../setup/COMPANY.md)にはDomainsでGrafanaをHTTPS化する手順がある。リポジトリ外の実際のDomains、ネットワーク、listen、firewallの有無を否定する根拠にはならない。loopback宣言も、別コンテナ・同一ホスト・既存ポート転送経由からの到達不可を証明しない。
 
 ### ボリューム、設定、資格情報（キー名のみ）
 
@@ -59,12 +59,12 @@
 
 基点の宣言で扱うその他の機密入力は、GUIの `LAKEHOUSE_OPS_HTPASSWD`、toolsの `TOOLS_DB_PASSWORD`、`TOOLS_N8N_KEY`、`TOOLS_OBSERVE_PASSWORD`、`TOOLS_EXPLORER_KEY`、`TOOLS_HTPASSWD` とtoken/passcode file、計測の `MQTT_COLLECTOR_PASSWORD`／`MQTT_PASSWORD_HASH_FILE`、ビルドの索引用設定・認証fileです。種類ごとに所有者と読取主体を限定します。 `CDC_SETTINGS_FILE`／`CDC_TABLE_MAP_FILE`／`CDC_BROKER_CA_FILE`／`CDC_STATE_DIR` は読取・状態の別境界です。設定名は値・パス・実行時の権限の証拠ではありません。
 
-[設定生成](../../native/setup.py)は一回限りのファイル作成と権限管理を行う。管理者が配備時に既存資格情報を再生成することは、この段階の条件ではない。
+[設定生成](../../setup/initialize_platform.py)は一回限りのファイル作成と権限管理を行う。管理者が配備時に既存資格情報を再生成することは、この段階の条件ではない。
 
 ### NGINXを一括で削除しない
 
 - [GUIのNGINX](../../native/gui/nginx.conf)はBasic認証、ブラウザーへのプロキシ、カタログの専用ビュー、Prometheus閲覧を収容する。特にカタログのURLを分け、管理用の特定経路を制限している。変換・保存の依存ではないが、置換の際に認可境界・URL・アップグレードを型別に再現する必要がある。
-- [ToolsのNGINX](../../native/tools/nginx.conf)はポータルの静的配信と固定状態リレー、n8n・Explorerの専用入口を担当する。通常経路から取り除く場合もこの機能の担当を決める。n8nの外部URLや信頼ヘッダーを盲目的に維持しない。
+- [ToolsのNGINX](../../operations/portal/nginx.conf)はポータルの静的配信と固定状態リレー、n8n・Explorerの専用入口を担当する。通常経路から取り除く場合もこの機能の担当を決める。n8nの外部URLや信頼ヘッダーを盲目的に維持しない。
 - [core Compose](../../compose.yaml)の `read-api`／`health-relay` もNGINXを使う。公開UIプロキシと違い、内部の固定参照・監視境界であるため**削除候補に含めない**。Rill・marimoの例も独立に判断する。
 
 ## 3. 目標モードと拒否基準
@@ -113,6 +113,6 @@ Dokployを配備の正本とし、**再現可能なCompose合成計画と、選�
 ## 6. 今回の証拠と未確認事項
 
 - 確認済み: リポジトリのCompose宣言、GUI/Toolsのプロキシの責務、既存preflightの読み取り検査、WANに関係する公開コードと試験の範囲。既存のstorage/catalog先行履歴はmainに含まれる。将来storage、GUIポート、物理復元を変える候補では、既存hardeningとの重複と受入基準を再確認する。
-- [preflight](../../scripts/preflight.py)はCompose正規化、ホストのmount・接続先・ネットワーク/port競合等の検査を行う。実機ゲートと、値を出さずに合成設定で走らせる静的計画検査の違いを維持する。 `--sudo`、ホスト情報、実設定ファイルが必要な検査は今回実行していない。
+- [preflight](../../setup/preflight.py)はCompose正規化、ホストのmount・接続先・ネットワーク/port競合等の検査を行う。実機ゲートと、値を出さずに合成設定で走らせる静的計画検査の違いを維持する。 `--sudo`、ホスト情報、実設定ファイルが必要な検査は今回実行していない。
 - 対象Dokployの版とPreview/実効Domains、トンネルの外向き通信・グループ同期、各アプリRBAC、正規ローカルDNS/認証、関係者と閾値、同居するポート・ネットワーク・永続資源、実際のWAN断と追いつきはいずれも未確認。実在の値を共有文書に保存せず、管理者が別の作業票で確認する。
 - 次に進む条件: この資料の独立レビューと計画確定。構成変更、認証・ネットワーク設定変更、既存PoCの停止、デプロイ、実通信は別の明示段階でのみ判断する。

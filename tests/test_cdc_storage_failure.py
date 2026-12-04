@@ -8,8 +8,8 @@ import sys
 import unittest
 from unittest.mock import Mock, call, patch
 
-from scripts import cdc_storage_failure as outage
-from scripts.influx_local_acceptance import AcceptanceError
+from tests.integration.factory import cdc_storage_failure as outage
+from tests.integration.factory.influx_local_acceptance import AcceptanceError
 
 IDS = {
     "storage": "storage-id",

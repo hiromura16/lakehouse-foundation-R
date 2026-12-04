@@ -13,7 +13,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "operations/backup"
 SPEC = importlib.util.spec_from_file_location(
     "backup_native", SCRIPTS / "backup-native.py"
 )
@@ -27,7 +28,7 @@ class RestoreImageTest(unittest.TestCase):
 
     def test_restore_helper_matches_documented_base_image(self):
         """Dockerfile先頭の参照を一度取得すれば補助処理も起動できる。"""
-        dockerfile = SCRIPTS.parent / "native" / "Dockerfile"
+        dockerfile = ROOT / "native" / "Dockerfile"
         base_line = dockerfile.read_text(encoding="utf-8").splitlines()[0]
         instruction, image, *_ = base_line.split()
         self.assertEqual(instruction, "FROM")

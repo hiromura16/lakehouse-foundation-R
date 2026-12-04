@@ -488,12 +488,8 @@ def source_permissions_safe(cursor):
 
 def writer_delegation_checker(cursor):
     """権限を委任できないことをdboの完全なカタログから確認する。"""
-    definition = (
-        Path(__file__)
-        .with_name("sqlserver_writer_legacy_delegation.sql")
-        .read_text(encoding="utf-8")
-        .rstrip("\n")
-    )
+    reference = ROOT / "setup/sqlserver/writer_legacy_delegation.sql"
+    definition = reference.read_text(encoding="utf-8").rstrip("\n")
     cursor.execute(
         "SELECT o.object_id,m.definition FROM sys.sql_modules m "
         "JOIN sys.objects o ON m.object_id=o.object_id "

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECKER = ROOT / "scripts/check-source.py"
+CHECKER = ROOT / "tools/quality/check-source.py"
 SPEC = importlib.util.spec_from_file_location("source_checker", CHECKER)
 MODULE = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = MODULE

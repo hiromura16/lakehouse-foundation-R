@@ -28,7 +28,7 @@ DEMO_PREFIX = "lh_cdc_demo_"
 def generator():
     """ソース生成CLIを起動せず、合成レコードを再利用する。"""
     specification = importlib.util.spec_from_file_location(
-        "cdc_demo_generator", ROOT / "scripts/generate-demo.py"
+        "cdc_demo_generator", ROOT / "samples/generate-demo.py"
     )
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)

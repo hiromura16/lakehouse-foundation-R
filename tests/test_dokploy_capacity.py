@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 import yaml
 
-from scripts import dokploy_capacity as capacity
-from scripts import dokploy_plan as plan
+from setup import dokploy_capacity as capacity
+from setup import dokploy_plan as plan
 
 
 class SourceTest(unittest.TestCase):
@@ -215,7 +215,7 @@ class ResourceTest(unittest.TestCase):
     def test_out_of_scope_or_invalid_numbers_are_not_output(self):
         stderr, stdout = io.StringIO(), io.StringIO()
         with (
-            patch("scripts.dokploy_plan.normalize") as normalize,
+            patch("setup.dokploy_plan.normalize") as normalize,
             contextlib.redirect_stderr(stderr),
             contextlib.redirect_stdout(stdout),
         ):
@@ -234,7 +234,7 @@ class ResourceTest(unittest.TestCase):
     def test_planned_modes_are_inventory_not_renders(self):
         for mode in ("all-lab", *plan.PLANNED):
             with (
-                patch("scripts.dokploy_plan.normalize") as normalize,
+                patch("setup.dokploy_plan.normalize") as normalize,
                 contextlib.redirect_stdout(io.StringIO()) as out,
             ):
                 self.assertEqual(capacity.main([mode]), 0)
@@ -287,7 +287,7 @@ class ComposeInventoryTest(unittest.TestCase):
                 if mode != "core-local":
                     self.assertEqual(
                         services["catalog"]["compose_files"],
-                        ["compose.yaml", "compose.gui.yaml"],
+                        ["compose.yaml", "deploy/operations/compose.gui.yaml"],
                     )
                     self.assertNotIn(
                         "LAKEHOUSE_OPS_HTPASSWD",

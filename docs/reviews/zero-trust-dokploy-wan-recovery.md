@@ -38,7 +38,7 @@ WAN断中のローカル業務 → 承認済みネットワーク＋ローカル
 - **外部経路。** 外部DNS、外部IdP／Access、Tunnel、R2等はcoreのliveness／readinessの依存ではない。外部Goldの格納・公開に失敗してもcore取込、ローカルGold確定、監視とローカル利用を止めない。外部配送と人アクセスは別々に `cloud-degraded` を出す。標準の外部人経路は迂回させず、承認された利用者だけがローカル業務経路を使う。管理者のSSH break-glassを業務ログインに転用しない。
 - **準備と再起動。** 稼働中の継続と、WAN断中のコールド再起動は別の試験。後者は事前配置したイメージ・設定、ローカルDNS／時刻／証明書と必要資源を使い、外部からpull・install・認証更新できない前提で確認する。初回構築や外部資格の更新は同じ保証に含めない。
 
-現物の根拠は[core宣言](../../compose.yaml)、[外付けCDC](../../compose.cdc.yaml)、[CDC／再処理](../../native/cdc_shadow.py)、[ツール側InfluxDB](../../compose.tools.yaml)、[Prometheus](../../native/monitoring/prometheus.yml)、[バックアップ](../../scripts/backup-native.py)、[edge宣言](../../compose.cloudflare.yaml)。既存CDC Composeは外部に用意するKafka等を使用し、SQL ServerやサイトKafkaを自動で作らない。汎用のcore-localは用途に応じて構成を選べるが、本案件のcore-localはローカルInfluxDBを明示的に含める。WAN断中の設備時系列書込み・ローカルクエリの両方を証明できない構成は受入不可。既存Toolsセットから独立して選べるかは、秘密名・依存・既存データを保持して後続PRで確認する。ログは少なくともローカルDockerログを基準とし、ローカルの集約が選択された場合はその保存と再起動も試験する。これらの宣言だけではWAN継続を証明しない。
+現物の根拠は[core宣言](../../compose.yaml)、[外付けCDC](../../deploy/sources/compose.cdc.yaml)、[CDC／再処理](../../native/cdc_shadow.py)、[ツール側InfluxDB](../../deploy/operations/compose.tools.yaml)、[Prometheus](../../monitoring/core/prometheus.yml)、[バックアップ](../../operations/backup/backup-native.py)、[edge宣言](../../deploy/network/compose.cloudflare.yaml)。既存CDC Composeは外部に用意するKafka等を使用し、SQL ServerやサイトKafkaを自動で作らない。汎用のcore-localは用途に応じて構成を選べるが、本案件のcore-localはローカルInfluxDBを明示的に含める。WAN断中の設備時系列書込み・ローカルクエリの両方を証明できない構成は受入不可。既存Toolsセットから独立して選べるかは、秘密名・依存・既存データを保持して後続PRで確認する。ログは少なくともローカルDockerログを基準とし、ローカルの集約が選択された場合はその保存と再起動も試験する。これらの宣言だけではWAN継続を証明しない。
 
 ## 永続位置・順序・再送契約
 

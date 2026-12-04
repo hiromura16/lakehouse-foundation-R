@@ -7,9 +7,9 @@
 >
 > **読むタイミング:** 入力のハッシュと公開世代を固定し、調査を他の担当者と再現するとき。
 >
-> **前提となる資料:** [認証付きAPIとLangChain](<../../docs/native/API.md>)
+> **前提となる資料:** [認証付きAPIとLangChain](<../../docs/reference/API.md>)
 >
-> **次に読む資料:** [データ閲覧と管理画面を追加する](<../../docs/native/GUI.md>) / [会社VMの受入手順と合格条件](<../../docs/native/ACCEPTANCE.md>)
+> **次に読む資料:** [データ閲覧と管理画面を追加する](<../../docs/operations/GUI.md>) / [会社VMの受入手順と合格条件](<../../docs/testing/ACCEPTANCE.md>)
 >
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../../docs/DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->

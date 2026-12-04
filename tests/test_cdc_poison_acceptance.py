@@ -13,8 +13,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from scripts import cdc_poison_acceptance as poison
-from scripts.influx_local_acceptance import AcceptanceError
+from tests.integration.factory import cdc_poison_acceptance as poison
+from tests.integration.factory.influx_local_acceptance import AcceptanceError
 
 
 def load_fixture():

@@ -11,7 +11,7 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from scripts import cdc_local_continuity as cdc
+from tests.integration.factory import cdc_local_continuity as cdc
 
 PROJECT = "foundation-r-cdc-local-ci-0123456789abcdef"
 IDS = {name: f"{index + 1:064x}" for index, name in enumerate(cdc.NETWORKS)}
@@ -484,9 +484,7 @@ class ContinuityTest(unittest.TestCase):
     def test_outside_host_fails_before_docker(self):
         with (
             patch.dict("os.environ", {}, clear=True),
-            patch(
-                "scripts.cdc_local_continuity.exercise", new=Mock()
-            ) as exercise,
+            patch.object(cdc, "exercise", new=Mock()) as exercise,
             patch("builtins.print"),
         ):
             self.assertEqual(cdc.main(), 1)

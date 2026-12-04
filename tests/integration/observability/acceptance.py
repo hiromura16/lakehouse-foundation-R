@@ -464,7 +464,7 @@ def main():
         site = directory / "site.env"
         run(
             "python3",
-            "native/setup.py",
+            "setup/initialize_platform.py",
             "--output",
             str(site),
             "--landing",
@@ -490,7 +490,7 @@ def main():
             "-f",
             "compose.yaml",
         )
-        overlay = (*base, "-f", "compose.observability.yaml")
+        overlay = (*base, "-f", "tests/compose/compose.observability.yaml")
         baseline = json.loads(run(*base, "config", "--format", "json"))
         validate_config(
             baseline,

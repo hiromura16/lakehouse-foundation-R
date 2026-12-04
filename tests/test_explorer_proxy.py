@@ -21,7 +21,7 @@ class ExplorerProxyTest(unittest.TestCase):
     """既定の両変数・名前の順番とCIの独立した入力を確認する。"""
 
     def test_only_explorer_adds_targets_to_case_specific_value(self):
-        tools = services("compose.tools.yaml")
+        tools = services("deploy/operations/compose.tools.yaml")
         environment = tools["influx-explorer"]["environment"]
         for key in ("NO_PROXY", "no_proxy"):
             self.assertEqual(

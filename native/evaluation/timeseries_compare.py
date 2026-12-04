@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
 
-from native.tools.demo import NoRedirect
+from native.http_client import NoRedirect
 
 # UTCの同じ24時間を使い、日をまたいだ実行でも入力のSHAを固定する。
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)

@@ -8,9 +8,9 @@ on:  # yamllint disable-line rule:truthy
       - native/**
       - medallion/**
       - contracts/**
-      - scripts/backup-native.py
-      - scripts/native_restore_tar.py
-      - scripts/generate-demo.py
+      - operations/backup/backup-native.py
+      - operations/backup/native_restore_tar.py
+      - samples/generate-demo.py
       - tests/integration/native/snapshot_evidence.py
       - tests/integration/recovery/**
       - .github/workflows/recovery.yml

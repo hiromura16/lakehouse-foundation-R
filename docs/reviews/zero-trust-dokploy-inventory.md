@@ -9,12 +9,12 @@
 >
 > **前提となる資料:** [Foundation Rのゼロトラスト・Dokploy・WAN断耐性の差分レビュー](<zero-trust-dokploy-gap-analysis.md>)
 >
-> **次に読む資料:** [会社VMの受入手順と合格条件](<../native/ACCEPTANCE.md>)
+> **次に読む資料:** [会社VMの受入手順と合格条件](<../testing/ACCEPTANCE.md>)
 >
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-追跡済みの宣言を表にした静的基準です。値を解決せず、秘密ファイルを読みません。Docker Engineの配備状態・配布物の利用可否・ホストの実使用量は未確認です。標準・追加ツール・技術評価の宣言を扱います。専用PoCは [CDC基盤](cdc-infrastructure.md)、[CDC UI](../native/CDC-UI.md)、[DuckDB公式UI](../native/DUCKDB-OFFICIAL-UI.md)、[ローカル時系列](../native/DOKPLOY-MODES.md#wan受入に向けたローカル時系列の候補) に配置条件があります。
+追跡済みの宣言を表にした静的基準です。値を解決せず、秘密ファイルを読みません。Docker Engineの配備状態・配布物の利用可否・ホストの実使用量は未確認です。標準・追加ツール・技術評価の宣言を扱います。専用PoCは [CDC基盤](cdc-infrastructure.md)、[CDC UI](../operations/CDC-UI.md)、[DuckDB公式UI](../testing/DUCKDB-OFFICIAL-UI.md)、[ローカル時系列](../setup/DOKPLOY-MODES.md#wan受入に向けたローカル時系列の候補) に配置条件があります。
 
 ## 配備モード別の宣言
 
@@ -41,7 +41,7 @@
 | `read-api` | 未設定 / 64 | `api_origin`, `probes` | なし | なし | `${COMPOSE_PROJECT_NAME}-read-api` / `build:native/Dockerfile.configured:read-api` |
 | `health-relay` | 未設定 / 64 | `probes`, `catalog_view`, `metrics_view` | なし | なし | `${COMPOSE_PROJECT_NAME}-health-relay` / `build:native/Dockerfile.configured:health-relay` |
 
-### [compose.alerting.yaml](../../compose.alerting.yaml)
+### [deploy/monitoring/compose.alerting.yaml](../../deploy/monitoring/compose.alerting.yaml)
 
 - network定義: `alert_delivery`
 - volume定義: `alertmanager`
@@ -52,7 +52,7 @@
 | `prometheus` | 基底継承 / 基底継承 | `alert_delivery` | なし | なし | 基底継承 / `build:native/Dockerfile.configured:prometheus-alerting` |
 | `alertmanager` | 0.25 / 128 | `alert_delivery` | なし | `alertmanager:/alertmanager` | `${COMPOSE_PROJECT_NAME}-alertmanager` / `build:native/Dockerfile.configured:alertmanager` |
 
-### [compose.cdc.yaml](../../compose.cdc.yaml)
+### [deploy/sources/compose.cdc.yaml](../../deploy/sources/compose.cdc.yaml)
 
 - network定義: `cdc_egress`
 - 参照するEnvironment変数名: `CDC_ALLOW_PLAINTEXT`, `CDC_BROKER_CA_FILE`, `CDC_SETTINGS_FILE`, `CDC_STATE_DIR`, `CDC_TABLE_MAP_FILE`, `COMPOSE_PROJECT_NAME`, `LANDING_GID`, `LANDING_UID`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `WORKER_TOKEN`
@@ -61,7 +61,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `native-cdc` | 2 / 2048 | `writer`, `cdc_egress` | なし | `${CDC_STATE_DIR} → /state`, `${CDC_SETTINGS_FILE} → /run/cdc/settings.json (ro)`, `${CDC_TABLE_MAP_FILE} → /run/cdc/table-map.json (ro)`, `${CDC_BROKER_CA_FILE} → /run/cdc/broker-ca.pem (ro)` | `${COMPOSE_PROJECT_NAME}-lakehouse` |
 
-### [compose.cloudflare.yaml](../../compose.cloudflare.yaml)
+### [deploy/network/compose.cloudflare.yaml](../../deploy/network/compose.cloudflare.yaml)
 
 - network定義: `edge`, `edge_read`
 - secret定義: `edge-policy`, `edge-reader-token`, `tunnel-token`
@@ -73,7 +73,7 @@
 | `read-api` | 基底継承 / 基底継承 | `edge_read` | なし | なし | 基底継承 |
 | `cloudflared` | 未設定 / 128 | `edge` | なし | `secret:tunnel-token` | `docker.io/cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6` |
 
-### [compose.evaluation.yaml](../../compose.evaluation.yaml)
+### [tests/compose/compose.evaluation.yaml](../../tests/compose/compose.evaluation.yaml)
 
 - volume定義: `broker`, `greptime`, `risingwave`
 - config定義: `risingwave-settings`
@@ -91,7 +91,7 @@
 | `ballista-check` / distributed-check | 未設定 / 512 | なし | なし | なし | ローカル生成 / `build:native/evaluation/ballista.Dockerfile` |
 | `comet` / accelerator | 2 / 2048 | なし | なし | なし | ローカル生成 / `build:native/evaluation/comet.Dockerfile` |
 
-### [compose.gui.yaml](../../compose.gui.yaml)
+### [deploy/operations/compose.gui.yaml](../../deploy/operations/compose.gui.yaml)
 
 - network定義: `gui_apps`
 - 参照するEnvironment変数名: `COMPOSE_PROJECT_NAME`, `CORPORATE_CA_SHA256`, `HTTPS_PROXY`, `HTTP_PROXY`, `LAKEHOUSE_BROWSER_HOST`, `LAKEHOUSE_BROWSER_PORT`, `LAKEHOUSE_CATALOG_PORT`, `LAKEHOUSE_CATALOG_URL`, `LAKEHOUSE_POC_GUI_BIND_IP`, `LAKEHOUSE_PROMETHEUS_PORT`, `LANDING_GID`, `LANDING_UID`, `READER_TOKEN`
@@ -105,7 +105,7 @@
 | `health-relay` | 基底継承 / 基底継承 | `gui_apps` | なし | なし | 基底継承 |
 | `prometheus` | 基底継承 / 基底継承 | なし | なし | なし | 基底継承 / `build:native/Dockerfile.configured:prometheus` |
 
-### [compose.storage.rustfs.yaml](../../compose.storage.rustfs.yaml)
+### [tests/compose/compose.storage.rustfs.yaml](../../tests/compose/compose.storage.rustfs.yaml)
 
 - network定義: `api_origin`, `catalog_db`, `catalog_view`, `default`, `metrics_view`, `probes`, `writer`
 - volume定義: `rustfs-data`
@@ -116,7 +116,7 @@
 | `storage` | 基底継承 / 768 | `writer` | なし | `rustfs-data:/data` | `docker.io/rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c` |
 | `lakehouse` | 基底継承 / 基底継承 | なし | なし | なし | `${RUSTFS_TEST_LAKEHOUSE_IMAGE}` |
 
-### [compose.telemetry.nisshi.yaml](../../compose.telemetry.nisshi.yaml)
+### [tests/compose/compose.telemetry.nisshi.yaml](../../tests/compose/compose.telemetry.nisshi.yaml)
 
 - 参照するEnvironment変数名: `NISSHI_GID`, `NISSHI_STATE_DIR`, `NISSHI_UID`
 
@@ -124,7 +124,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `broker` | 1.0 / 384 | なし | なし | `${NISSHI_STATE_DIR} → /data` | `ghcr.io/nisshi-io/nisshi:0.8.2@sha256:1c18bd394987bbe4a7263a9bd660dad179a51edcd4ce176f3faa8f4f34ebef96` |
 
-### [compose.telemetry.yaml](../../compose.telemetry.yaml)
+### [tests/compose/compose.telemetry.yaml](../../tests/compose/compose.telemetry.yaml)
 
 - volume定義: `mqtt-state`, `vector-sensor-state`
 - config定義: `mqtt-acl`, `mqtt-settings`, `telegraf-settings`, `vector-settings`
@@ -137,7 +137,7 @@
 | `telegraf` / telemetry | 1.0 / 384 | なし | なし | なし | `docker.io/library/telegraf:1.40.4@sha256:ed12bf60e0d634c48d403ed02ae8b67fb3f885cbd939c4d4ba7ea05c05a4741a` |
 | `vector` / telemetry | 未設定 / 384 | なし | なし | `vector-sensor-state:/var/lib/vector` | `docker.io/timberio/vector:0.62.0-debian@sha256:6266b1d35c844918ff1c48ea2ec4f57c2b0664c46f3e17fc2418d5dda1692068` |
 
-### [compose.tools.yaml](../../compose.tools.yaml)
+### [deploy/operations/compose.tools.yaml](../../deploy/operations/compose.tools.yaml)
 
 - network定義: `tools_apps`
 - volume定義: `tools-explorer`, `tools-influx`, `tools-observe`
@@ -149,21 +149,21 @@
 | --- | --- | --- | --- | --- | --- |
 | `openobserve` | 未設定 / 2048 | `tools_apps` | `loopback ${TOOLS_OBSERVE_PORT}:5080` | `tools-observe:/data` | ローカル生成 / `build:infra/openobserve/Dockerfile` |
 | `observe-forwarder` / tools-metrics | 未設定 / 256 | `tools_apps`, `metrics_view` | なし | `secret:observe-passcode` | `prom/prometheus:v3.16.0@sha256:89c1a644817e9ad70fa2af76c84898e327c1de7063735f962e8313b1e28672c3` |
-| `influxdb3` | 未設定 / 1536 | `tools_apps` | `loopback ${TOOLS_INFLUX_PORT}:8181` | `tools-influx:/var/lib/influxdb3/data`, `secret:influx-admin` | ローカル生成 / `build:native/tools/influx.Dockerfile` |
+| `influxdb3` | 未設定 / 1536 | `tools_apps` | `loopback ${TOOLS_INFLUX_PORT}:8181` | `tools-influx:/var/lib/influxdb3/data`, `secret:influx-admin` | ローカル生成 / `build:infra/influx/Dockerfile` |
 | `influx-explorer` | 未設定 / 512 | `tools_apps` | なし | `tools-explorer:/db` | `docker.io/influxdata/influxdb3-ui:1.12.0@sha256:01a29e2e547574dbd112412af0ea81992f05457b0ce887d30453606b864d20e4` |
 | `tools-portal` | 未設定 / 96 | `tools_apps` | `loopback ${TOOLS_PORT}:8060`, `loopback ${TOOLS_EXPLORER_PORT}:8062` | なし | `${COMPOSE_PROJECT_NAME}-tools-portal` / `build:native/Dockerfile.configured:tools-portal` |
 | `health-relay` | 基底継承 / 基底継承 | `tools_apps` | なし | なし | 基底継承 |
 | `prometheus` | 基底継承 / 基底継承 | なし | なし | なし | 基底継承 / `build:native/Dockerfile.configured:prometheus` |
 
-### [compose.host-metrics.yaml](../../compose.host-metrics.yaml)
+### [deploy/monitoring/compose.host-metrics.yaml](../../deploy/monitoring/compose.host-metrics.yaml)
 
 - `prometheus` と `grafana` はビルド引数 `HOST_VM_METRICS` を有効にします。
 - `prometheus` は `HOST_METRICS_CONFIG_DIR` を `/etc/prometheus/host-metrics` に読み取り専用でマウントします。既存サービスが取得と表示を担います。
 
-### [compose.observability.yaml](../../compose.observability.yaml)
+### [tests/compose/compose.observability.yaml](../../tests/compose/compose.observability.yaml)
 
 - `prometheus` と `grafana` はビルド引数 `INFRA_COLLECTORS` を有効にします。
-- `infra-node` は0.25 vCPU／64 MiB、`infra-cadvisor` は0.5 vCPU／192 MiBです。収集2サービスと `prometheus` が内部ネットワーク `infrastructure_metrics` に参加します。配布物の固定版と取得範囲は [リソース監視の検証構成](../native/OBSERVABILITY.md) に記載しています。
+- `infra-node` は0.25 vCPU／64 MiB、`infra-cadvisor` は0.5 vCPU／192 MiBです。収集2サービスと `prometheus` が内部ネットワーク `infrastructure_metrics` に参加します。配布物の固定版と取得範囲は [リソース監視の検証構成](../monitoring/OBSERVABILITY.md) に記載しています。
 
 ### [examples/marimo/compose.yaml](../../examples/marimo/compose.yaml)
 
@@ -223,7 +223,7 @@
 - [native/Dockerfile.configured](../../native/Dockerfile.configured): `prom/prometheus:v3.16.0@sha256:89c1a644817e9ad70fa2af76c84898e327c1de7063735f962e8313b1e28672c3`, `prom/blackbox-exporter:v0.29.1@sha256:ea1c7aa3ef3f307cd03e85f34abb604478ccb90b567fc690da0cd9776da76b13`, `grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101`, `docker.io/library/nginx:stable-alpine@sha256:8eb2b5540eae779603cc3db84b3986a15ecb5308b54303146eee9837c137b51a`, `${N8N_IMAGE_REPO}:2.49.5@sha256:c349b24d6e242b4ea14d75e6f1a90c50e348cf4b1c4512b4a0a50219ead6533d`, `docker.io/prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36`
 - [native/edge/Dockerfile](../../native/edge/Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
 - [native/gui/Dockerfile](../../native/gui/Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
-- [native/tools/influx.Dockerfile](../../native/tools/influx.Dockerfile): `docker.io/library/influxdb:3-core@sha256:9eb55d1873ea629e497179cc465d1d345a78f4bce5c5bc318d3d3ac0b8647022`
+- [infra/influx/Dockerfile](../../infra/influx/Dockerfile): `docker.io/library/influxdb:3-core@sha256:9eb55d1873ea629e497179cc465d1d345a78f4bce5c5bc318d3d3ac0b8647022`
 - [infra/openobserve/Dockerfile](../../infra/openobserve/Dockerfile): `docker.io/library/busybox:1.38.0-uclibc@sha256:b2e35951f72501f6a99f1bf45bcfe6d4795be08c518c2f97d0ed2fe776958a3b`, `${OPENOBSERVE_IMAGE_PATH}:v1.2.0@sha256:896361d533cac56ef346d940b1ddd6664e04d5f9606bd80b4a2e28069a33020e`
 - [native/evaluation/sail.Dockerfile](../../native/evaluation/sail.Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
 - [native/evaluation/ballista.Dockerfile](../../native/evaluation/ballista.Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
@@ -242,7 +242,7 @@
 | Sail、DataFusion/Ballista、Spark/Comet、marimo、Rill | [Sail Apache-2.0](https://github.com/lakehq/sail/blob/main/Cargo.toml)、[Ballista Apache-2.0](https://github.com/apache/datafusion-ballista)、[Comet Apache-2.0](https://github.com/apache/datafusion-comet/)、[marimo Apache-2.0](https://github.com/marimo-team/marimo/blob/main/LICENSE)、[Rill Apache-2.0](https://github.com/rilldata/rill) | 評価・個別例。採用前に固定版のLICENSE/NOTICEとイメージの追加依存確認 |
 | Cloudflare、Dokploy、Traefik、Entra ID | [cloudflared](https://github.com/cloudflare/cloudflared)の実装と、Cloudflare Access/Tunnel/R2のサービス条件は別。[Dokploy](https://github.com/Dokploy/dokploy)、[Traefik](https://github.com/traefik/traefik)は対象環境の実際の版・配布物を照合。Entraは外部の認証サービス | 利用プラン・保守条件・認証継続性は未確認。ローカルcoreの依存にしない |
 
-この表は技術棚卸しであり、版ごとの法務判断や再配布の承認ではない。[既存の版・ライセンス参照](../native/REFERENCES.md)も確認する。未確定の版・追加featureは未確認のまま扱う。
+この表は技術棚卸しであり、版ごとの法務判断や再配布の承認ではない。[既存の版・ライセンス参照](../reference/REFERENCES.md)も確認する。未確定の版・追加featureは未確認のまま扱う。
 
 ## 外部到達の要否
 

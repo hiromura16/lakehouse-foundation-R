@@ -7,7 +7,7 @@
 >
 > **読むタイミング:** 追加構成の採否と責務を設計するとき。
 >
-> **前提となる資料:** [アーキテクチャと業務契約](<../native/ARCHITECTURE.md>)
+> **前提となる資料:** [アーキテクチャと業務契約](<../architecture/ARCHITECTURE.md>)
 >
 > **次に読む資料:** [Foundation R内包CDCの現状と設計差分](<cdc-self-contained-design.md>) / [内包CDCの権限境界と否定試験](<cdc-self-contained-threat-model.md>)
 >

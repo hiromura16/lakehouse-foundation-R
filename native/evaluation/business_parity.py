@@ -25,7 +25,7 @@ from scripts.landing_contract import source_rows
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
-    "synthetic", ROOT / "scripts/generate-demo.py"
+    "synthetic", ROOT / "samples/generate-demo.py"
 )
 DEMO = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DEMO)
