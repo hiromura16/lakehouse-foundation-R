@@ -24,7 +24,7 @@ PROBE_FILES = (
     "compose.cdc.infrastructure.yaml",
     "compose.cdc.infrastructure.verified-tls.yaml",
     "medallion/sources.json",
-    "config/examples/cdc-legacy-demo-map.json",
+    "infra/cdc-infrastructure/config/examples/cdc-legacy-demo-map.json",
     "infra/cdc-infrastructure/private-sql-check.sh",
 )
 FIXED_FAILURES = frozenset(

@@ -15,9 +15,9 @@
 <!-- doc-purpose:end -->
 
 SQL Serverでどの表をCDCの対象にするかは、バージョン付きの
-JSONで指定します。例は `config/examples/cdc-tables-minimal.json`
-と `config/examples/cdc-tables-multiple.json`、形式は
-`config/schema/cdc-tables-v1.schema.json` にあります。
+JSONで指定します。例は `infra/cdc-infrastructure/config/examples/cdc-tables-minimal.json`
+と `infra/cdc-infrastructure/config/examples/cdc-tables-multiple.json`、形式は
+`infra/cdc-infrastructure/config/schema/cdc-tables-v1.schema.json` にあります。
 このファイルは対象表の一覧であり、データ投入アプリの設定や、
 下流の整形・配置先を指定する既存のマッピングではありません。
 
@@ -31,7 +31,8 @@ JSONで指定します。例は `config/examples/cdc-tables-minimal.json`
 
 ```sh
 python3 scripts/cdc_infrastructure.py \
-  --table-config config/examples/cdc-tables-minimal.json validate-config
+  --table-config infra/cdc-infrastructure/config/examples/cdc-tables-minimal.json \
+  validate-config
 ```
 
 `validate-config` は設定ファイルだけを読みます。DockerやSQL Serverには

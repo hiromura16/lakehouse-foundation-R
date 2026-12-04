@@ -13,9 +13,6 @@ on:  # yamllint disable-line rule:truthy
       - scripts/cdc_sql_contract.py
       - scripts/cdc_table_config.py
       - scripts/cdc_topic_layout.py
-      - config/schema/cdc-tables-v1.schema.json
-      - config/examples/cdc-tables-*.json
-      - config/examples/cdc-legacy-demo-map.json
       - tests/test_cdc_table_config.py
       - tests/test_cdc_topic_layout.py
       - tests/test_cdc_topic_reconciliation.py

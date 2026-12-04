@@ -119,7 +119,11 @@ class SelectionUpdateTest(unittest.TestCase):
         import io
         import os
 
-        table_path = Path.cwd() / "config/examples/cdc-tables-minimal.json"
+        table_path = (
+            Path.cwd()
+            / "infra/cdc-infrastructure/config/examples"
+            / "cdc-tables-minimal.json"
+        )
         values = {
             **self.runtime.values,
             "SQL_DATABASE": "factory",

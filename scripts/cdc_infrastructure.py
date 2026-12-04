@@ -218,7 +218,11 @@ def read_settings(path):
 
 def legacy_demo_rows():
     """既存デモの公開マッピングだけを読み、汎用登録から分離する。"""
-    path = ROOT / "config/examples/cdc-legacy-demo-map.json"
+    path = (
+        ROOT
+        / "infra/cdc-infrastructure/config/examples"
+        / "cdc-legacy-demo-map.json"
+    )
     document = json.loads(path.read_bytes(), object_pairs_hook=unique_json)
     insist(
         type(document) is dict
