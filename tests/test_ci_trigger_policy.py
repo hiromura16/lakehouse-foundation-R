@@ -89,7 +89,10 @@ class TriggerBoundaryTest(unittest.TestCase):
             events = definition(name)["on"]
             for event in ("push", "pull_request"):
                 with self.subTest(workflow=name, event=event):
-                    self.assertEqual(events[event]["branches"], ["main"])
+                    if name == "native" and event == "pull_request":
+                        self.assertNotIn("branches", events[event])
+                    else:
+                        self.assertEqual(events[event]["branches"], ["main"])
                     self.assertTrue(events[event]["paths"])
             self.assertEqual(
                 events["push"]["paths"], events["pull_request"]["paths"]
@@ -116,6 +119,9 @@ class TriggerBoundaryTest(unittest.TestCase):
             "deploy/monitoring/compose.alerting.yaml",
             "native/gui/nginx.conf",
             "operations/backup/backup-native.py",
+            "poc/compose.yaml",
+            "poc/compose.diagnostics.yaml",
+            "poc/expected-demo.json",
             "infra/openobserve/Dockerfile",
             "examples/ai/requirements-mcp.lock",
             "tests/integration/native/monitoring_acceptance.py",

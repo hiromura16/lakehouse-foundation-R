@@ -10,6 +10,8 @@ on:  # yamllint disable-line rule:truthy
       - deploy/operations/compose.tools.yaml
       - infra/influx/Dockerfile
       - medallion/**
+      - poc/checks/**
+      - poc/expected-demo.json
       - native/catalog_schema.py
       - native/engine.py
       - evaluation/**

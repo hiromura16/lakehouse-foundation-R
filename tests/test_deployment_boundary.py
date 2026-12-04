@@ -1,4 +1,4 @@
-"""標準PoCの公開範囲と、ループバックwgetだけの設定を照合する。"""
+"""本運用とPoCのイメージ・公開範囲、wgetの通信先を固定する。"""
 
 import re
 import unittest
@@ -31,8 +31,9 @@ PUBLISH = {
         "lakehouse": [(18502, 8080)],
         "grafana": [(18501, 3000)],
     },
-    "deploy/operations/compose.gui.yaml": {
-        "ops-proxy": [(18503, 8501), (18504, 8181), (18505, 9090)]
+    "deploy/operations/compose.gui.yaml": {"ops-proxy": [(18503, 8501)]},
+    "poc/compose.diagnostics.yaml": {
+        "ops-proxy": [(18504, 8181), (18505, 9090)]
     },
     "deploy/operations/compose.tools.yaml": {
         "openobserve": [(18508, 5080)],
@@ -42,7 +43,7 @@ PUBLISH = {
     "deploy/monitoring/compose.alerting.yaml": {},
 }
 BIND = re.compile(
-    r"\$\{(LAKEHOUSE(?:_POC_GUI)?_BIND_IP):-127\.0\.0\.1\}:"
+    r"(127\.0\.0\.1|\$\{LAKEHOUSE_BIND_IP:-127\.0\.0\.1\}):"
     r"\$\{[A-Z0-9_]+:-([0-9]+)\}:([0-9]+)"
 )
 
@@ -54,8 +55,8 @@ def services(file):
     ]
 
 
-class StandardPocComposeTest(unittest.TestCase):
-    """8プローブの引数と9公開ポートを明示的に固定する。"""
+class DeploymentBoundaryTest(unittest.TestCase):
+    """診断用ポートはPoCに置き、運用UI自体はループバックに限定する。"""
 
     def test_exact_loopback_wget_options(self):
         for file, targets in PROBES.items():
@@ -109,10 +110,38 @@ class StandardPocComposeTest(unittest.TestCase):
                     self.assertIsNotNone(match, file)
                     bind, published, target = match.groups()
                     expected_bind = (
-                        "LAKEHOUSE_POC_GUI_BIND_IP"
+                        "127.0.0.1"
                         if name in {"ops-proxy", "tools-portal"}
-                        else "LAKEHOUSE_BIND_IP"
+                        else "${LAKEHOUSE_BIND_IP:-127.0.0.1}"
                     )
                     self.assertEqual(bind, expected_bind, name)
                     actual[name].append((int(published), int(target)))
             self.assertEqual(actual, expected, file)
+
+    def test_poc_selects_its_image_and_requires_a_separate_landing_setting(
+        self,
+    ):
+        """明示したPoCの重ね合わせでのみ合成向けのイメージを選ぶ。"""
+        runtime = services("compose.yaml")["lakehouse"]
+        poc = services("poc/compose.yaml")["lakehouse"]
+        self.assertEqual(runtime["build"]["target"], "runtime")
+        self.assertEqual(poc["build"]["target"], "poc")
+        self.assertNotEqual(runtime["image"], poc["image"])
+        (mount,) = poc["volumes"]
+        self.assertEqual(mount["target"], "/landing")
+        self.assertTrue(mount["read_only"])
+        self.assertFalse(mount["bind"]["create_host_path"])
+        self.assertTrue(
+            mount["source"].startswith("${FOUNDATION_R_POC_LANDING_DIR:?")
+        )
+
+    def test_diagnostics_use_a_dedicated_nginx_target_and_networks(self):
+        """本運用の業務画面にカタログ・Prometheus直結の経路を渡さない。"""
+        runtime = services("deploy/operations/compose.gui.yaml")["ops-proxy"]
+        poc = services("poc/compose.diagnostics.yaml")["ops-proxy"]
+        self.assertEqual(runtime["build"]["target"], "ops-proxy")
+        self.assertEqual(set(runtime["networks"]), {"gui_apps"})
+        self.assertEqual(poc["build"]["target"], "poc-ops-proxy")
+        self.assertEqual(
+            set(poc["networks"]), {"catalog_view", "metrics_view"}
+        )

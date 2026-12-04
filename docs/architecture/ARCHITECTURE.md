@@ -132,14 +132,15 @@ sequenceDiagram
 
 | Compose | 追加される機能 | 使用する場面 |
 | --- | --- | --- |
-| `compose.yaml` | ファイル取込、SQL集計、Iceberg、Gold API、Grafana | 最初の合成データ試験と標準運用 |
-| `deploy/operations/compose.gui.yaml` | 集計結果、カタログ、PrometheusのPoC向け閲覧 | ブラウザーで受入結果を確認 |
+| `compose.yaml` | ファイル取込、SQL集計、Iceberg、Gold API、Grafana | [本運用](../setup/START.md) |
+| `poc/compose.yaml`、`poc/compose.diagnostics.yaml` | 合成照合イメージと診断画面 | [隔離PoC](../../poc/README.md) |
+| `deploy/operations/compose.gui.yaml` | Goldと公開世代の閲覧 | 運用者がブラウザーで集計を照合 |
 | `deploy/monitoring/compose.host-metrics.yaml` | Prometheusが社内Linux VMのCPU、メモリ、ディスク、ネットワーク、到達性をmTLSで収集 | GrafanaとOpenObserveに表示する [社内VM監視](../monitoring/OBSERVABILITY.md) |
 | `deploy/operations/compose.tools.yaml` | OpenObserve、InfluxDB 3 Core、Explorer、運用ポータル | 監視の調査、時系列SQL |
 | `deploy/monitoring/compose.alerting.yaml` | Alertmanagerによるオンプレ通知 | 発報・復旧を承認済みの通知先へ送る |
 | `deploy/sources/compose.cdc.yaml` | 外部Kafkaからの変更取込 | 到着順と更新順、再開位置を管理 |
 | `compose.cdc.infrastructure.yaml` | Kafka・Connectを分離配置し、SQL Server CDCの発行元を用意 | JVMを使う任意の隔離PoC。[CDC基盤](../reviews/cdc-infrastructure.md) |
-| `compose.cdc.ui.yaml` | 専用Kafkaの認証付き管理画面 | JVMを使う別Composeの短期PoC。[Kafbat UI](../operations/CDC-UI.md) |
+| `poc/compose.cdc.ui.yaml` | 専用Kafkaの認証付き管理画面 | JVMを使う別Composeの短期PoC。[Kafbat UI](../testing/CDC-UI.md) |
 | `tests/compose/compose.duckdb-ui.yaml` | DuckDB 2.0.1公式UIを合成DBで試す | ループバックの隔離PoC。[DuckDB公式UI](../testing/DUCKDB-OFFICIAL-UI.md) |
 | `deploy/network/compose.cloudflare.yaml` | Cloudflare Tunnel・Accessの承認を通るGold参照 | 拠点外へ許可した世代と列だけを提供する |
 | `tests/compose/compose.evaluation.yaml` と設備・S3の追加ファイル | Sail、DataFusion系、RisingWave、GreptimeDB、RustFSの隔離試験 | 企業の要件や別エンジンを合成入力で照合する |
@@ -154,5 +155,5 @@ sequenceDiagram
 | 原本、完了印、Bronze | [native/landing.py](../../native/landing.py) |
 | S3、カタログ、契約表 | [native/storage.py](../../native/storage.py) |
 | DuckDB、設備の集計、Gold公開世代 | [native/engine.py](../../native/engine.py) · [native/sensor.py](../../native/sensor.py) |
-| 合成入力と独立期待値の照合 | [native/verification.py](../../native/verification.py) |
+| 合成入力と独立期待値の照合 | [poc/verification.py](../../poc/verification.py) |
 | 外部Kafkaとの接続と再開位置 | [native/cdc.py](../../native/cdc.py) · [CDC状態の実装](../../infra/cdc/state.py) |

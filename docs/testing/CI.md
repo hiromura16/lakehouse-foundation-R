@@ -18,7 +18,7 @@
 
 | 分類 | ワークフローのファイル名 | 主な検査 |
 | --- | --- | --- |
-| 品質 | `validate.yml`、`native.yml` | 公開ソース・履歴・契約・静的検査、標準Compose起動、閲覧・監視・閉域バックアップ |
+| 品質 | `validate.yml`、`native.yml` | 公開ソース・履歴・契約・静的検査、本運用イメージの境界、隔離PoCの閲覧・監視・閉域バックアップ |
 | 保存・処理 | `rustfs.yml`、`iceberg-interoperability.yml`、`archive-multipart.yml`、`evaluation.yml` | S3互換保存、Iceberg V2相互運用、257 MiB原本、処理系と業務SQLの比較 |
 | 入力・接続 | `postgresql.yml`、`sqlserver.yml`、`sqlite.yml`、`influx-local.yml`、`telemetry.yml`、`edge.yml` | DB取込、設備データのMQTT・OPC UA・Modbus、Cloudflareの認証境界 |
 | CDC | `cdc.yml`、`cdc-infrastructure.yml` | 外部Kafka互換CDCの再生、SQL Serverの変更をKafka・Connectで受けるPoC疎通。完全受入は手動選択 |
@@ -34,6 +34,10 @@
 | 同一リポジトリ内のPR | 公開ソース検証をコミット更新ごとに1回起動します。実動作試験は変更パスとワークフローごとの対象ブランチで選ばれます。同じPRの同じワークフローでは、最新の実行が前の実行を取り消します。 |
 | `main` にpush・マージ | 公開ソース検証と、変更パスに一致して `push` を購読する実動作試験。各実行ID・試行番号で追跡します。 |
 | 手動・定期 | 手動実行できる検査は **Run workflow** から選びます。Kafbat UIの定期検査は、固定イメージの再評価に使います。 |
+
+## 本運用の境界とPoCの動作試験
+
+`native.yml` の同じジョブ内で、本運用イメージとPoCイメージを別のComposeプロジェクトに起動します。本運用側では合成ファイルの不在と `verify` の拒否を照合します。PoC側では合成ジョブ、業務集計、診断画面を確認します。実行先はいずれも使い捨てのGitHub runnerです。[隔離PoC](../../poc/README.md)
 
 ## 通常のPRと手動で選ぶ追加試験
 

@@ -47,7 +47,7 @@
 | シェル | コマンドの役割、引用、ファイル権限、終了コード、BashとZshの動作を確認できるか | [Efficient Linuxコマンドライン](https://www.oreilly.co.jp/books/9784814400485/) · [入門 モダンLinux](https://www.oreilly.co.jp/books/9784814400218/) · [マスタリングLinuxシェルスクリプト 第2版](https://www.oreilly.co.jp/books/9784814400119/) |
 | SQL | CTEごとの粒度、結合の多重度、NULLの意味、集計の母数を読み取れるか。部分出荷、遅延、訂正を検査できるか | [SQLクックブック 第2版](https://www.oreilly.co.jp/books/9784873119779/) · [初めてのSQL 第3版](https://www.oreilly.co.jp/books/9784873119588/) |
 
-[日次生産のGold SQL](medallion/03_gold.sql) は、指図・実績・停止を工場×日に集計してから結合します。変更時は [結合による数量増加の検査](medallion/checks/04-factory-daily-measures-avoid-join-multiplication.sql) と [部分・遅延出荷の検査](medallion/checks/05-sales-partial-and-late-deliveries.sql) で期待値を照合します。
+[日次生産のGold SQL](medallion/03_gold.sql) は、指図・実績・停止を工場×日に集計してから結合します。変更時は [結合による数量増加の検査](poc/checks/04-factory-daily-measures-avoid-join-multiplication.sql) と [部分・遅延出荷の検査](poc/checks/05-sales-partial-and-late-deliveries.sql) で期待値を照合します。
 
 ## 変更を確認する
 

@@ -1,7 +1,7 @@
-# Foundation Rの初回導入と操作
+# Foundation Rの本運用をDokployで始める
 
 <!-- doc-purpose:start -->
-> **役割:** 会社VMにDokployで配備し、合成データから業務集計までを確認します。
+> **役割:** 本運用をDokployで配備し、監視を確認して承認済みの入力を接続します。
 >
 > **対象読者:** 初めて使う人 / 基盤構築担当
 >
@@ -14,7 +14,7 @@
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-会社VMへの配備はDokployで行います。Docker ComposeはDokployがGitHubから取得して実行する構成ファイルです。初回の端末操作は、会社VMの通信確認、非公開設定の生成、合成データの配置に使います。
+会社VMへの配備はDokployで行います。Docker ComposeはDokployがGitHubから取得して実行する構成ファイルです。初回の端末操作は、会社VMの通信確認、非公開設定の生成、配備の確認に使います。架空のデータから一通り試す場合は [隔離PoC](../../poc/README.md) を開きます。
 
 ## はじめて導入する人へ
 
@@ -24,7 +24,7 @@ Dokployは、GitHubにある構成を取得して、指定されたサーバー�
 
 1. 管理者と、どのVMに配備するかを決めます。
 2. 構築担当者が一度だけ、接続に使う秘密とファイルの受け渡し先を作ります。
-3. Dokployで起動し、合成データが取り込めることを確認します。
+3. Dokployで起動し、監視画面で各サービスの状態を確認します。
 4. 毎日の状態確認は [運用手順](../operations/OPERATIONS.md) と
    [運用ポータル](../operations/TOOLS.md) を使います。
 
@@ -44,7 +44,7 @@ Dokployが使う設定の入口は `compose.yaml` です。追加Composeを使�
 
 ## 2. 配備先VMで非公開設定を作る
 
-Dokployがコンテナを起動するVMにSSH接続し、ファイルの受け渡しを担当する一般ユーザーで実行します。ここでcloneするコピーは設定生成と合成入力作成に使います。Dokployは配備時に管理用のコピーを取得します。
+Dokployがコンテナを起動するVMにSSH接続し、ファイルの受け渡しを担当する一般ユーザーで実行します。ここでcloneするコピーは初回設定とDeploy前の診断に使います。Dokployは配備時に管理用のコピーを取得します。
 
 **Bash / Zsh共通**
 
@@ -81,45 +81,23 @@ landing="$HOME/.config/lakehouse-foundation-r/landing"
 
 [DokployのDocker Compose手順](https://docs.dokploy.com/docs/core/docker-compose) · [公開リポジトリのHTTPS設定](https://docs.dokploy.com/docs/core/providers)
 
-## 4. Dokployのコンテナ端末で受入検査を行う
+## 4. 起動と監視を確認する
 
-**Docker → Containers** で、新しく配備したComposeに属する `lakehouse` コンテナを選び、アクションから **Terminal** を開きます。権限がない場合はDokploy運用者にコンテナ端末の操作を依頼します。
-
-**Bash / Zsh共通**
-
-```bash
-python -m native.api verify
-```
-
-合格時は `ok: true` と11項目、初回の取込7ファイル、再取込0ファイルが返ります。[コンテナ端末の公式手順](https://docs.dokploy.com/docs/core/docker-dashboard) · [異常時の切り分け](../operations/OPERATIONS.md)
-
-## 5. 合成データで業務集計を読む
-
-設定を作成したVM側のcloneで、合成データをlandingへ生成します。
+Dokployの **Docker → Containers** で `catalog-migrate` が終了コード0、常駐9サービスがhealthyであることを確認します。 `lakehouse` の **Terminal** で、次の読取専用の準備確認を実行できます。正常時は終了コード0です。
 
 **Bash / Zsh共通**
 
 ```bash
-python3 samples/generate-demo.py --output "$landing" \
-  --seed 42 --orders 20 --days 7 --scenario edge
+python -m native.api health
 ```
 
-Dokployの同じ `lakehouse` コンテナ端末で次を実行します。
+別端末からは承認済みのSSH転送で [Grafana](http://localhost:18501/d/lakehouse-r-runtime) を開きます。標準の9対象の疎通と、配備したワーカーの状態を確認します。[GrafanaのログインとSSH転送](../monitoring/MONITORING.md)
 
-**Bash / Zsh共通**
+## 5. 承認済みの入力を接続する
 
-```bash
-python -m native.api medallion
-python -m native.api gold factory_daily_production --limit 5
-```
+[外部入力の契約](SOURCES.md) を使い、取り込む原本の種類、投入元の権限、保管先、利用者に見せる集計を担当者と照合します。業務の承認後に、別の投入アプリを本運用のlandingへ接続します。初回の公開世代と件数を確認し、[定期取込](../operations/OPERATIONS.md#dokployで定期取込を実行する) と [バックアップ・復元](../operations/OPERATIONS.md#バックアップと復元) を設定します。
 
-空のlandingでの期待値は `imported: 6`、`sql_statements: 14` です。日次生産14行のうち先頭5行を返します。同じ入力でもう一度実行し、新規0、`unchanged: true` と同じ公開世代を確認します。[会社VMの合格条件](../testing/ACCEPTANCE.md)
-
-VMに直接ブラウザーがない場合は、担当者が許可されたSSH転送で [Grafana](http://localhost:18501/d/lakehouse-r-runtime) を開きます。標準の9対象が緑の✓になったことと、初回ジョブの結果を確認します。[GrafanaのログインとSSH転送](../monitoring/MONITORING.md)
-
-[業務集計の画面](../operations/GUI.md)、[運用ポータル](../operations/TOOLS.md)、[社内VM監視](../monitoring/OBSERVABILITY.md) は、Dokployの同じComposeサービスの **Run Command** に追加します。[構成ごとの指定ファイルと合格条件](COMPANY.md#追加のcompose構成を有効にする)
-
-合成データの照合が済んでから、会社で使う別の投入アプリを同じ受け渡し先へ接続します。[外部との受け渡し確認](../testing/ACCEPTANCE.md#別の投入アプリと受け渡しを照合する)
+[業務集計画面](../operations/GUI.md)、[運用ポータル](../operations/TOOLS.md)、[社内VM監視](../monitoring/OBSERVABILITY.md) は、必要なものをDokployの同じComposeサービスに追加できます。[構成ごとの指定ファイルと合格条件](COMPANY.md#追加のcompose構成を有効にする)
 
 ## 6. 次回の配備
 

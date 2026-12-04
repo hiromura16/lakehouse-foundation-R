@@ -26,7 +26,7 @@ flowchart TB
   BK --> APP
   VIEW["利用者ブラウザー"] -->|TLS終端またはSSH転送| ENTRY["ホストの閲覧入口"]
   ENTRY --> G["Grafana"]
-  ENTRY --> N["PoCの閲覧ゲートウェイ"]
+  ENTRY --> N["運用の閲覧ゲートウェイ"]
   N --> U["Streamlit・Lakekeeper UI・Prometheus UI"]
   APP --> G
   APP --> U
@@ -276,12 +276,12 @@ compose -p APP_NAME_FROM_HEADER --env-file .env -f compose.yaml up -d --build --
 | 閲覧と運用ツール | `-f deploy/operations/compose.gui.yaml -f deploy/operations/compose.tools.yaml` | 15 / 15 |
 | [社内Linux VM監視](../monitoring/OBSERVABILITY.md) | `-f deploy/monitoring/compose.host-metrics.yaml` | アプリの疎通監視の数は同じ。登録VMの数を別画面で確認 |
 
-追加構成の環境変数と、OpenObserveなどに必要な認証ファイルはDeploy前に準備します。PoCの5画面の待受は [閲覧入口の設定](../operations/GUI.md#標準構成の公開先とlakekeeperの起動確認) に従います。OpenObserveへの転送は、[転送用パスコードを作成](../operations/TOOLS.md#openobserveに監視メトリクスを送る) してから `--profile tools-metrics` を `up` の前に加えます。常駐サービスは1個増えます。
+追加構成の環境変数と、OpenObserveなどに必要な認証ファイルはDeploy前に準備します。運用の[閲覧入口](../operations/GUI.md#運用画面の公開先と起動確認)と、診断画面を使う[隔離PoC](../../poc/README.md)でComposeの組を分けます。OpenObserveへの転送は、[転送用パスコードを作成](../operations/TOOLS.md#openobserveに監視メトリクスを送る) してから `--profile tools-metrics` を `up` の前に加えます。常駐サービスは1個増えます。
 [外部Kafka CDC](SOURCES.md#kafka互換ブローカーでcdcを取り込む)、[Cloudflare](CLOUDFLARE.md)、[通知](../monitoring/MONITORING.md#オンプレミスの通知を追加する) は、それぞれの接続設定を済ませてから対応するComposeファイルを追加します。
 
 [運用ツール](../operations/TOOLS.md) を有効にする場合は、ホストで追加ツールの秘密ファイルを作成して、`tools.env` の値を同じComposeのEnvironmentにも登録します。秘密ファイルのパスはDockerを実行するホストから参照できる絶対パスを使います。Command欄に `-f deploy/operations/compose.tools.yaml` を加えます。OpenObserveの公開レジストリを変更する場合は `OPENOBSERVE_IMAGE_PATH=public.ecr.aws/zinclabs/openobserve` を指定できます。固定するdigestは両方で同一です。
 
-Dokployの再取得後も、名前付きデータvolumeおよびcheckout外のlanding・設定・CAを維持します。同じホストに検証用と本番用を配置する場合は、個別のappName、ポート、landingを割り当てます。標準ポートはAPI 18502、Grafana 18501です。社内の実プロキシ、IdP、証明書とDokployのGUI操作は、導入先で [会社VMの受入手順](../testing/ACCEPTANCE.md) を実行して確認します。端末だけで検証する場合も、目的のComposeを `-p` と配備時の全 `-f` で選び、環境の組を一致させます。[Composeのプロジェクト名](https://docs.docker.com/compose/how-tos/project-name/)
+Dokployの再取得後も、名前付きデータvolumeおよびcheckout外のlanding・設定・CAを維持します。同じホストに検証用と本番用を配置する場合は、個別のappName、ポート、landingを割り当てます。標準ポートはAPI 18502、Grafana 18501です。社内の実プロキシ、IdP、証明書とDokployのGUI操作は、導入先で通信と認証を確認します。合成入力を使う [会社VMの受入](../testing/ACCEPTANCE.md) は専用のPoCサービスで実行します。端末だけで検証する場合も、目的のComposeを `-p` と配備時の全 `-f` で選び、環境の組を一致させます。[Composeのプロジェクト名](https://docs.docker.com/compose/how-tos/project-name/)
 
 [Dokploy Docker Compose](https://docs.dokploy.com/docs/core/docker-compose) · [公開リポジトリのHTTPS取得](https://docs.dokploy.com/docs/core/providers) · [GitHub App連携](https://docs.dokploy.com/docs/core/github) · [ComposeのDomains](https://docs.dokploy.com/docs/core/docker-compose/domains)
 

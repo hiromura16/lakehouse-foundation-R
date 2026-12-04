@@ -49,19 +49,21 @@ project="foundation-r-rustfs-$(openssl rand -hex 4)"
 export RUSTFS_TEST_LAKEHOUSE_IMAGE="$project-lakehouse"
 site="$stage/site.env"
 landing="$stage/landing"
+export FOUNDATION_R_POC_LANDING_DIR="$landing"
 python3 setup/initialize_platform.py --output "$site" --landing "$landing"
-docker compose --env-file "$site" -p "$project" build lakehouse
 docker compose --env-file "$site" -p "$project" \
-  -f compose.yaml -f tests/compose/compose.storage.rustfs.yaml \
+  -f compose.yaml -f poc/compose.yaml -f tests/compose/compose.storage.rustfs.yaml build lakehouse
+docker compose --env-file "$site" -p "$project" \
+  -f compose.yaml -f poc/compose.yaml -f tests/compose/compose.storage.rustfs.yaml \
   pull storage catalog catalog-migrate catalog-db
 docker compose --env-file "$site" -p "$project" \
-  -f compose.yaml -f tests/compose/compose.storage.rustfs.yaml \
+  -f compose.yaml -f poc/compose.yaml -f tests/compose/compose.storage.rustfs.yaml \
   up -d --no-build --pull never --wait lakehouse
 docker compose --env-file "$site" -p "$project" \
-  -f compose.yaml -f tests/compose/compose.storage.rustfs.yaml \
+  -f compose.yaml -f poc/compose.yaml -f tests/compose/compose.storage.rustfs.yaml \
   exec -T lakehouse python - < tests/integration/native/rustfs_storage.py
 docker compose --env-file "$site" -p "$project" \
-  -f compose.yaml -f tests/compose/compose.storage.rustfs.yaml \
+  -f compose.yaml -f poc/compose.yaml -f tests/compose/compose.storage.rustfs.yaml \
   exec -T lakehouse python -m native.api verify
 ```
 

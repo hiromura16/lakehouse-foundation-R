@@ -433,12 +433,12 @@ def run_checks(sources, outputs, kind):
             ctx.register_table(name, ctx.from_arrow(arrow))
         else:
             engine.add_arrow(ctx, "oracle_arrow", name, arrow)
-    checks = json.loads((ROOT / "medallion/expected-demo.json").read_text())
+    checks = json.loads((ROOT / "poc/expected-demo.json").read_text())
     try:
         for check in checks["checks"]:
             query = (
                 check.get("sql")
-                or (ROOT / "medallion" / check["sql_file"]).read_text()
+                or (ROOT / "poc" / check["sql_file"]).read_text()
             )
             if datafusion:
                 arrow = read_result(ctx, sql_datafusion(query))

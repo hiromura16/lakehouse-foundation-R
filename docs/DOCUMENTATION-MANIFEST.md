@@ -28,7 +28,7 @@
 | [アーキテクチャと業務契約](<architecture/ARCHITECTURE.md>) | コンポーネントの役割と採用理由、業務契約と公開世代を確認します。 | 実装を理解・変更するとき。 | active |
 | [レイクハウスの設計思想](<architecture/DESIGN.md>) | データの保存、品質、所有、AI利用の考え方をFoundation Rの実装と照らし合わせます。 | 設計判断を理解するときや、用途に合わせて構成を変更するとき。 | active |
 | [Grafanaの稼働監視を設定ファイルで管理する](<monitoring/MONITORING.md>) | PrometheusとGrafanaの監視対象・パネルを変更します。 | 起動確認や監視対象の変更時。 | active |
-| [データ閲覧と管理画面を追加する](<operations/GUI.md>) | Gold・Lakekeeper・Prometheusの閲覧画面を用意します。 | ブラウザーで実データと運用状態を確認するとき。 | active |
+| [データ閲覧と管理画面を追加する](<operations/GUI.md>) | 運用者がGoldと公開世代を確認する画面を用意します。 | ブラウザーで実データと運用状態を確認するとき。 | active |
 | [運用、バックアップ、受入試験](<operations/OPERATIONS.md>) | 障害対応、状態の保全と合成データでの受入を行います。 | 導入先で検証・運用するとき。 | active |
 | [説明スライド](<presentation/PRESENTATION.md>) | 概要、データの流れ、構成と配備を説明する資料です。 | チームへ導入概要を説明するとき。 | active |
 | [認証付きAPIとLangChain](<reference/API.md>) | 固定API操作とスナップショットを根拠にしたLangChain利用を確認します。 | 分析やAIのツールを実装するとき。 | active |
@@ -36,9 +36,10 @@
 | [Dokployと企業ネットワーク](<setup/COMPANY.md>) | Git・Docker・BuildKitの通信を準備し、Dokployで配備します。 | 会社環境の準備と配置時。 | active |
 | [Dokploy配備モードの合成プラン](<setup/DOKPLOY-MODES.md>) | 既存Composeを合成値だけで展開し、配備モードごとの差を確認する。 | Dokployの配備構成を選ぶ前、またはレシピ変更をレビューするとき。 | active |
 | [ファイル・SQL・Kafka・設備の入力契約](<setup/SOURCES.md>) | ファイル・SQLバッチ・Kafka・設備の入力契約を確認します。 | 外部ソースを接続するとき。 | active |
-| [Foundation Rの初回導入と操作](<setup/START.md>) | 会社VMにDokployで配備し、合成データから業務集計までを確認します。 | 初めて起動するとき。 | active |
+| [Foundation Rの本運用をDokployで始める](<setup/START.md>) | 本運用をDokployで配備し、監視を確認して承認済みの入力を接続します。 | 初めて起動するとき。 | active |
 | [会社VMの受入手順と合格条件](<testing/ACCEPTANCE.md>) | 導入後の検査を観測できる合格条件と照合します。 | 配置前の確認と受入時。 | active |
 | [公式 DuckDB UI 2.0.1 の隔離 PoC（実験的）](<testing/DUCKDB-OFFICIAL-UI.md>) | 公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。 | 標準環境を変えず、隔離 PoC で公式画面と SQL を確認するとき。 | active |
+| [Dokployで隔離PoCを試す](<../poc/README.md>) | 本運用と分けた環境を作り、合成入力・集計と診断画面を試します。 | PoCで合成入力の取込や画面を最初に確認するとき。 | active |
 
 ### 02 設計・仕様
 
@@ -72,9 +73,9 @@
 
 | 文書 | 何のために読むか | 読むタイミング | 区分 |
 | --- | --- | --- | --- |
-| [Foundation R CDCのKafka管理画面（PoC）](<operations/CDC-UI.md>) | 独立した管理UIの認証付き構成と隔離受入の条件を説明する。 | Foundation R専用Kafkaのtopic・offset・lagをPoCで確認するとき。 | active |
 | [運用ポータルと追加ツール](<operations/TOOLS.md>) | OpenObserve、InfluxDBの設置と初回操作を確認します。 | 監視調査、設備時系列を追加するとき。 | active |
 | [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。 | 固定したRawスナップショットからの復元を、稼働中の保存先に影響を与えず検証するとき。 | active |
+| [Foundation R CDCのKafka管理画面（PoC）](<testing/CDC-UI.md>) | 独立した管理UIの認証付き構成と隔離受入の条件を説明する。 | Foundation R専用Kafkaのtopic・offset・lagをPoCで確認するとき。 | active |
 | [ネイティブ処理系の比較試験](<testing/EVALUATION.md>) | Sail、RisingWave、GreptimeDB、DataFusion、Ballista、Cometを合成データで起動・検証します。 | ネイティブ製品を分けて実行し、結果を確認するとき。 | active |
 
 ### 06 開発・レビュー
@@ -104,7 +105,7 @@
 
 | 文書 | 目的 |
 | --- | --- |
-| [Foundation R CDCのKafka管理画面（PoC）](<operations/CDC-UI.md>) | 独立した管理UIの認証付き構成と隔離受入の条件を説明する。 |
+| [Foundation R CDCのKafka管理画面（PoC）](<testing/CDC-UI.md>) | 独立した管理UIの認証付き構成と隔離受入の条件を説明する。 |
 
 ### データ利用担当
 
@@ -126,15 +127,16 @@
 | [アーキテクチャと業務契約](<architecture/ARCHITECTURE.md>) | コンポーネントの役割と採用理由、業務契約と公開世代を確認します。 |
 | [レイクハウスの設計思想](<architecture/DESIGN.md>) | データの保存、品質、所有、AI利用の考え方をFoundation Rの実装と照らし合わせます。 |
 | [Grafanaの稼働監視を設定ファイルで管理する](<monitoring/MONITORING.md>) | PrometheusとGrafanaの監視対象・パネルを変更します。 |
-| [データ閲覧と管理画面を追加する](<operations/GUI.md>) | Gold・Lakekeeper・Prometheusの閲覧画面を用意します。 |
+| [データ閲覧と管理画面を追加する](<operations/GUI.md>) | 運用者がGoldと公開世代を確認する画面を用意します。 |
 | [運用、バックアップ、受入試験](<operations/OPERATIONS.md>) | 障害対応、状態の保全と合成データでの受入を行います。 |
 | [認証付きAPIとLangChain](<reference/API.md>) | 固定API操作とスナップショットを根拠にしたLangChain利用を確認します。 |
 | [公式リファレンスと採用バージョン](<reference/REFERENCES.md>) | 固定した版と公式仕様への参照を調べます。 |
 | [Dokployと企業ネットワーク](<setup/COMPANY.md>) | Git・Docker・BuildKitの通信を準備し、Dokployで配備します。 |
 | [Dokploy配備モードの合成プラン](<setup/DOKPLOY-MODES.md>) | 既存Composeを合成値だけで展開し、配備モードごとの差を確認する。 |
 | [ファイル・SQL・Kafka・設備の入力契約](<setup/SOURCES.md>) | ファイル・SQLバッチ・Kafka・設備の入力契約を確認します。 |
-| [Foundation Rの初回導入と操作](<setup/START.md>) | 会社VMにDokployで配備し、合成データから業務集計までを確認します。 |
+| [Foundation Rの本運用をDokployで始める](<setup/START.md>) | 本運用をDokployで配備し、監視を確認して承認済みの入力を接続します。 |
 | [会社VMの受入手順と合格条件](<testing/ACCEPTANCE.md>) | 導入後の検査を観測できる合格条件と照合します。 |
+| [Dokployで隔離PoCを試す](<../poc/README.md>) | 本運用と分けた環境を作り、合成入力・集計と診断画面を試します。 |
 | [合成入力を最初に作る](<../samples/README.md>) | 実データを使わずに最初の6契約素材を生成し、出力と後続処理の境界を確認する。 |
 
 ### 基盤構築担当
@@ -148,7 +150,7 @@
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<architecture/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |
 | [Grafanaの稼働監視を設定ファイルで管理する](<monitoring/MONITORING.md>) | PrometheusとGrafanaの監視対象・パネルを変更します。 |
 | [基盤リソース監視とObservability比較PoC](<monitoring/OBSERVABILITY.md>) | 社内Linux VMをGrafanaとOpenObserveで監視し、隔離cgroupの指標と収集方式を比較する。 |
-| [データ閲覧と管理画面を追加する](<operations/GUI.md>) | Gold・Lakekeeper・Prometheusの閲覧画面を用意します。 |
+| [データ閲覧と管理画面を追加する](<operations/GUI.md>) | 運用者がGoldと公開世代を確認する画面を用意します。 |
 | [運用、バックアップ、受入試験](<operations/OPERATIONS.md>) | 障害対応、状態の保全と合成データでの受入を行います。 |
 | [工場テレメトリの接続と受入](<operations/TELEMETRY.md>) | 設備のMQTTを集め、Kafka経由の再送とGreptimeDBの時系列検索を検証します。 |
 | [運用ポータルと追加ツール](<operations/TOOLS.md>) | OpenObserve、InfluxDBの設置と初回操作を確認します。 |
@@ -171,12 +173,13 @@
 | [Dokployと企業ネットワーク](<setup/COMPANY.md>) | Git・Docker・BuildKitの通信を準備し、Dokployで配備します。 |
 | [Dokploy配備モードの合成プラン](<setup/DOKPLOY-MODES.md>) | 既存Composeを合成値だけで展開し、配備モードごとの差を確認する。 |
 | [ファイル・SQL・Kafka・設備の入力契約](<setup/SOURCES.md>) | ファイル・SQLバッチ・Kafka・設備の入力契約を確認します。 |
-| [Foundation Rの初回導入と操作](<setup/START.md>) | 会社VMにDokployで配備し、合成データから業務集計までを確認します。 |
+| [Foundation Rの本運用をDokployで始める](<setup/START.md>) | 本運用をDokployで配備し、監視を確認して承認済みの入力を接続します。 |
 | [会社VMの受入手順と合格条件](<testing/ACCEPTANCE.md>) | 導入後の検査を観測できる合格条件と照合します。 |
 | [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。 |
 | [公式 DuckDB UI 2.0.1 の隔離 PoC（実験的）](<testing/DUCKDB-OFFICIAL-UI.md>) | 公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。 |
 | [日次生産Goldをmarimoで再現する](<../examples/marimo/README.md>) | 承認済みのGoldを別環境で確認し、工場別の日次生産と歩留まりを再集計します。 |
 | [Rillで工場別の日次生産を探索する](<../examples/rill/README.md>) | 承認した日次生産Goldから、工場と期間を切り替えてKPIを確認します。 |
+| [Dokployで隔離PoCを試す](<../poc/README.md>) | 本運用と分けた環境を作り、合成入力・集計と診断画面を試します。 |
 
 ### 評価・報告担当
 

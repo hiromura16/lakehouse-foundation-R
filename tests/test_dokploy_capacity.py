@@ -287,7 +287,11 @@ class ComposeInventoryTest(unittest.TestCase):
                 if mode != "core-local":
                     self.assertEqual(
                         services["catalog"]["compose_files"],
-                        ["compose.yaml", "deploy/operations/compose.gui.yaml"],
+                        ["compose.yaml"],
+                    )
+                    self.assertEqual(
+                        services["ops-proxy"]["compose_files"],
+                        ["deploy/operations/compose.gui.yaml"],
                     )
                     self.assertNotIn(
                         "LAKEHOUSE_OPS_HTPASSWD",

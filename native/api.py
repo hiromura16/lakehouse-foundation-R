@@ -85,7 +85,7 @@ def run_job(core, action, body):
         core.INGESTION_ATTEMPT = attempt
     try:
         if action == "verify":
-            from native.verification import verify
+            from poc.verification import verify
 
             result = verify(
                 transform=lambda prefix: engine.medallion(core, prefix),
@@ -416,6 +416,14 @@ def handler(core, *, gold_readers=2):
                     raise ValueError
             except (ValueError, UnicodeError, socket.timeout):
                 return self.respond(400, {"error": "INVALID_JOB"})
+            # 合成試験の受付は、処理ロックや保存先へ触れる前に判定する。
+            if (
+                action == "verify"
+                and os.getenv("FOUNDATION_R_SYNTHETIC_VERIFY") != "1"
+            ):
+                return self.respond(
+                    403, {"error": "SYNTHETIC_VERIFICATION_DISABLED"}
+                )
             try:
                 value = run_job(core, action, body)
                 return self.respond(

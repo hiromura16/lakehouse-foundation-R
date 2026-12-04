@@ -25,7 +25,7 @@ RUN --mount=type=secret,id=python-index-config,target=/run/secrets/uv.toml,requi
     python /tmp/uv_sync.py requirements.lock /opt/venv
 
 # 実行ステージへは信頼ストア、仮想環境、実行に必要なコードだけを移す。
-FROM docker.io/library/python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+FROM docker.io/library/python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS service
 # 実行時の依存はビルドで確定済み。標準環境のpipと同梱wheelを除いておく。
 RUN --network=none python -m pip --disable-pip-version-check uninstall --yes pip \
     && rm -rf /usr/local/lib/python3.14/ensurepip
@@ -39,13 +39,21 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
 WORKDIR /opt/lakehouse
 COPY --chmod=644 scripts/raw_file_input.py scripts/landing_contract.py scripts/sql_batch_worker.py ./scripts/
-# 明示した verify 操作の合成素材。稼働中に自動実行される処理とは別に置く。
-COPY --chmod=644 samples/generate-demo.py samples/source_scenarios.py ./samples/
 COPY --chmod=644 contracts/native/data-products.json ./contracts/native/data-products.json
 COPY --chmod=755 medallion ./medallion
 COPY --chmod=644 native/*.py native/openapi.json ./native/
 COPY --chmod=644 infra/cdc/config.py infra/cdc/consumer.py infra/cdc/consumer_runtime.py infra/cdc/event_limits.py infra/cdc/fixed_source.py infra/cdc/raw_writer.py infra/cdc/runtime_control.py infra/cdc/state.py infra/cdc/raw_history.py infra/cdc/cdc_replay.py ./cdc/
-RUN chmod 755 /opt/lakehouse/native /opt/lakehouse/scripts /opt/lakehouse/cdc /opt/lakehouse/samples \
+RUN chmod 755 /opt/lakehouse/native /opt/lakehouse/scripts /opt/lakehouse/cdc \
     /opt/lakehouse/contracts /opt/lakehouse/contracts/native
 USER 10001:10001
 CMD ["python", "-m", "native.api", "serve"]
+
+# PoCでは実行イメージに合成入力・期待値と照合処理を足す。
+FROM service AS poc
+COPY --chmod=644 samples/generate-demo.py samples/source_scenarios.py ./samples/
+COPY --chmod=644 poc/verification.py poc/expected-demo.json ./poc/
+COPY --chmod=644 poc/checks/*.sql ./poc/checks/
+ENV FOUNDATION_R_SYNTHETIC_VERIFY=1
+
+# ターゲットを指定しないビルドは本運用用になる。
+FROM service AS runtime

@@ -133,7 +133,7 @@ jobs:
         python tools/docs/documentation.py --check
         python tools/docs/shell_examples.py --check
     - name: 業務SQLの静的検査
-      run: sqlfluff lint --dialect duckdb medallion
+      run: sqlfluff lint --dialect duckdb medallion poc/checks
     - name: SQL Server用の読取前検査の構文
       run: sqlfluff parse --dialect tsql scripts/sqlserver_safety.sql
     - name: 各Compose構成の設定を検証
@@ -145,6 +145,10 @@ jobs:
         python setup/initialize_platform.py --output "$site" --landing "$RUNNER_TEMP/foundation-r-landing"
         python setup/initialize_tools.py --directory "$tools"
         docker compose --env-file "$site" config --quiet
+        FOUNDATION_R_POC_LANDING_DIR="$RUNNER_TEMP/foundation-r-landing" \
+          docker compose --env-file "$site" \
+          -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml \
+          -f poc/compose.diagnostics.yaml config --quiet
         cdc_ui="$RUNNER_TEMP/foundation-r/cdc-ui"
         python scripts/cdc_ui.py init --directory "$cdc_ui"
         python scripts/cdc_ui.py check --directory "$cdc_ui"

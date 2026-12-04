@@ -20,12 +20,14 @@
 | --- | --- |
 | GET /openapi.json | OpenAPI 3.2.1の機械可読仕様。業務データを返しません。 |
 | GET /health、GET /metrics | ヘルスと集計カウンタ。業務データを返しません。 |
-| POST /run | WORKER_TOKEN。 `{"action":"medallion"}`、`ingest`、`verify`、SQLバッチまたは大容量原本の保全を実行 |
+| POST /run | WORKER_TOKEN。 `{"action":"medallion"}`、`ingest`、SQLバッチまたは大容量原本の保全を実行 |
 | GET /v1/data-products | READER_TOKEN。表の用途、粒度、確認先と指標の定義 |
 | GET /v1/ingestion/status | READER_TOKEN。直近のファイル取込と標準経路の公開中世代の件数 |
 | GET /v1/releases/latest | READER_TOKEN。標準ソースの最新公開世代とその表スナップショット |
 | GET /v1/gold/{dataset} | READER_TOKEN。 `limit=1..200` と任意の `release=<ID>` |
 | GET /v1/cdc/gold/{dataset}、GET /v1/sql/gold/{dataset} | READER_TOKEN。該当する任意ソースの公開済みGold |
+
+隔離PoCのイメージは、固定合成入力の照合用に `{"action":"verify"}` を受け付けます。本運用のイメージは操作用トークンを付けてもHTTP 403（`SYNTHETIC_VERIFICATION_DISABLED`）を返します。[隔離PoC](../../poc/README.md)
 
 Goldのデータセット名は `factory_daily_production`、`sales_fulfillment`、`sensor_latest`、`sensor_minute` です。センサーの2表は標準ファイル経路にあります。 `release_snapshot_id` と `snapshot_id` は64-bit IDを改変しないよう文字列で返します。
 公開一覧の `inputs` と `outputs` に含まれる表スナップショットIDも文字列です。

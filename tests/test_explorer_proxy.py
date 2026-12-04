@@ -14,7 +14,7 @@ from tests.integration.native.explorer_acceptance import (
     retained,
 )
 from tests.integration.native.standard_poc import fixture, require_ready
-from tests.test_standard_poc_compose import ROOT, services
+from tests.test_deployment_boundary import ROOT, services
 
 
 class ExplorerProxyTest(unittest.TestCase):

@@ -68,7 +68,7 @@ services:
       - "${LAKEHOUSE_BIND_IP:-127.0.0.1}:${CDC_UI_PORT:-18513}:8080"
     volumes:
       - type: bind
-        source: ./infra/cdc-ui/ingress.conf
+        source: ../infra/cdc-ui/ingress.conf
         target: /etc/nginx/nginx.conf
         read_only: true
         bind:

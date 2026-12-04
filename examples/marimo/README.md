@@ -25,14 +25,14 @@ SHA-256と公開世代を伝えると、同じ入力で
 ## 合成データで試す
 
 Docker EngineとDocker Composeが動くLinux端末で、checkoutの `examples/marimo` に移動して実行します。以下の
-`oracle` はFoundation Rのコミット済み `medallion/expected-demo.json`、
+`oracle` はFoundation Rのコミット済み `poc/expected-demo.json`、
 `approved` はこのComposeにだけ割り当てる新規ディレクトリです。
 既にあるFoundation RのComposeプロジェクトとは別名を使います。
 
 **Bash / Zsh共通**
 
 ```bash
-oracle=/absolute/path/to/lakehouse-foundation-R/medallion/expected-demo.json
+oracle=/absolute/path/to/lakehouse-foundation-R/poc/expected-demo.json
 approved="$PWD/approved"
 project=foundation-r-marimo-demo
 umask 077

@@ -9,7 +9,7 @@
 >
 > **前提となる資料:** なし。必要な用語は本文で確認します。
 >
-> **次に読む資料:** [Foundation Rの初回導入と操作](<docs/setup/START.md>) / [会社VMの受入手順と合格条件](<docs/testing/ACCEPTANCE.md>)
+> **次に読む資料:** [Foundation Rの本運用をDokployで始める](<docs/setup/START.md>) / [Dokployで隔離PoCを試す](<poc/README.md>)
 >
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<docs/DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
@@ -20,11 +20,12 @@ MES・ERP・設備の入力原本を保管し、工場別の日次生産、出�
 
 [プレゼン用PNG（2400×1350）](docs/native/images/foundation-r-structure.png) · [編集できるPowerPoint](docs/presentation/PRESENTATION.md) · [データ経路の説明図](docs/native/images/foundation-r-overview.html) · [技術の役割と採用理由](docs/architecture/ARCHITECTURE.md)
 
-## 会社VMでDokployから配備する
+## Dokployで本運用する・PoCを試す
 
-Dokployの **Projects → Create Service → Compose** から、公開GitHubの `main` と `compose.yaml` を指定します。配備先VMで生成した非公開設定を **Environment** へ登録し、**Deploy** を実行します。
-
-[最初からDokployで配備する手順](docs/setup/START.md) · [会社のプロキシ・CA、追加構成](docs/setup/COMPANY.md) · [会社VMの受入条件](docs/testing/ACCEPTANCE.md) · [合成値で比較するDokploy配備モード](docs/setup/DOKPLOY-MODES.md)
+| 目的 | 選ぶ構成 | 入口 |
+| --- | --- | --- |
+| 会社VMで実データを扱う | 本運用の `compose.yaml` と、必要な `deploy/` の追加設定 | [本運用の初回導入](docs/setup/START.md) · [企業プロキシ・CA](docs/setup/COMPANY.md) |
+| 架空のデータで動作を試す | 専用のDokployサービスに `poc/compose.yaml` を重ねる | [隔離PoCの手順](poc/README.md) · [会社VMの受入条件](docs/testing/ACCEPTANCE.md) |
 
 ## やりたいことから探す
 
@@ -32,7 +33,7 @@ Dokployの **Projects → Create Service → Compose** から、公開GitHubの 
 | --- | --- |
 | GUIから配備する、会社のプロキシ・CAを設定する | [Dokployと企業ネットワーク](docs/setup/COMPANY.md) |
 | ブラウザーで公開した集計を確認する | [集計結果の確認と接続先一覧](docs/operations/GUI.md) |
-| Foundation RのKafkaを隔離PoCで確認・操作する | [CDC管理画面](docs/operations/CDC-UI.md) |
+| Foundation RのKafkaを隔離PoCで確認・操作する | [CDC管理画面](docs/testing/CDC-UI.md) |
 | 同じGoldをNotebookで調査する、工場ごとのKPIを探索する | [marimoの日次生産](examples/marimo/README.md) · [Rillの工場別KPI](examples/rill/README.md) |
 | アプリと社内Linux VMの状態を見る、ダッシュボードを変更する | [Grafana運用監視](docs/monitoring/MONITORING.md) · [社内VM監視](docs/monitoring/OBSERVABILITY.md) |
 | ファイル、PostgreSQL、SQL Server、SQLite、外部Kafkaを接続する | [入出力契約と接続方法](docs/setup/SOURCES.md) |
@@ -71,7 +72,8 @@ python3 tools/docs/export-docs.py
 | 初回の設定・配備前チェック | `setup/`、`deploy/` | [Dokployと企業ネットワーク](docs/setup/COMPANY.md) |
 | 日常運用・保全・画面 | `operations/` | [運用ポータル](docs/operations/TOOLS.md) |
 | 監視対象・ダッシュボード・通知 | `monitoring/`、`deploy/monitoring/` | [監視とホストVM](docs/monitoring/OBSERVABILITY.md) |
-| 受入試験・障害試験・合成データ | `tests/`、`tests/compose/`、`evaluation/`、`samples/` | [受入手順](docs/testing/ACCEPTANCE.md) |
+| 隔離PoC・合成データ | `poc/`、`samples/` | [隔離PoC](poc/README.md) |
+| 受入試験・障害試験・比較評価 | `tests/`、`evaluation/` | [受入手順](docs/testing/ACCEPTANCE.md) |
 | 稼働する処理と接続基盤 | `native/`、`infra/`、`medallion/`、`contracts/` | [構成と業務契約](docs/architecture/ARCHITECTURE.md) |
 | 文書生成とソース検査 | `tools/docs/`、`tools/quality/` | [変更と検証](CONTRIBUTING.md) |
 

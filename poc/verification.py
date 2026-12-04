@@ -17,7 +17,8 @@ from native.catalog_schema import schema
 from native.landing import ingest
 from native.storage import S3, catalog
 
-ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = Path(__file__).resolve().parent
+ROOT = FIXTURES.parent
 
 
 def image_fixture(path, data):
@@ -113,14 +114,14 @@ def verify(*, transform, run_query):
                 cat, prefix, image_path, image_bytes, image_record
             )
             result["checks"].append("画像の原本・破損版・修復版を照合")
-            checks = json.loads(
-                (ROOT / "medallion/expected-demo.json").read_text()
-            )["checks"]
+            checks = json.loads((FIXTURES / "expected-demo.json").read_text())[
+                "checks"
+            ]
             for check in checks:
                 # 版管理した検査SQLと独立期待値を使い、生成件数で代用しない。
                 sql = (
                     check.get("sql")
-                    or (ROOT / "medallion" / check["sql_file"]).read_text()
+                    or (FIXTURES / check["sql_file"]).read_text()
                 )
                 actual = run_query(sql, prefix)
                 if actual != check["expected"]:
@@ -136,7 +137,7 @@ def verify(*, transform, run_query):
                 # 再実行後にも同じ期待値を照合し、追記二重計上を検出する。
                 sql = (
                     check.get("sql")
-                    or (ROOT / "medallion" / check["sql_file"]).read_text()
+                    or (FIXTURES / check["sql_file"]).read_text()
                 )
                 if run_query(sql, prefix) != check["expected"]:
                     raise AssertionError("Medallion replay changed results.")

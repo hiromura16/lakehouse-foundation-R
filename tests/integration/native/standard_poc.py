@@ -266,22 +266,32 @@ def verify_provision(path):
     print("OpenObserveのAPI発行・0600・再実行時の非上書きを確認しました。")
 
 
-def verify_bind(ip, profile, gui_ip="127.0.0.1"):
-    """既存サービスとPoC画面の公開アドレスを個別に検証する。"""
+def verify_bind(ip, profile, mode):
+    """実際に展開した公開先を本運用・PoC別に照合する。
+
+    Args:
+        ip: API・Grafana・追加の認証付きサービスに設定したIPv4アドレス。
+        profile: メトリクス転送を有効とするならon、無効ならoff。
+        mode: 本運用のruntime、または診断ポート付きのpoc。
+    """
     services = json.load(sys.stdin)["services"]
     ports = [
         (value["host_ip"], int(value["published"]))
         for service in services.values()
         for value in service.get("ports", [])
     ]
-    published = (18501, 18502, 18503, 18504, 18505, 18506, 18508, 18509, 18510)
-    gui = {18503, 18504, 18505, 18506, 18509}
-    expected = [(gui_ip if port in gui else ip, port) for port in published]
-    if sorted(ports) != sorted(expected):
+    published = [(ip, port) for port in (18501, 18502, 18508, 18510)]
+    loopback = (18503, 18506, 18509)
+    if mode == "poc":
+        loopback += (18504, 18505)
+    published.extend(("127.0.0.1", port) for port in loopback)
+    if sorted(ports) != sorted(published):
         raise ValueError("STANDARD_COMPOSE_PORT_MISMATCH")
     if ("observe-forwarder" in services) != (profile == "on"):
         raise ValueError("TOOLS_METRICS_PROFILE_MISMATCH")
-    print("標準の9公開ポートと転送プロファイルを確認しました。")
+    print(
+        f"{mode}の{len(published)}公開ポートと転送プロファイルを確認しました。"
+    )
 
 
 def main():

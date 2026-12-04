@@ -7,6 +7,11 @@ on:  # yamllint disable-line rule:truthy
       - compose.yaml
       - tests/compose/compose.storage.rustfs.yaml
       - native/**
+      - poc/compose.yaml
+      - poc/verification.py
+      - poc/checks/**
+      - poc/expected-demo.json
+      - samples/**
       - tests/integration/native/rustfs_storage.py
       - tests/integration/native/rustfs_archive.py
       - tests/integration/native/snapshot_evidence.py
@@ -48,14 +53,17 @@ jobs:
           docker compose -p native-rustfs-ci --env-file "$stage/site.env" \
             -f compose.yaml -f tests/compose/compose.storage.rustfs.yaml pull \
             storage catalog-db catalog catalog-migrate
-          docker compose -p native-rustfs-ci --env-file "$stage/site.env" build lakehouse
+          FOUNDATION_R_POC_LANDING_DIR="$stage/landing" \
+            docker compose -p native-rustfs-ci --env-file "$stage/site.env" \
+            -f compose.yaml -f poc/compose.yaml -f tests/compose/compose.storage.rustfs.yaml build lakehouse
       - name: 認証、256 MiB原本の保全、再起動後のRawとGoldを照合
         shell: bash
         run: |
           set -Eeuo pipefail
           stage="$RUNNER_TEMP/rustfs"
+          export FOUNDATION_R_POC_LANDING_DIR="$stage/landing"
           dc=(docker compose -p native-rustfs-ci --env-file "$stage/site.env"
-            -f compose.yaml -f tests/compose/compose.storage.rustfs.yaml)
+            -f compose.yaml -f poc/compose.yaml -f tests/compose/compose.storage.rustfs.yaml)
           "${dc[@]}" config --quiet
           "${dc[@]}" up -d --no-build --pull never --wait --wait-timeout 160 lakehouse
           "${dc[@]}" exec -T lakehouse python - < tests/integration/native/rustfs_storage.py

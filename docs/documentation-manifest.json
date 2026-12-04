@@ -77,7 +77,7 @@
       "prerequisites": [],
       "next": [
         "docs/setup/START.md",
-        "docs/testing/ACCEPTANCE.md"
+        "poc/README.md"
       ],
       "status": "active"
     },
@@ -231,8 +231,8 @@
     },
     {
       "path": "docs/setup/START.md",
-      "title": "Foundation Rの初回導入と操作",
-      "purpose": "会社VMにDokployで配備し、合成データから業務集計までを確認します。",
+      "title": "Foundation Rの本運用をDokployで始める",
+      "purpose": "本運用をDokployで配備し、監視を確認して承認済みの入力を接続します。",
       "audience": [
         "初めて使う人",
         "基盤構築担当"
@@ -248,7 +248,7 @@
     {
       "path": "docs/operations/GUI.md",
       "title": "データ閲覧と管理画面を追加する",
-      "purpose": "Gold・Lakekeeper・Prometheusの閲覧画面を用意します。",
+      "purpose": "運用者がGoldと公開世代を確認する画面を用意します。",
       "audience": [
         "初めて使う人",
         "基盤構築担当"
@@ -436,7 +436,7 @@
       "status": "active"
     },
     {
-      "path": "docs/operations/CDC-UI.md",
+      "path": "docs/testing/CDC-UI.md",
       "title": "Foundation R CDCのKafka管理画面（PoC）",
       "purpose": "独立した管理UIの認証付き構成と隔離受入の条件を説明する。",
       "audience": [
@@ -772,6 +772,22 @@
         "docs/reviews/cdc-infrastructure.md"
       ],
       "status": "reference"
+    },
+    {
+      "path": "poc/README.md",
+      "title": "Dokployで隔離PoCを試す",
+      "purpose": "本運用と分けた環境を作り、合成入力・集計と診断画面を試します。",
+      "audience": [
+        "初めて使う人",
+        "基盤構築担当"
+      ],
+      "when_to_use": "PoCで合成入力の取込や画面を最初に確認するとき。",
+      "category": "01 入口・学習",
+      "prerequisites": [],
+      "next": [
+        "docs/testing/ACCEPTANCE.md"
+      ],
+      "status": "active"
     }
   ]
 }

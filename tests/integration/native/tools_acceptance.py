@@ -65,6 +65,11 @@ def verify(port):
     with urlopen(origin + "/services.json", timeout=10) as reply:
         inventory = json.load(reply)
     assert set(row["id"] for row in inventory) == set(HEALTH_TARGETS)
+    assert all(
+        row["path"] is None
+        for row in inventory
+        if row["id"] in {"catalog", "prometheus"}
+    )
     with urlopen(origin + "/status.js", timeout=10) as reply:
         assert "readHealth" in reply.read().decode()
     for path in ("/", "/slides/"):

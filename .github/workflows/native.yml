@@ -13,6 +13,12 @@ on:  # yamllint disable-line rule:truthy
       - deploy/monitoring/compose.alerting.yaml
       - contracts/native/**
       - medallion/**
+      - poc/compose.yaml
+      - poc/verification.py
+      - poc/checks/**
+      - poc/expected-demo.json
+      - poc/compose.diagnostics.yaml
+      - poc/diagnostic-servers.conf
       - native/**
       - '!native/edge/**'
       - infra/cdc/**
@@ -58,7 +64,6 @@ on:  # yamllint disable-line rule:truthy
       - '!**/*.md'
       - '!**/*.mdx'
   pull_request:
-    branches: [main]
     paths: *standard_paths
   workflow_dispatch:
 
@@ -93,15 +98,28 @@ jobs:
           site="$RUNNER_TEMP/native-site.env"
           landing="$RUNNER_TEMP/native-landing"
           python3 setup/initialize_platform.py --output "$site" --landing "$landing"
+          export FOUNDATION_R_POC_LANDING_DIR="$landing"
+          printf 'FOUNDATION_R_POC_LANDING_DIR=%s\n' "$landing" >> "$GITHUB_ENV"
           umask 077
           printf '%s\n' LAKEHOUSE_API_PORT=18502 LAKEHOUSE_GRAFANA_PORT=18501 >> "$site"
           docker compose --env-file "$site" config --quiet
+          runtime_site="$RUNNER_TEMP/native-runtime-site.env"
+          python3 setup/initialize_platform.py --output "$runtime_site" --landing "$RUNNER_TEMP/native-runtime-landing"
+          printf '%s\n' LAKEHOUSE_API_PORT=18502 >> "$runtime_site"
+          runtime=(docker compose --env-file "$runtime_site" -p native-runtime-ci
+            -f compose.yaml -f deploy/operations/compose.gui.yaml)
+          trap '"${runtime[@]}" down --volumes' EXIT
+          "${runtime[@]}" up -d --build --wait --wait-timeout 180 lakehouse ops-proxy
+          "${runtime[@]}" exec -T lakehouse python - < tests/integration/native/runtime_boundary.py
+          curl --noproxy '*' --fail --silent --max-time 5 http://127.0.0.1:18503/_proxy-health
+          "${runtime[@]}" down --volumes
+          trap - EXIT
           docker compose --env-file "$site" -p native-ci \
-            -f compose.yaml -f deploy/operations/compose.gui.yaml config --quiet
+            -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml config --quiet
           proxy="$RUNNER_TEMP/native-proxy-gui.json"
           python3 tests/integration/native/standard_poc.py fixture gui > "$proxy"
           docker compose --env-file "$site" -p native-ci \
-            -f compose.yaml -f deploy/operations/compose.gui.yaml -f "$proxy" up \
+            -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml -f "$proxy" up \
             -d --build --wait --wait-timeout 180
       - name: 業務SQL・公開世代・定期ジョブ・閲覧画面を検査
         shell: bash
@@ -109,7 +127,7 @@ jobs:
           set -Eeuo pipefail
           site="$RUNNER_TEMP/native-site.env"
           container=$(docker compose --env-file "$site" -p native-ci \
-            -f compose.yaml -f deploy/operations/compose.gui.yaml ps -q lakehouse)
+            -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml ps -q lakehouse)
           python3 tests/integration/native/acceptance.py \
             --env-file "$RUNNER_TEMP/native-site.env" \
             --landing "$RUNNER_TEMP/native-landing" --api-port 18502 \
@@ -121,7 +139,7 @@ jobs:
           docker exec -i -e FOUNDATION_R_SYNTHETIC_OBJECT_TEST=1 "$container" python - \
             < tests/integration/native/catalog_objects.py
           docker compose --env-file "$site" -p native-ci \
-            -f compose.yaml -f deploy/operations/compose.gui.yaml exec -T data-browser python - \
+            -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml exec -T data-browser python - \
             < tests/integration/native/data_browser.py
           docker compose --env-file "$RUNNER_TEMP/native-site.env" -p native-ci \
             exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
@@ -133,7 +151,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           site="$RUNNER_TEMP/native-site.env"
-          dc=(docker compose --env-file "$site" -p native-ci -f compose.yaml -f deploy/operations/compose.gui.yaml)
+          dc=(docker compose --env-file "$site" -p native-ci -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml)
           probe=(python3 tests/integration/native/monitoring_acceptance.py)
           for service in read-api health-relay; do
             "${dc[@]}" stop --timeout 5 "$service"
@@ -169,18 +187,18 @@ jobs:
           proxy="$RUNNER_TEMP/native-proxy-tools.json"
           python3 tests/integration/native/standard_poc.py fixture tools > "$proxy"
           model=(--env-file "$site" --env-file "$tools/tools.env" -p native-ci
-            -f compose.yaml -f deploy/operations/compose.gui.yaml -f deploy/operations/compose.tools.yaml -f "$proxy")
+            -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml -f deploy/operations/compose.tools.yaml -f "$proxy")
           docker compose "${model[@]}" config --format json \
-            | python3 tests/integration/native/standard_poc.py verify-bind 127.0.0.1 off
+            | python3 tests/integration/native/standard_poc.py verify-bind 127.0.0.1 off poc
           alt="$RUNNER_TEMP/native-example-bind.env"
           printf 'LAKEHOUSE_BIND_IP=0.0.0.0\n' > "$alt"
           docker compose "${model[@]}" --env-file "$alt" \
             --profile tools-metrics config --format json \
-            | python3 tests/integration/native/standard_poc.py verify-bind 0.0.0.0 on
-          LAKEHOUSE_POC_GUI_BIND_IP=127.0.0.2 \
-            docker compose "${model[@]}" --env-file "$alt" \
+            | python3 tests/integration/native/standard_poc.py verify-bind 0.0.0.0 on poc
+          docker compose --env-file "$site" --env-file "$tools/tools.env" --env-file "$alt" \
+            -f compose.yaml -f deploy/operations/compose.gui.yaml -f deploy/operations/compose.tools.yaml \
             --profile tools-metrics config --format json \
-            | python3 tests/integration/native/standard_poc.py verify-bind 0.0.0.0 on 127.0.0.2
+            | python3 tests/integration/native/standard_poc.py verify-bind 0.0.0.0 on runtime
           python3 setup/preflight.py "${model[@]}"
           docker compose "${model[@]}" up -d --build --wait --wait-timeout 240
           python3 -m tests.integration.native.influx_check --token-file "$tools/influx-admin.json"
@@ -211,7 +229,7 @@ jobs:
           tools="$RUNNER_TEMP/native-tools"
           proxy="$RUNNER_TEMP/native-proxy-tools.json"
           model=(--env-file "$site" --env-file "$tools/tools.env" -p native-ci
-            -f compose.yaml -f deploy/operations/compose.gui.yaml -f deploy/operations/compose.tools.yaml -f "$proxy"
+            -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml -f deploy/operations/compose.tools.yaml -f "$proxy"
             --profile tools-metrics)
           docker compose "${model[@]}" up -d --no-deps --no-build \
             --pull never --force-recreate influx-explorer >/dev/null 2>&1
@@ -226,7 +244,7 @@ jobs:
           proxy="$RUNNER_TEMP/native-proxy-alerting.json"
           python3 tests/integration/native/standard_poc.py fixture alerting > "$proxy"
           model=(--env-file "$site" --env-file "$tools" -p native-ci
-            -f compose.yaml -f deploy/operations/compose.gui.yaml -f deploy/operations/compose.tools.yaml
+            -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml -f deploy/operations/compose.tools.yaml
             -f deploy/monitoring/compose.alerting.yaml -f "$proxy")
           dc=(docker compose "${model[@]}" --profile tools-metrics)
           # AlertingのPrometheusへ置換せず、標準の稼働を保つ。
@@ -243,7 +261,7 @@ jobs:
           tools="$RUNNER_TEMP/native-tools"
           proof="$RUNNER_TEMP/native-volume-proof"
           dc=(docker compose --env-file "$site" --env-file "$tools/tools.env"
-            -p native-ci -f compose.yaml -f deploy/operations/compose.gui.yaml -f deploy/operations/compose.tools.yaml
+            -p native-ci -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml -f deploy/operations/compose.tools.yaml
             --profile tools-metrics)
           if python3 operations/backup/backup-native.py capture --project native-ci "$proof"; then
             exit 1
@@ -281,13 +299,13 @@ jobs:
             fi
             if test -f "$tools"; then
               docker compose --env-file "$site" --env-file "$tools" -p native-ci \
-                -f compose.yaml -f deploy/operations/compose.gui.yaml -f deploy/operations/compose.tools.yaml \
+                -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml -f deploy/operations/compose.tools.yaml \
                 "${extra[@]}" --profile tools-metrics down --volumes --remove-orphans
             else
               if test -f "$RUNNER_TEMP/native-proxy-gui.json"; then
                 extra=(-f "$RUNNER_TEMP/native-proxy-gui.json")
               fi
               docker compose --env-file "$site" -p native-ci \
-                -f compose.yaml -f deploy/operations/compose.gui.yaml "${extra[@]}" down --volumes --remove-orphans
+                -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml "${extra[@]}" down --volumes --remove-orphans
             fi
           fi

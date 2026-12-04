@@ -5,8 +5,8 @@ on:  # yamllint disable-line rule:truthy
     branches: [main]
     paths: &cdc_ui_paths
       - .github/workflows/cdc-ui.yml
-      - docs/operations/CDC-UI.md
-      - compose.cdc.ui.yaml
+      - docs/testing/CDC-UI.md
+      - poc/compose.cdc.ui.yaml
       - infra/cdc-ui/**
       - scripts/cdc_ui*.py
       - tests/test_cdc_ui*.py

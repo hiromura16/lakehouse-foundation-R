@@ -3,7 +3,7 @@
 import re
 import unittest
 
-from tests.test_standard_poc_compose import ROOT, services
+from tests.test_deployment_boundary import ROOT, services
 
 
 class ExplorerReferenceVersionTest(unittest.TestCase):

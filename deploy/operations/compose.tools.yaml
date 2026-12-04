@@ -1,4 +1,4 @@
-# Foundation Rの運用ツールを追加する。すべてのホストポートはループバックに限定する。
+# 運用ツールを追加する。ポータルとExplorerの入口はホストのループバックに限定する。
 x-tool-logging: &tool-logging
   driver: json-file
   options: {max-size: 10m, max-file: '3'}
@@ -157,8 +157,8 @@ services:
         target: /etc/foundation-tools/ports.json
     ports:
       # Basic認証のない入口は共通の公開アドレスを引き継がない。
-      - ${LAKEHOUSE_POC_GUI_BIND_IP:-127.0.0.1}:${TOOLS_PORT:-18506}:8060
-      - ${LAKEHOUSE_POC_GUI_BIND_IP:-127.0.0.1}:${TOOLS_EXPLORER_PORT:-18509}:8062
+      - 127.0.0.1:${TOOLS_PORT:-18506}:8060
+      - 127.0.0.1:${TOOLS_EXPLORER_PORT:-18509}:8062
     healthcheck:
       test: [CMD, wget, -Y, 'off', -q, -O, /dev/null, "http://127.0.0.1:8060/_health"]
       interval: 10s
@@ -184,8 +184,7 @@ configs:
   tools-ports:
     content: |
       {"grafana":${LAKEHOUSE_GRAFANA_PORT:-18501},"lakehouse":${LAKEHOUSE_API_PORT:-18502},
-       "browser":${LAKEHOUSE_BROWSER_PORT:-18503},"catalog":${LAKEHOUSE_CATALOG_PORT:-18504},
-       "prometheus":${LAKEHOUSE_PROMETHEUS_PORT:-18505},
+       "browser":${LAKEHOUSE_BROWSER_PORT:-18503},
        "openobserve":${TOOLS_OBSERVE_PORT:-18508},"explorer":${TOOLS_EXPLORER_PORT:-18509},
        "influxdb":${TOOLS_INFLUX_PORT:-18510}}
   observe-forward:

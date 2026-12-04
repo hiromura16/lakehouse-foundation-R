@@ -14,7 +14,7 @@
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-追跡済みの宣言を表にした静的基準です。値を解決せず、秘密ファイルを読みません。Docker Engineの配備状態・配布物の利用可否・ホストの実使用量は未確認です。標準・追加ツール・技術評価の宣言を扱います。専用PoCは [CDC基盤](cdc-infrastructure.md)、[CDC UI](../operations/CDC-UI.md)、[DuckDB公式UI](../testing/DUCKDB-OFFICIAL-UI.md)、[ローカル時系列](../setup/DOKPLOY-MODES.md#wan受入に向けたローカル時系列の候補) に配置条件があります。
+追跡済みの宣言を表にした静的基準です。値を解決せず、秘密ファイルを読みません。Docker Engineの配備状態・配布物の利用可否・ホストの実使用量は未確認です。標準・追加ツール・技術評価の宣言を扱います。専用PoCは [CDC基盤](cdc-infrastructure.md)、[CDC UI](../testing/CDC-UI.md)、[DuckDB公式UI](../testing/DUCKDB-OFFICIAL-UI.md)、[ローカル時系列](../setup/DOKPLOY-MODES.md#wan受入に向けたローカル時系列の候補) に配置条件があります。
 
 ## 配備モード別の宣言
 

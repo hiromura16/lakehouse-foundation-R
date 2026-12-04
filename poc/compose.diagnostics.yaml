@@ -1,0 +1,21 @@
+# 隔離PoCの閲覧構成に、カタログと監視の診断用ポートを追加する。
+services:
+  catalog:
+    environment:
+      LAKEKEEPER__UI__LAKEKEEPER_URL: ${LAKEHOUSE_CATALOG_URL:-http://localhost:18504}
+      LAKEKEEPER__UI__ENABLE_SURVEYS: 'false'
+  ops-proxy:
+    image: ${COMPOSE_PROJECT_NAME:-lakehouse-r-poc}-ops-proxy-poc
+    build:
+      target: poc-ops-proxy
+    networks:
+      catalog_view: {}
+      metrics_view: {}
+    depends_on:
+      catalog:
+        condition: service_healthy
+      prometheus:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${LAKEHOUSE_CATALOG_PORT:-18504}:8181"
+      - "127.0.0.1:${LAKEHOUSE_PROMETHEUS_PORT:-18505}:9090"

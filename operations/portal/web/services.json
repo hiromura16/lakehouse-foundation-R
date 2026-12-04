@@ -37,7 +37,7 @@
     "category": "observe",
     "role": "メトリクス収集",
     "description": "取得先ごとの疎通を確認し、監視結果やPromQLを調べます。",
-    "path": "/targets"
+    "path": null
   },
   {
     "id": "lakehouse",
@@ -53,7 +53,7 @@
     "category": "data",
     "role": "テーブルカタログ",
     "description": "Icebergの名前空間、テーブル、メタデータを参照します。",
-    "path": "/ui/"
+    "path": null
   },
   {
     "id": "influxdb",
