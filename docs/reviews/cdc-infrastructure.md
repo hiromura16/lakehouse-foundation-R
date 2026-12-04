@@ -187,6 +187,55 @@ SQLユーザー・パスワードとtruststoreのパスワードは、テンプ�
   し、実brokerのデータtopicもこの集合と一致しなければ停止します。
   Coreの型変換・購読・書込を接続する操作ではありません。
 
+## 例外: 単一VM・閉域LANの短期ローカルPoC
+
+この方式は、運用者が隔離を確認した**会社LAN内の単一VM・短期PoC専用**です。
+本番・外部配布・CIでは禁止し、管理registry digest／OCI receiptの既存方式を使います。
+digestまたはOCI receiptが指定されているときは、`--local-poc` があっても既存の承認経路を優先します。
+照合に失敗してもローカル方式に切り替えず、digestとローカルタグの混在も拒否します。
+ツールはLANの分離や運用目的を自動判定できません。タグのGit SHAは作成元の
+署名ではないため、信頼できる作業者が対象HEADからビルドしたイメージだけを使ってください。
+既設の永続状態を別の承認方式へ切り替える手順ではありません。
+
+1. 対象checkoutのGit HEADを確認し、秘密を含めない私有サイト設定のイメージ欄に
+   `foundation-r-cdc-infra-kafka:main-<HEADの先頭12桁>` と
+   `foundation-r-cdc-infra-connect:main-<同じ12桁>` を設定します。
+   `latest` や `candidate` は認めません。
+2. `scripts/cdc_infrastructure.py --env-file "$site" --local-poc plan` を実行します。
+   ローカルUnixソケットのDockerにある両イメージが `linux/amd64` であることを要求します。
+   Connectは起動前の静的検査で、SQL Server Connectorクラスが固定JARにあることと、
+   プラグイン領域にOracle Connector・Apicurioのクラスがないことを確認します。
+   次に隔離した一時コンテナで、実際の `java -version` が
+   既存の修正レベルを満たすTemurin 21であることを検査します。
+   SQL接続・資格情報の読み込み・共有ディレクトリのマウントはしません。
+3. 成功時の `${site}.local-poc.json` は、Git外の私有 `0600` ファイルです。
+   承認方式、完全なGit HEAD、イメージID二件だけを記録し、上書きしません。
+   Composeで起動するときは、タグではなくこの二つのIDを使ってください。
+   タグの付け替えに起動時点から依存しないためです。次はPoC TLS用ファイル構成での例です。
+   既存の検証済みTLS設定の場合は従来どおり対応するoverlayを指定します。
+
+   **Bash / Zsh共通**
+   ```sh
+   (
+       set -eu
+       receipt="${site}.local-poc.json"
+       CDC_INFRA_KAFKA_IMAGE="$(jq -er '.images.KAFKA_IMAGE' "$receipt")"
+       CDC_INFRA_CONNECT_IMAGE="$(jq -er '.images.CONNECT_IMAGE' "$receipt")"
+       export CDC_INFRA_KAFKA_IMAGE CDC_INFRA_CONNECT_IMAGE
+       docker --host unix:///var/run/docker.sock compose \
+           -f compose.cdc.infrastructure.yaml --env-file "$site" \
+           --project-name foundation-r-cdc-poc --profile cdc-infrastructure \
+           up -d --no-build --pull never
+   )
+   ```
+
+4. `topics`、`register`、`capture-state`、`check-broker`、`check` にも
+   **同じサイト設定と `--local-poc`** を指定します。手順に必要な
+   `--initialize` や `--state-receipt` は従来どおり別に指定します。
+   plan以降にHEADやタグが指すIDが変わった場合、または稼働コンテナが承認IDで
+   起動されていない場合は停止します。同じパスのreceiptを更新して継続する運用では
+   ありません。新しい承認は既設状態と分けた新しいPoC環境で行います。
+
 ## 合成受入の合否
 
 1. 使い捨てSQL Serverで段階2の既存コードを使用。専用schemaと六つの捕捉
