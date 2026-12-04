@@ -52,7 +52,7 @@ while IFS='|' read -r name epoch previous next; do
     apply)
       stage='installed-version'
       installed=$(rpm -q --queryformat "$fmt" "$name")
-      if [ "$installed" != "$old" ]; then
+      if [ "$installed" != "$old" ] && [ "$installed" != "$new" ]; then
         # 対象は公開イメージの既知パッケージ。失敗後の照合にRPMの版を使う。
         printf 'CDC_INFRA_RPM_INSTALLED=%s\n' "$installed" >&2
         exit 1
@@ -62,7 +62,7 @@ while IFS='|' read -r name epoch previous next; do
       test "$(rpm -qp --queryformat "$fmt" "$rpmfile")" = "$new"
       rpmkeys --dbpath "$work/keyring" --checksig --verbose "$rpmfile" > "$work/signature"
       grep -Fiq "key fingerprint: $fingerprint: OK" "$work/signature"
-      printf '%s\n' "$old" >> "$work/old"
+      printf '%s\n' "$installed" >> "$work/before-update"
       printf '%s\n' "$new" >> "$work/new"
       set -- "$@" "$rpmfile"
       ;;
@@ -76,11 +76,13 @@ done < "$work/packages"
 if [ "$mode" = apply ]; then
   test "$#" = 4
   stage='transaction'
-  rpm -U --test "$@"
-  rpm -U "$@"
-  # 旧4件を新4件で置き換える以外のRPM差分は不許可。
+  # 公式イメージが同じ修正版を含む場合も、署名済みの同一版を適用する。
+  # 許可した旧版か修正版かを照合済みなので、降格や他パッケージの更新は不要。
+  rpm -U --replacepkgs --test "$@"
+  rpm -U --replacepkgs "$@"
+  # 照合した4件を修正版に置き換えたときの一覧と、実行後の一覧を比較する。
   stage='transaction-result'
-  grep -Fvx -f "$work/old" "$work/before" > "$work/expected-unsorted"
+  grep -Fvx -f "$work/before-update" "$work/before" > "$work/expected-unsorted"
   cat "$work/new" >> "$work/expected-unsorted"
   sort "$work/expected-unsorted" > "$work/expected"
   rpm -qa --queryformat "$fmt" > "$work/after"

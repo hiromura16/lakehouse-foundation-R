@@ -73,8 +73,9 @@ ConnectのFedora 44側は、公式アドバイザリ [FEDORA-2026-31641a5394][fe
 [FEDORA-2026-24d28067b1][fedora-krb5] に基づき、Java 25の配布RPM 3件と
 `krb5-libs` 1件を更新します。取得するKoji RPMはSHA-256で固定し、Fedora 44の
 一次鍵だけを入れた一時鍵DBで署名を検証します。更新はネットワークなしで実行し、
-正確な旧版4件から修正版4件へ置き換わる以外のRPM差分は拒否します。Connectが
-実際に使用する別配布のTemurin 21と非root実行は変更しません。
+対象4件のいずれも、承認済みの旧版か修正版であることを照合します。
+上流イメージに修正版が入っている場合も、署名を検証した同一版を適用します。
+適用後はRPM全体の一覧を照合します。Connectは引き続き別配布のTemurin 21を非rootで実行します。
 
 [fedora-java25]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394
 [fedora-krb5]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1
