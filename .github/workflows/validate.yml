@@ -1,9 +1,10 @@
 name: 品質 / Validate public source
 
 on:  # yamllint disable-line rule:truthy
+  # PRが開いた後は同期イベントが同じコミットを検査する。
   push:
-  pull_request:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 # 検査には読取権限だけを使い、デプロイトークンや会社の秘密情報は使わない。

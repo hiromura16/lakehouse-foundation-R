@@ -433,7 +433,7 @@ docker compose -p "$project" --env-file "$site" -f compose.yaml -f deploy/source
 
 ### 隔離試験で確認する閉域CDC再開
 
-[閉域CDCの受入ジョブ](../../.github/workflows/cdc-continuity.yml)は既存の合成6トピックの試験を別の使い捨てプロジェクトで再利用します。開始対象の実コンテナにはホストportがなく、所有を確認した内部bridgeにのみ接続し、外部送信先・実SQL Server・実Kafkaは使いません。イメージの取得・ビルドは試験前に済ませます。閉域でRawと派生状態を確認し、brokerとconsumerを停止後、同じコンテナ、固有volume、SQLite確定位置から、取得・ビルドなしで再開を試みます。既存のレプリカや運用中の位置は変更しません。
+[閉域CDCの受入ジョブ](../../.github/workflows/cdc-recovery.yml)（`cached-restart`）は既存の合成6トピックの試験を別の使い捨てプロジェクトで再利用します。開始対象の実コンテナにはホストportがなく、所有を確認した内部bridgeにのみ接続し、外部送信先・実SQL Server・実Kafkaは使いません。イメージの取得・ビルドは試験前に済ませます。閉域でRawと派生状態を確認し、brokerとconsumerを停止後、同じコンテナ、固有volume、SQLite確定位置から、取得・ビルドなしで再開を試みます。既存のレプリカや運用中の位置は変更しません。
 
 再開後も外部送信先を起動せず、新規の合成商品を1件ずつINSERT・UPDATE・DELETEします。各段階でRawの配送ID・パーティション・offset・変更前後の値と公開済み現在値を照合します。SQLiteの反映済み位置とKafkaに確定された次offsetは、各段階の終了時点で別々に確認します。処理中の実際の読取位置や確定操作の時間順は測定しません。削除段階では投入なしで同じ確定世代を読み直します。リモートACKは存在せず、ローカル確定と同一視しません。
 
@@ -443,7 +443,7 @@ docker compose -p "$project" --env-file "$site" -f compose.yaml -f deploy/source
 
 運用上の別ゲート: リモート配送は別台帳で送信待ち、リモート確定、ローカルACKを区別する設計が必要です。不正JSONなどで止まった後の隔離・再開、外部の再配送、複数区画の順序、保持越えの欠損・滞留時刻など、[WAN設計](../reviews/zero-trust-dokploy-wan-recovery.md)の残りの受入は別に扱います。
 
-[別の閉域ストレージ障害受入](../../.github/workflows/cdc-storage-failure.yml)は、GitHubの使い捨てrunnerで合成SeaweedFSだけを停止します。brokerは稼働させたまま、到達不能を確認してから1件を発行します。Raw保存経路のI/O失敗とconsumerの異常終了、SQLiteとKafkaの位置据え置きをそれぞれ確認します。同じ保存先を先に復旧し、consumerを再開する前にRawと公開世代に変更がないことと、Kafkaの確定位置は据え置きでも末尾には未処理の1件が保持されていることを照合します。その後、再送せず、同じconsumerで未処理の1件だけを取り込んで正しい現在値と確定位置になることを検査します。試験専用設定でのみconsumerの自動再起動を止め、稼働中のサイトや通常のCompose設定は変更しません。
+[別の閉域ストレージ障害受入](../../.github/workflows/cdc-recovery.yml)（手動の `storage-failure`）は、GitHubの使い捨てrunnerで合成SeaweedFSだけを停止します。brokerは稼働させたまま、到達不能を確認してから1件を発行します。Raw保存経路のI/O失敗とconsumerの異常終了、SQLiteとKafkaの位置据え置きをそれぞれ確認します。同じ保存先を先に復旧し、consumerを再開する前にRawと公開世代に変更がないことと、Kafkaの確定位置は据え置きでも末尾には未処理の1件が保持されていることを照合します。その後、再送せず、同じconsumerで未処理の1件だけを取り込んで正しい現在値と確定位置になることを検査します。試験専用設定でのみconsumerの自動再起動を止め、稼働中のサイトや通常のCompose設定は変更しません。
 
 この受入はRaw保存経路の障害に限ります。書込みRPCそのもの、Raw確定後の障害、実WAN断、外部送信の再開、サイトのストレージの耐久性は証明しません。保存失敗の工程と到達性を結び付けられない場合は成功にしません。
 
@@ -463,6 +463,6 @@ docker compose -p "$project" --env-file "$site" -f compose.yaml -f deploy/source
 
 ### 型不正の隔離と、構文が壊れた原本の停止
 
-[合成不正データの閉域受入](../../.github/workflows/cdc-poison.yml)では、まず正常商品を取り込みます。次に妥当なUTF-8のDebeziumイベントで数値列だけ変換不能な行を送り、元の配送位置・本文がRawに1件残り、対象キーだけが `invalid_type` で隔離され、既存の正常行が変わらないことを検査します。別キーの正常イベントをその後に送り、SQLiteとKafkaそれぞれの確定位置、Rawと公開済みSilverが進むことを照合します。
+[合成不正データの閉域受入](../../.github/workflows/cdc-recovery.yml)（手動の `invalid-input`）では、まず正常商品を取り込みます。次に妥当なUTF-8のDebeziumイベントで数値列だけ変換不能な行を送り、元の配送位置・本文がRawに1件残り、対象キーだけが `invalid_type` で隔離され、既存の正常行が変わらないことを検査します。別キーの正常イベントをその後に送り、SQLiteとKafkaそれぞれの確定位置、Rawと公開済みSilverが進むことを照合します。
 
 最後に別のキーでUTF-8として読める不正JSONを1件だけ渡します。汎用consumerの既存JSON解釈箇所で停止し、Rawに元の本文は残っても、SQLiteの完了位置・Kafkaの確定位置・Silverの公開世代は進まないことを別扱いで検査します。勝手にskip・再送・再開せず、使い捨て資源を削除します。不正UTF-8はJSON解釈より前のデコード経路であり、この統合試験では検証しません。実SQL Server、実WAN、運用中の隔離・修復手順も対象外です。

@@ -22,7 +22,7 @@
 | 保存・処理 | `rustfs.yml`、`iceberg-interoperability.yml`、`archive-multipart.yml`、`evaluation.yml` | S3互換保存、Iceberg V2相互運用、257 MiB原本、処理系と業務SQLの比較 |
 | 入力・接続 | `postgresql.yml`、`sqlserver.yml`、`sqlite.yml`、`influx-local.yml`、`telemetry.yml`、`edge.yml` | DB取込、設備データのMQTT・OPC UA・Modbus、Cloudflareの認証境界 |
 | CDC | `cdc.yml`、`cdc-infrastructure.yml` | 外部Kafka互換CDCの再生、SQL Serverの変更をKafka・Connectで受けるPoC疎通。完全受入は手動選択 |
-| 障害復旧 | `recovery.yml`、`cdc-continuity.yml`、`cdc-consumer-pause.yml`、`cdc-storage-failure.yml`、`cdc-poison.yml`、`cdc-edge-outbox.yml` | 物理復元、閉域での再開、consumer停止、S3障害、入力隔離、合成宛先の復旧 |
+| 障害復旧 | `recovery.yml`、`cdc-recovery.yml` | 物理復元、閉域での再開、consumer停止、S3障害、入力隔離、合成宛先の復旧 |
 | 運用・UI | `alerting.yml`、`observability.yml`、`cdc-ui.yml`、`duckdb-ui.yml` | 通知と復旧、リソース監視、VM指標の集計式、Kafbat UI、DuckDB公式UIのブラウザー受入 |
 | 依存管理 | `renovate.yml` | `renovate.json` の検証。依存PRの作成と公開日判定はGitHub Appが担当 |
 
@@ -30,12 +30,23 @@
 
 | イベント | 何が起動するか |
 | --- | --- |
-| 作業ブランチにpush | 公開ソース検証。Python単体、Shell・YAML・JSON、SQL、Compose設定、秘密・公開履歴を検査します。Composeは設定を展開し、サービス起動は行いません。 |
-| 同一リポジトリから `main` へPR | 公開ソース検証と、変更パスに一致する実動作試験。同じPRの同じワークフローでは、最新の実行が前の実行を取り消します。 |
+| PRを開く前の作業ブランチにpush | 事前に試すには[ローカル品質検査](../../CONTRIBUTING.md#変更を確認する)を使います。GitHubで確認するときはDraft PRを開きます。 |
+| 同一リポジトリ内のPR | 公開ソース検証をコミット更新ごとに1回起動します。実動作試験は変更パスとワークフローごとの対象ブランチで選ばれます。同じPRの同じワークフローでは、最新の実行が前の実行を取り消します。 |
 | `main` にpush・マージ | 公開ソース検証と、変更パスに一致して `push` を購読する実動作試験。各実行ID・試行番号で追跡します。 |
-| 手動・定期 | Run workflowボタンがある検査は手動実行できます。Kafbat UIの定期検査は、固定イメージの再評価に使います。閉域CDCの障害シナリオ5件とローカルInfluxDBは関連PRで実行します。 |
+| 手動・定期 | 手動実行できる検査は **Run workflow** から選びます。Kafbat UIの定期検査は、固定イメージの再評価に使います。 |
 
-外部CDCと閉域CDCの復旧5シナリオは、標準・CDC Compose、`native/Dockerfile`、Native直下の実装と依存、契約、メダリオンSQL、証明書・プロキシのビルド補助、合成ブローカー、シナリオ固有の試験で起動します。GUI、監視、設備テレメトリやDuckDB UIを単独で変更しても、これら6つのCDCワークフローは起動しません。Cloudflare側のoutboxを読む閉域シナリオだけが `native/edge/**` も購読します。
+## 通常のPRと手動で選ぶ追加試験
+
+公開ソース検証は、Python単体、Shell・YAML・JSON、SQL、Composeの設定、秘密情報と公開履歴を確認します。実際にサービスを起動する試験は、関連するファイルが変わったときに走ります。
+
+| ワークフロー | 関連する変更で自動実行 | **Run workflow** で選べる追加の試験 |
+| --- | --- | --- |
+| 障害復旧 / 閉域CDCの再開と障害別試験 | Brokerとconsumerの再起動、保存済みチェックポイントからの継続（`cached-restart`） | Consumer停止（`consumer-pause`）、S3障害（`storage-failure`）、不正入力（`invalid-input`）、合成宛先との配送（`outbox`）。`all` で全5件 |
+| 設備テレメトリ（`telemetry.yml`） | MQTT、OPC UA、Modbus TCPを各1件（`standard`） | `full` でModbus RTU仮想シリアルとNisshiを使う2件を加えた全6件 |
+| 原本のmultipart保存（`archive-multipart.yml`） | SeaweedFSで257 MiB（`seaweedfs`） | `rustfs` で同サイズを確認し、`all` で両方を実行 |
+| PostgreSQLの物理復元（`recovery.yml`） | 現行メジャー（`current`） | `previous` で前メジャー、`all` で両方を実行 |
+
+外部CDCと閉域CDCの自動試験は、標準・CDC Compose、Nativeの実装と依存、契約、メダリオンSQL、ビルド補助、合成ブローカーなどの変更が対象です。Cloudflareのoutboxだけを変更した場合は、対応する `edge.yml` のチェックが走ります。閉域CDCとの組み合わせも確認したいときは、手動で `outbox` を選びます。
 
 CDC基盤の通常CIは `smoke` を1回、上限15分で実行します。固定イメージを照合し、PoC TLSでSQL Serverの `products` の初期データと追加1件がKafkaに着くことを確かめます。復元や再起動まで確認したい場合は、**Actions → CDC / CDC基盤 KafkaとConnectの隔離受入 → Run workflow** で `main` を選び、`full-verified` または `full-poc` を指定します。完全受入の各方式は直近の合成試験で約19〜26分かかりました。
 
@@ -45,7 +56,7 @@ CDC基盤の通常CIは `smoke` を1回、上限15分で実行します。固定
 
 1. PRの **Checks** で失敗したジョブを開き、ステップと最初の具体的なエラーを確認します。タイムアウトや取得失敗は対象のレジストリ・版・ジョブを記録します。
 2. GitHub Actionsの **Re-run failed jobs** は同じコミットを再検証する操作です。コード、検査の入力、依存の版を修正した場合は、新しいヘッドに紐づく結果を確認します。
-3. 対象ワークフローが表示されない場合は `on` のイベントとパスを確認します。手動対応済みのワークフローは、Actionsの **Run workflow** から対象ブランチを選べます。
+3. 対象ワークフローが表示されない場合は `on` のイベントとパスを確認します。手動対応済みのワークフローは、既定ブランチに定義が入った後、Actionsの **Run workflow** から対象ブランチを選べます。
 
 `main` に必須チェックを追加する場合は、常に起動する品質チェックを候補にします。パス条件で起動しないワークフローを必須にすると、その変更で待機状態のままになります。ジョブ名やワークフローのファイルを変更するときは、リポジトリのRulesetsと既存チェック名を確認します。[GitHubの必須チェックとスキップ](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs)
 

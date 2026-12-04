@@ -13,9 +13,15 @@ on:  # yamllint disable-line rule:truthy
       - tests/integration/modbus/**
       - .github/workflows/telemetry.yml
   pull_request:
-    branches: [main]
     paths: *acceptance_paths
   workflow_dispatch:
+    inputs:
+      scope:
+        description: 設備プロトコルの標準試験か、代替Brokerと仮想シリアルを含めた試験
+        type: choice
+        required: true
+        default: standard
+        options: [standard, full]
 
 permissions:
   contents: read
@@ -39,28 +45,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - scenario: MQTTとRedpanda
-            script: tests/integration/telemetry/acceptance.py
-            args: --capacity-rows 1000
-          - scenario: OPC UAとRedpanda
-            script: tests/integration/telemetry/acceptance.py
-            args: --opcua
-          - scenario: Modbus TCP
-            script: tests/integration/modbus/acceptance.py
-            args: ''
-          - scenario: Modbus RTU仮想シリアル
-            script: tests/integration/modbus/rtu/acceptance.py
-            args: ''
-          - scenario: MQTTとNisshi
-            script: tests/integration/telemetry/acceptance.py
-            args: --nisshi --capacity-rows 1000
-          - scenario: OPC UAとNisshi
-            script: tests/integration/telemetry/acceptance.py
-            args: --nisshi --opcua
+        scenario: >-
+          ${{ inputs.scope == 'full' &&
+          fromJSON('["MQTTとRedpanda","OPC UAとRedpanda","Modbus TCP","Modbus RTU仮想シリアル","MQTTとNisshi","OPC UAとNisshi"]') ||
+          fromJSON('["MQTTとRedpanda","OPC UAとRedpanda","Modbus TCP"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: 合成設備と保存先で値・時刻・権限を照合
-        run: python3 "${{ matrix.script }}" ${{ matrix.args }}
+        shell: bash
+        env:
+          EQUIPMENT_SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -Eeuo pipefail
+          case "$EQUIPMENT_SCENARIO" in
+            MQTTとRedpanda) target=(tests/integration/telemetry/acceptance.py --capacity-rows 1000) ;;
+            'OPC UAとRedpanda') target=(tests/integration/telemetry/acceptance.py --opcua) ;;
+            'Modbus TCP') target=(tests/integration/modbus/acceptance.py) ;;
+            'Modbus RTU仮想シリアル') target=(tests/integration/modbus/rtu/acceptance.py) ;;
+            MQTTとNisshi) target=(tests/integration/telemetry/acceptance.py --nisshi --capacity-rows 1000) ;;
+            'OPC UAとNisshi') target=(tests/integration/telemetry/acceptance.py --nisshi --opcua) ;;
+            *) printf '%s\n' '未定義の設備受入試験です。' >&2; exit 2 ;;
+          esac
+          python3 "${target[@]}"

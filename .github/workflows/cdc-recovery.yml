@@ -1,0 +1,109 @@
+name: 障害復旧 / 閉域CDCの再開と障害別試験
+
+on:  # yamllint disable-line rule:truthy
+  pull_request:
+    paths:
+      - .github/workflows/cdc-recovery.yml
+      - .dockerignore
+      - contracts/native/**
+      - medallion/**
+      - native/Dockerfile
+      - native/*.py
+      - native/openapi.json
+      - native/kafka-settings.example.json
+      - native/requirements*.lock
+      - native/requirements*.txt
+      - infra/cdc/**
+      - infra/proxy/**
+      - infra/source/sqlserver-tables.example.json
+      - scripts/raw_file_input.py
+      - scripts/landing_contract.py
+      - samples/generate-demo.py
+      - samples/source_scenarios.py
+      - scripts/sql_batch_worker.py
+      - compose.yaml
+      - deploy/sources/compose.cdc.yaml
+      - tests/integration/native/compose.broker.yaml
+      - tests/integration/native/compose.cdc-continuity.yaml
+      - tests/integration/native/cdc_acceptance.py
+      - tests/integration/native/cdc_checkpoint.py
+      - tests/integration/native/prepare_cdc.py
+      - tests/test_cdc_local_continuity.py
+      - tests/integration/factory/cdc_local_continuity.py
+      - tests/integration/factory/influx_local_acceptance.py
+      - setup/initialize_tools.py
+      - tests/integration/factory/influx_equipment_fixture.py
+      - '!**/*.md'
+      - '!**/*.mdx'
+
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: 検証する障害または復旧の種類
+        type: choice
+        required: true
+        default: cached-restart
+        options: [cached-restart, consumer-pause, storage-failure, invalid-input, outbox, all]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    (github.event.pull_request.number || github.ref) ||
+    format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  recovery:
+    name: ${{ matrix.scenario }}
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: >-
+          ${{ fromJSON('{
+            "cached-restart":["cached-restart"],
+            "consumer-pause":["consumer-pause"],
+            "storage-failure":["storage-failure"],
+            "invalid-input":["invalid-input"],
+            "outbox":["outbox"],
+            "all":["cached-restart","consumer-pause","storage-failure","invalid-input","outbox"]
+          }')[inputs.scenario || 'cached-restart'] }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: matrix.scenario == 'outbox'
+        with:
+          python-version: '3.15'
+      - uses: ./.github/actions/setup-pinned-uv
+        if: matrix.scenario == 'outbox'
+      - name: 合成データで障害と再開位置を照合
+        shell: bash
+        env:
+          RECOVERY_SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -Eeuo pipefail
+          runner=python3
+          case "$RECOVERY_SCENARIO" in
+            cached-restart) module=cdc_local_continuity ;;
+            consumer-pause) module=cdc_consumer_pause ;;
+            storage-failure) module=cdc_storage_failure ;;
+            invalid-input) module=cdc_poison_acceptance ;;
+            outbox)
+              stage="$RUNNER_TEMP/cdc-edge-outbox"
+              uv venv --python "${pythonLocation:?setup-pythonで設定してください}/bin/python" "$stage"
+              uv pip sync --python "$stage/bin/python" --require-hashes native/edge/requirements-r2.lock
+              runner="$stage/bin/python"
+              module=cdc_edge_outbox_acceptance
+              ;;
+            *) printf '%s\n' '未定義のCDC復旧試験です。' >&2; exit 2 ;;
+          esac
+          "$runner" -m "tests.integration.factory.$module"
