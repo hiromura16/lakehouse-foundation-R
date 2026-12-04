@@ -17,7 +17,7 @@ from scripts.cdc_table_config import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / "config" / "examples"
+EXAMPLES = ROOT / "infra/cdc-infrastructure/config/examples"
 
 
 def row(table: str, schema: str = "dbo", enabled: bool = True) -> dict:
