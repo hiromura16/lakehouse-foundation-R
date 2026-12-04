@@ -330,7 +330,14 @@ def main():
             ]
 
             def vendor(ident):
-                return fedora.examine(run, ident)
+                report = fedora.examine(run, ident)
+                updates = report.pop("applicable_updates")
+                for update in updates:
+                    print(
+                        "CDC_FEDORA_UPDATE=" + json.dumps(update),
+                        flush=True,
+                    )
+                return report
 
             stage = "coverage-and-advisories"
             scans, report = evaluate(
