@@ -214,6 +214,7 @@ digestまたはOCI receiptが指定されているときは、`--local-poc` が�
    タグの付け替えに起動時点から依存しないためです。次はPoC TLS用ファイル構成での例です。
    既存の検証済みTLS設定の場合は従来どおり対応するoverlayを指定します。
 
+   **Bash / Zsh共通**
    ```sh
    (
        set -eu
