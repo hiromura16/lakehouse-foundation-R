@@ -61,7 +61,7 @@ uv pip sync --python .venv/bin/python --require-hashes requirements-dev.lock
 export PATH="$PWD/.venv/bin:$PATH"
 ruff check .
 ruff format --check .
-pycodestyle --max-line-length=79 native scripts tests infra setup operations monitoring samples tools
+pycodestyle --max-line-length=79 native scripts tests infra setup operations monitoring samples tools evaluation
 python tools/quality/check_ci_sources.py
 python -m unittest discover -s tests
 python native/check_contracts.py

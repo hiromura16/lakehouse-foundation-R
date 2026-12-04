@@ -51,10 +51,10 @@ services:
     mem_limit: 384m
 
 configs:
-  mqtt-settings: {file: ./native/telemetry/mosquitto.conf}
-  mqtt-acl: {file: ./native/telemetry/mqtt.acl}
-  telegraf-settings: {file: ./native/telemetry/telegraf.toml}
-  vector-settings: {file: ./native/telemetry/vector.toml}
+  mqtt-settings: {file: ./evaluation/telemetry/mosquitto.conf}
+  mqtt-acl: {file: ./evaluation/telemetry/mqtt.acl}
+  telegraf-settings: {file: ./evaluation/telemetry/telegraf.toml}
+  vector-settings: {file: ./evaluation/telemetry/vector.toml}
 
 secrets:
   mqtt-passwords:

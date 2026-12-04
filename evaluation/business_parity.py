@@ -23,7 +23,7 @@ from native import catalog_schema as schema
 from native import engine
 from scripts.landing_contract import source_rows
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
     "synthetic", ROOT / "samples/generate-demo.py"
 )

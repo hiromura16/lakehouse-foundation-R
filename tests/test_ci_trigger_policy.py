@@ -151,8 +151,8 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertTrue(path_match(native, "compose.cdc.infrastructure.yaml"))
         for unrelated in (
             "native/edge/application.py",
-            "native/evaluation/config.toml",
-            "native/telemetry/runtime.py",
+            "evaluation/config.toml",
+            "evaluation/telemetry/runtime.py",
         ):
             self.assertFalse(path_match(native, unrelated))
 
@@ -228,7 +228,7 @@ class TriggerBoundaryTest(unittest.TestCase):
                 "native/Dockerfile.configured",
                 "native/gui/nginx.conf",
                 "monitoring/core/prometheus.yml",
-                "native/telemetry/opcua.Dockerfile",
+                "evaluation/telemetry/opcua.Dockerfile",
                 "tests/integration/native/monitoring_acceptance.py",
                 "infra/cdc/README.md",
             ):

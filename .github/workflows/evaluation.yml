@@ -12,7 +12,7 @@ on:  # yamllint disable-line rule:truthy
       - medallion/**
       - native/catalog_schema.py
       - native/engine.py
-      - native/evaluation/**
+      - evaluation/**
       - native/requirements.lock
       - samples/generate-demo.py
       - scripts/raw_file_input.py
@@ -53,17 +53,17 @@ jobs:
           docker compose --project-directory . -f tests/compose/compose.evaluation.yaml --profile '*' config --quiet
           uv venv --python "${pythonLocation:?setup-pythonで設定してください}/bin/python" "$RUNNER_TEMP/engine-check"
           uv pip sync --python "$RUNNER_TEMP/engine-check/bin/python" \
-            --require-hashes native/evaluation/compute.lock
+            --require-hashes evaluation/compute.lock
           docker compose --project-directory . -f tests/compose/compose.evaluation.yaml --profile sail --profile timeseries \
             --profile stream --profile distributed up -d --build --wait --wait-timeout 180
       - name: SailとDataFusionの現行値、GreptimeDBの時系列、Ballistaの分散SQL
         shell: bash
         run: |
           set -Eeuo pipefail
-          "$RUNNER_TEMP/engine-check/bin/python" -m native.evaluation.compute sail
-          "$RUNNER_TEMP/engine-check/bin/python" -m native.evaluation.compute datafusion
+          "$RUNNER_TEMP/engine-check/bin/python" -m evaluation.compute sail
+          "$RUNNER_TEMP/engine-check/bin/python" -m evaluation.compute datafusion
           for attempt in {1..15}; do
-            if python3 -m native.evaluation.greptime; then break; fi
+            if python3 -m evaluation.greptime; then break; fi
             test "$attempt" -lt 15
             sleep 2
           done
@@ -85,9 +85,9 @@ jobs:
           done
           docker compose --project-directory . -f tests/compose/compose.evaluation.yaml exec -T broker \
             rpk topic create foundation-r-evaluation-products --partitions 1
-          run_sql < native/evaluation/stream.sql
+          run_sql < evaluation/stream.sql
           docker compose --project-directory . -f tests/compose/compose.evaluation.yaml exec -T broker \
-            rpk topic produce foundation-r-evaluation-products < native/evaluation/stream-events.jsonl
+            rpk topic produce foundation-r-evaluation-products < evaluation/stream-events.jsonl
           query='SELECT product_id, revision, cycle FROM evaluation_current ORDER BY product_id'
           assert_state() {
             for attempt in {1..20}; do
@@ -130,10 +130,10 @@ jobs:
           uv venv --python 3.14 "$eval_env"
           uv pip sync --python "$eval_env/bin/python" --require-hashes \
             --only-binary :all: native/requirements.lock \
-            native/evaluation/parquet_benchmark.lock \
-            native/evaluation/business_parity.lock
-          "$eval_env/bin/python" -m native.evaluation.business_parity
-          "$eval_env/bin/python" -m native.evaluation.typed_gold_benchmark --orders 200
+            evaluation/parquet_benchmark.lock \
+            evaluation/business_parity.lock
+          "$eval_env/bin/python" -m evaluation.business_parity
+          "$eval_env/bin/python" -m evaluation.typed_gold_benchmark --orders 200
 
   factory-timeseries:
     if: >-
@@ -169,7 +169,7 @@ jobs:
           "${influx[@]}" up -d --build --wait --wait-timeout 120 influxdb3
           "${greptime[@]}" up -d greptime
           wait_greptime
-          compare=(python3 -m native.evaluation.timeseries_compare
+          compare=(python3 -m evaluation.timeseries_compare
             --database foundation_eval_ts_20260101 --influx-port 18510
             --greptime-port 18603 --token-file "$tools/influx-admin.json")
           "${compare[@]}" | tee "$stage/before.json"

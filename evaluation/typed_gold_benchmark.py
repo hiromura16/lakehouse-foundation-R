@@ -8,8 +8,8 @@ from statistics import median
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from evaluation import business_parity
 from native import engine
-from native.evaluation import business_parity
 
 
 def gold_queries(translate):

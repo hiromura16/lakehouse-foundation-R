@@ -71,4 +71,4 @@ sqlalchemy==2.1.9 \
     --hash=sha256:fa03eb713c7a67a09d4c53f0ce3acaf6452b6fd3e9358014045082bbb120400f \
     --hash=sha256:fcff5267a11d865efaff9ffc37ba3c8eab775bb4f4880a957c13dd7e63df5469 \
     --hash=sha256:fead94f45b0f7fe21fad9725a4c935722acefb3d4da175562b02fc630044e4d3
-    # via -r native/evaluation/business_parity.in
+    # via -r evaluation/business_parity.in

@@ -82,14 +82,14 @@
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
-| `sail` / sail | 2 / 1024 | なし | `loopback ${EVAL_SAIL_PORT}:50051` | なし | ローカル生成 / `build:native/evaluation/sail.Dockerfile` |
+| `sail` / sail | 2 / 1024 | なし | `loopback ${EVAL_SAIL_PORT}:50051` | なし | ローカル生成 / `build:evaluation/sail.Dockerfile` |
 | `broker` / stream | 未設定 / 768 | なし | なし | `broker:/var/lib/redpanda/data` | `docker.io/redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5` |
 | `risingwave` / stream | 2 / 4096 | なし | `loopback ${EVAL_RISINGWAVE_PORT}:4566` | `risingwave:/state` | `risingwavelabs/risingwave:v3.1.2@sha256:7efe24b9006baf4b40cd9623557ebc1c344d3740b81f0b16dac7605aed082d38` |
 | `greptime` / timeseries | 2 / 1024 | なし | `loopback ${EVAL_GREPTIME_PORT}:4000` | `greptime:/greptimedb_data` | `greptime/greptimedb:v1.3.1@sha256:a10181273b9400a30fbad6f5043b3d08e388c7d4ee30a7570e5f0241496e9ee1` |
 | `ballista-scheduler` / distributed | 1 / 512 | なし | なし | なし | `ghcr.io/apache/datafusion-ballista-standalone:55.0.0@sha256:b531543d6933d785a54bd46c174246681adfa12d046e42ae77c831e44d183b66` |
 | `ballista-executor` / distributed | 2 / 1024 | なし | なし | なし | `ghcr.io/apache/datafusion-ballista-standalone:55.0.0@sha256:b531543d6933d785a54bd46c174246681adfa12d046e42ae77c831e44d183b66` |
-| `ballista-check` / distributed-check | 未設定 / 512 | なし | なし | なし | ローカル生成 / `build:native/evaluation/ballista.Dockerfile` |
-| `comet` / accelerator | 2 / 2048 | なし | なし | なし | ローカル生成 / `build:native/evaluation/comet.Dockerfile` |
+| `ballista-check` / distributed-check | 未設定 / 512 | なし | なし | なし | ローカル生成 / `build:evaluation/ballista.Dockerfile` |
+| `comet` / accelerator | 2 / 2048 | なし | なし | なし | ローカル生成 / `build:evaluation/comet.Dockerfile` |
 
 ### [deploy/operations/compose.gui.yaml](../../deploy/operations/compose.gui.yaml)
 
@@ -225,10 +225,10 @@
 - [native/gui/Dockerfile](../../native/gui/Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
 - [infra/influx/Dockerfile](../../infra/influx/Dockerfile): `docker.io/library/influxdb:3-core@sha256:9eb55d1873ea629e497179cc465d1d345a78f4bce5c5bc318d3d3ac0b8647022`
 - [infra/openobserve/Dockerfile](../../infra/openobserve/Dockerfile): `docker.io/library/busybox:1.38.0-uclibc@sha256:b2e35951f72501f6a99f1bf45bcfe6d4795be08c518c2f97d0ed2fe776958a3b`, `${OPENOBSERVE_IMAGE_PATH}:v1.2.0@sha256:896361d533cac56ef346d940b1ddd6664e04d5f9606bd80b4a2e28069a33020e`
-- [native/evaluation/sail.Dockerfile](../../native/evaluation/sail.Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
-- [native/evaluation/ballista.Dockerfile](../../native/evaluation/ballista.Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
-- [native/evaluation/comet.Dockerfile](../../native/evaluation/comet.Dockerfile): `docker.io/apache/spark:4.2.1-scala2.13-java17-python3-ubuntu@sha256:c0e6770a7c500d3f1090c9b9f4e26cb5914aec987a94cd44cae1eb1f65b0fa51`
-- [native/telemetry/opcua.Dockerfile](../../native/telemetry/opcua.Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
+- [evaluation/sail.Dockerfile](../../evaluation/sail.Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
+- [evaluation/ballista.Dockerfile](../../evaluation/ballista.Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
+- [evaluation/comet.Dockerfile](../../evaluation/comet.Dockerfile): `docker.io/apache/spark:4.2.1-scala2.13-java17-python3-ubuntu@sha256:c0e6770a7c500d3f1090c9b9f4e26cb5914aec987a94cd44cae1eb1f65b0fa51`
+- [evaluation/telemetry/opcua.Dockerfile](../../evaluation/telemetry/opcua.Dockerfile): `docker.io/library/python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b`, `ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490`
 
 | 配布物 | 上流の開示・ライセンス（要確認の区分） | 扱い |
 | --- | --- | --- |

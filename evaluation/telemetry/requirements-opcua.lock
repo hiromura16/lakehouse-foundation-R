@@ -1,5 +1,5 @@
 # 次のuvコマンドで固定依存とハッシュを生成しました。
-#    uv pip compile --python-version 3.14 --only-binary :all: --generate-hashes native/telemetry/requirements-opcua.txt -o native/telemetry/requirements-opcua.lock
+#    uv pip compile --python-version 3.14 --only-binary :all: --generate-hashes evaluation/telemetry/requirements-opcua.txt -o evaluation/telemetry/requirements-opcua.lock
 aiosqlite==0.22.1 \
     --hash=sha256:043e0bd78d32888c0a9ca90fc788b38796843360c855a7262a532813133a0650 \
     --hash=sha256:21c002eb13823fad740196c5a2e9d8e62f6243bd9e7e4a1f87fb5e44ecb4fceb
@@ -11,7 +11,7 @@ anyio==4.16.0 \
 asyncua==2.1.0 \
     --hash=sha256:81d0c66b93b2ffdf97f672572d1ac975cc0b86a62b4c4e67034485dc0a2a2994 \
     --hash=sha256:d741f5e21f189ac0a45b8dda13539c2d49d8d992b9b62d2758efe1bfd3d1454c
-    # 依存元 -r native/telemetry/requirements-opcua.txt
+    # 依存元 -r evaluation/telemetry/requirements-opcua.txt
 cffi==2.1.1 \
     --hash=sha256:046bfc24911b37851ee1b51aab8bffe713d89c68c6a057b09484ce9fd5f69b4e \
     --hash=sha256:06c72bb76605a4b0cd0aad6930b69d4baf7dd5d806cfc409b824191099700e66 \

@@ -7,7 +7,7 @@ on:  # yamllint disable-line rule:truthy
       - tests/compose/compose.evaluation.yaml
       - tests/compose/compose.telemetry.yaml
       - tests/compose/compose.telemetry.nisshi.yaml
-      - native/telemetry/**
+      - evaluation/telemetry/**
       - tests/integration/telemetry/**
       - tests/integration/compose_images.py
       - tests/integration/modbus/**

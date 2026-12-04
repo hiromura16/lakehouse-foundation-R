@@ -71,7 +71,7 @@ python3 tools/docs/export-docs.py
 | 初回の設定・配備前チェック | `setup/`、`deploy/` | [Dokployと企業ネットワーク](docs/setup/COMPANY.md) |
 | 日常運用・保全・画面 | `operations/` | [運用ポータル](docs/operations/TOOLS.md) |
 | 監視対象・ダッシュボード・通知 | `monitoring/`、`deploy/monitoring/` | [監視とホストVM](docs/monitoring/OBSERVABILITY.md) |
-| 受入試験・障害試験・合成データ | `tests/`、`tests/compose/`、`samples/` | [受入手順](docs/testing/ACCEPTANCE.md) |
+| 受入試験・障害試験・合成データ | `tests/`、`tests/compose/`、`evaluation/`、`samples/` | [受入手順](docs/testing/ACCEPTANCE.md) |
 | 稼働する処理と接続基盤 | `native/`、`infra/`、`medallion/`、`contracts/` | [構成と業務契約](docs/architecture/ARCHITECTURE.md) |
 | 文書生成とソース検査 | `tools/docs/`、`tools/quality/` | [変更と検証](CONTRIBUTING.md) |
 

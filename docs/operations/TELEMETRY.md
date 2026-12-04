@@ -124,7 +124,7 @@ python3 tests/integration/telemetry/acceptance.py --opcua
 暗号ポリシーは設備担当者と決定します。この試験ではセッションの署名・
 暗号化と別鍵の拒否を検証します。同じ鍵で再発行された証明書や
 Discovery通信を含む信頼要件は設置先で別に照合します。
-[設定の例](../../native/telemetry/opcua.toml) · [Telegrafの購読設定](https://docs.influxdata.com/telegraf/v1/input-plugins/opcua_listener/) · [asyncuaの固定版](https://github.com/FreeOpcUa/opcua-asyncio/tree/v2.1.0)
+[設定の例](../../evaluation/telemetry/opcua.toml) · [Telegrafの購読設定](https://docs.influxdata.com/telegraf/v1/input-plugins/opcua_listener/) · [asyncuaの固定版](https://github.com/FreeOpcUa/opcua-asyncio/tree/v2.1.0)
 
 ## Modbus TCPの読取、倍率、欠測を試す
 

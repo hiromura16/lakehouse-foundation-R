@@ -121,10 +121,10 @@ jobs:
       run: |
         ruff check .
         ruff format --check .
-        pycodestyle --max-line-length=79 native scripts tests infra setup operations monitoring samples tools
+        pycodestyle --max-line-length=79 native scripts tests infra setup operations monitoring samples tools evaluation
     - name: Pythonの構文とユニットテスト
       run: |
-        python -m compileall -q native scripts infra tests setup operations monitoring samples tools
+        python -m compileall -q native scripts infra tests setup operations monitoring samples tools evaluation
         python -m unittest discover -s tests
     - name: 入力契約とドキュメント
       run: |

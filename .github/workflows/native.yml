@@ -15,8 +15,6 @@ on:  # yamllint disable-line rule:truthy
       - medallion/**
       - native/**
       - '!native/edge/**'
-      - '!native/evaluation/**'
-      - '!native/telemetry/**'
       - infra/cdc/**
       - infra/openobserve/**
       - infra/proxy/**

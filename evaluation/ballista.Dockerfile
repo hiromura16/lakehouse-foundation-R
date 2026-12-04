@@ -9,10 +9,10 @@ ARG CORPORATE_CA_SHA256
 RUN --mount=type=secret,id=corporate-ca,required=false \
     python3 /tmp/install_ca.py --ca-file /run/secrets/corporate-ca \
         --expected-sha256 "${CORPORATE_CA_SHA256}"
-COPY native/evaluation/ballista.lock /tmp/requirements.lock
+COPY evaluation/ballista.lock /tmp/requirements.lock
 RUN --mount=type=secret,id=python-index-config,target=/run/secrets/uv.toml,required=false \
     --mount=type=secret,id=python-index-auth,target=/run/secrets/pypi.netrc,required=false \
     python /tmp/uv_sync.py /tmp/requirements.lock /opt/evaluation
-COPY --chmod=0444 native/evaluation/ballista_check.py /opt/evaluation/check.py
+COPY --chmod=0444 evaluation/ballista_check.py /opt/evaluation/check.py
 USER 10001:10001
 CMD ["/opt/evaluation/bin/python", "/opt/evaluation/check.py"]

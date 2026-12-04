@@ -128,10 +128,10 @@ Python 3.12とuvを使います。プロキシ環境ではuvが利用する経�
 ```bash
 uv venv --python 3.12 .venv-evaluation
 uv pip sync --python .venv-evaluation/bin/python \
-  --require-hashes native/evaluation/compute.lock
+  --require-hashes evaluation/compute.lock
 docker compose --project-directory . -f tests/compose/compose.evaluation.yaml --profile sail up -d --build --wait
-.venv-evaluation/bin/python -m native.evaluation.compute sail
-.venv-evaluation/bin/python -m native.evaluation.compute datafusion
+.venv-evaluation/bin/python -m evaluation.compute sail
+.venv-evaluation/bin/python -m evaluation.compute datafusion
 ```
 
 同じSQLを初回1回、温まったセッションで3回実行します。P1の14.25を採用し、削除されたP2を除き、P3の型不正を報告します。DataFusionは別の合成入力をParquetにし、件数3と平均23.5を照合します。RSSはクライアントプロセス、時間はその実行に含まれるクエリを測っています。サーバーの起動時間や同一CPU制限の比較としては扱いません。[Sailの導入](https://github.com/lakehq/sail/blob/main/docs/introduction/getting-started/index.md) · [DataFusion PythonのI/O](https://datafusion.apache.org/python/user-guide/data-sources.html)
@@ -152,9 +152,9 @@ Iceberg V2スナップショットを固定し、標準DuckDB処理とDataFusion
 uv venv --python 3.14 .venv-business-parity
 uv pip sync --python .venv-business-parity/bin/python --require-hashes \
   --only-binary :all: native/requirements.lock \
-  native/evaluation/parquet_benchmark.lock \
-  native/evaluation/business_parity.lock
-.venv-business-parity/bin/python -m native.evaluation.business_parity
+  evaluation/parquet_benchmark.lock \
+  evaluation/business_parity.lock
+.venv-business-parity/bin/python -m evaluation.business_parity
 ```
 
 既存の業務SQLへ適用した変換は、相関 `NOT EXISTS` を重複を除いた参照キーとの
@@ -176,7 +176,7 @@ DuckDBは11月1日、DataFusionは10月31日として扱います。DuckDBは
 warehouseから読戻し、標準Goldと全行・型・IcebergフィールドIDが一致することを
 検査します。標準構成はDuckDBで業務表を更新し、この比較処理は隔離した合成評価に
 限定しています。
-[DataFusionの設定](https://datafusion.apache.org/python/user-guide/configuration.html) · [実行プログラム](../../native/evaluation/business_parity.py)
+[DataFusionの設定](https://datafusion.apache.org/python/user-guide/configuration.html) · [実行プログラム](../../evaluation/business_parity.py)
 
 ### 型付きSilver 6表からGold 2表の計算時間を測る
 
@@ -192,9 +192,9 @@ Linuxで実行します。 `--reverse` を指定するとDataFusionを先に測�
 **Bash / Zsh共通**
 
 ```bash
-.venv-business-parity/bin/python -m native.evaluation.typed_gold_benchmark --orders 200
-.venv-business-parity/bin/python -m native.evaluation.typed_gold_benchmark --orders 2000 --reverse
-.venv-business-parity/bin/python -m native.evaluation.typed_gold_benchmark --orders 8000
+.venv-business-parity/bin/python -m evaluation.typed_gold_benchmark --orders 200
+.venv-business-parity/bin/python -m evaluation.typed_gold_benchmark --orders 2000 --reverse
+.venv-business-parity/bin/python -m evaluation.typed_gold_benchmark --orders 8000
 ```
 
 | 合成受注数 | Silver全行 | DuckDB 初回／反復中央値 | DataFusion 初回／反復中央値 |
@@ -210,7 +210,7 @@ Linux x86-64の同一ホストで論理CPUを二つに固定した今回の試�
 計測区間の外です。今回の8,000受注では、初回と反復で両処理系の関係が
 異なりました。採用判断には、入力分布、並列数、保持する表サイズ、
 ファイルI/Oを運用環境で合わせます。
-[計測コード](../../native/evaluation/typed_gold_benchmark.py)
+[計測コード](../../evaluation/typed_gold_benchmark.py)
 
 ## RisingWaveでKafkaの現在値を確認する
 
@@ -223,10 +223,10 @@ docker compose --project-directory . -f tests/compose/compose.evaluation.yaml --
 docker compose --project-directory . -f tests/compose/compose.evaluation.yaml exec -T broker \
   rpk topic create foundation-r-evaluation-products --partitions 1
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 18602 -U root -d dev \
-  -f native/evaluation/stream.sql
+  -f evaluation/stream.sql
 docker compose --project-directory . -f tests/compose/compose.evaluation.yaml exec -T broker \
   rpk topic produce foundation-r-evaluation-products \
-  < native/evaluation/stream-events.jsonl
+  < evaluation/stream-events.jsonl
 psql -X -h 127.0.0.1 -p 18602 -U root -d dev -Atc \
   'SELECT product_id, revision, cycle FROM evaluation_current ORDER BY product_id'
 ```
@@ -239,7 +239,7 @@ psql -X -h 127.0.0.1 -p 18602 -U root -d dev -Atc \
 
 ```bash
 docker compose --project-directory . -f tests/compose/compose.evaluation.yaml --profile timeseries up -d
-python3 -m native.evaluation.greptime
+python3 -m evaluation.greptime
 ```
 
 合成3点で平均23.5、最新24.5を返します。InfluxDB側は [運用ツールの手順](../operations/TOOLS.md) で同じ測定値を確認できます。保持・再送・破損時復旧と負荷の比較は専用の連続試験で測ります。[GreptimeDBのスタンドアロン構成](https://docs.greptime.com/getting-started/installation/greptimedb-standalone/)
@@ -279,7 +279,7 @@ greptime=(docker compose -p "foundation-r-greptime-$suffix"
 "${greptime[@]}" up -d greptime
 curl --disable --fail --silent --noproxy '*' --retry-all-errors --retry 20 \
   --retry-delay 1 "http://127.0.0.1:$greptime_port/health"
-compare=(python3 -m native.evaluation.timeseries_compare
+compare=(python3 -m evaluation.timeseries_compare
   --database "foundation_eval_ts_$suffix" --influx-port "$influx_port"
   --greptime-port "$greptime_port" --token-file "$tools/influx-admin.json")
 "${compare[@]}"
@@ -311,7 +311,7 @@ APIが応答した時点で計測しています。障害時の永続化保証�
 
 試験だけを止めるときは `"${influx[@]}" down` と `"${greptime[@]}" down` を
 使います。試験結果を保存し、ボリュームが不要と確認した場合は同じコマンドに
-`--volumes` を追加します。[実行プログラム](../../native/evaluation/timeseries_compare.py)
+`--volumes` を追加します。[実行プログラム](../../evaluation/timeseries_compare.py)
 · [同じボリュームで再起動するCI](../../.github/workflows/evaluation.yml)
 · [InfluxDBの書込API](https://docs.influxdata.com/influxdb3/core/api/write-data/)
 · [GreptimeDBのLine Protocol](https://docs.greptime.com/user-guide/ingest-data/for-iot/influxdb-line-protocol/)
@@ -412,7 +412,7 @@ RisingWaveを再起動して入力なしで同じスナップショットを維�
 トピックの再作成は別の原本系列として管理し、運用時はKafka保持期限に
 達する前に区画・位置の照合を行います。CDCの削除、Kafkaヘッダーの保存、
 長期の保持や高負荷、標準の設備Goldへの正規化は別のデータ契約です。
-[再現用SQL](../../native/evaluation/telemetry-wire.sql)
+[再現用SQL](../../evaluation/telemetry-wire.sql)
 · [RisingWaveのKafkaバイト列とメタデータ](https://docs.risingwave.com/ingestion/sources/kafka#extract-metadata-from-kafka-sources)
 · [Icebergシンク](https://docs.risingwave.com/iceberg/deliver-to-iceberg)
 
@@ -476,10 +476,10 @@ Arrow、結果検証を含むプロセス全体の最大値です。
 ```bash
 uv venv --python 3.12 "$HOME/.cache/lakehouse-r-benchmark"
 uv pip sync --python "$HOME/.cache/lakehouse-r-benchmark/bin/python" \
-  --require-hashes native/evaluation/parquet_benchmark.lock
+  --require-hashes evaluation/parquet_benchmark.lock
 bench_result=$(mktemp -d)/parquet
 "$HOME/.cache/lakehouse-r-benchmark/bin/python" \
-  native/evaluation/parquet_benchmark.py --output "$bench_result" --threads 2
+  evaluation/parquet_benchmark.py --output "$bench_result" --threads 2
 ```
 
 結果の `report.json` に入力ファイルの行数・サイズ・SHA-256、SQL、
@@ -497,7 +497,7 @@ Intel Core i9-13900HのLinux x86_64環境で実施し、別ディレクトリへ
 DataFusion 105,788–109,212 KiBでした。計測対象はローカルの列指向
 フィルター集計です。少ない入力では初回のばらつきが大きく、エンジン選定時は
 実際の列数、圧縮率、並列数、データ分布とネットワークを合わせて再測定します。
-[2回の測定JSON](../../native/evaluation/parquet_benchmark_reference.json) · [Linuxの最大RSSの定義](https://man7.org/linux/man-pages/man2/getrusage.2.html) · [DataFusionの設定](https://datafusion.apache.org/python/user-guide/configuration.html)
+[2回の測定JSON](../../evaluation/parquet_benchmark_reference.json) · [Linuxの最大RSSの定義](https://man7.org/linux/man-pages/man2/getrusage.2.html) · [DataFusionの設定](https://datafusion.apache.org/python/user-guide/configuration.html)
 
 ## Gold読取のメモリと応答を照合する
 

@@ -33,6 +33,7 @@ Dokployは、GitHubにある構成を取得して、指定されたサーバー�
 以下のコマンドは、特記がある場合を除いてチェックアウト直下で実行します。
 Dokployが使う設定の入口は `compose.yaml` です。追加Composeを使う場合はこの
 ファイルを最初に指定し、その後に `deploy/` 配下の対象を指定します。
+[Composeのファイル合成](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/)
 
 ## 1. 配備先を確認する
 

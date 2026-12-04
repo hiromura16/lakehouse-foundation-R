@@ -162,7 +162,7 @@ def install_policy(connect, admin, author):
     with connect(admin) as cursor:
         for name in ("policy", "delegation"):
             cursor.execute(
-                (ROOT / "scripts" / f"sqlserver_writer_legacy_{name}.sql")
+                (ROOT / "setup/sqlserver" / f"writer_legacy_{name}.sql")
                 .read_text(encoding="utf-8")
                 .rstrip("\n")
             )

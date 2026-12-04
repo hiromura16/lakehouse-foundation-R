@@ -189,7 +189,7 @@ def verify(stage, port):
         "SOURCE_SQLSERVER_USER": READER,
         "SOURCE_SQLSERVER_PASSWORD": password,
     }
-    contracts = SOURCE.source_io().contracts()
+    contracts = SOURCE.source_files.contracts()
     prepare(admin, password, contracts)
 
     map_file = stage / "tables.json"

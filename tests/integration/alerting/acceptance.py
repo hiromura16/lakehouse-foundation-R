@@ -145,7 +145,7 @@ def verify_delivery(compose, route):
         "/etc/alertmanager/alertmanager.yml",
         capture=True,
     )
-    expected = ROOT / "native" / "monitoring" / "alertmanager.yml"
+    expected = ROOT / "monitoring/core/alertmanager.yml"
     assert base == expected.read_text()
     assert base.split("\nreceivers:\n", 1)[1].strip() == "- name: no-delivery"
     wait("合成プローブの初期成功を確認", lambda: probe("1"))
