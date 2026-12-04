@@ -7,7 +7,7 @@
 >
 > **読むタイミング:** Foundation Rの配備とアクセス分離を設計・レビューするとき。
 >
-> **前提となる資料:** [Foundation Rのゼロトラスト・Dokploy・WAN断耐性の差分レビュー](<zero-trust-dokploy-gap-analysis.md>)
+> **前提となる資料:** [Foundation Rのゼロトラスト・Compose・WAN断耐性の差分レビュー](<zero-trust-compose-gap-analysis.md>)
 >
 > **次に読む資料:** [会社VMの受入手順と合格条件](<../testing/ACCEPTANCE.md>)
 >
@@ -31,6 +31,6 @@
 | T11 既存PoC停止・データ消失 | 別project・volume・bind・port・connector/topic・offsetで共存。旧正常系は試験前後に不変。 | 各PRの合成衝突検査、PR10で所有者合意の下に確認。削除や強制停止は対象外 |
 | T12 評価モードで資源枯渇 | バリアント選択・排他、CPU/メモリ/ディスク上限、停止と復旧。限界不明は通常系へ導入しない。 | PR9で資源計画と隔離実測。上限未定義を0で合算しない |
 
-[WAN設計](zero-trust-dokploy-wan-recovery.md)に合成の容量・復旧目標、閾値と観測方法を定義した。実機向けの採用値ではない。
+[WAN設計](zero-trust-compose-wan-recovery.md)に合成の容量・復旧目標、閾値と観測方法を定義した。実機向けの採用値ではない。
 
 実環境の試験は、変更の所有者・対象・条件・記録先と戻し方が事前に確定していることが前提。異常時は新規routeまたは配送だけを止め、オンプレ処理と既存PoCを止めない。検証のために会社ネットワーク、現行Composeや実データを変更しない。

@@ -10,13 +10,13 @@ import yaml
 from yaml.nodes import MappingNode, ScalarNode, SequenceNode
 
 if __package__:
-    from . import dokploy_plan as plan
+    from . import compose_plan as plan
 else:
-    import dokploy_plan as plan
+    import compose_plan as plan
 
 MIB = 1024 * 1024
 DIMS = ("cpu_milli", "memory_mib")
-RESERVES = ("os", "docker", "dokploy", "traefik", "existing_poc", "headroom")
+RESERVES = ("os", "docker", "ingress", "existing_poc", "headroom")
 MODES = {
     "core-local": "renderable",
     "local-operations": "renderable",

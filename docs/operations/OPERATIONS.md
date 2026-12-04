@@ -16,34 +16,35 @@
 
 ## 毎日の確認
 
-1. Dokployの対象Composeと **Docker → Containers** で状態を確認し、Grafanaの監視先を確認します。標準9件、閲覧付き11件、運用ツール付き13件、両方付き15件です。[監視URLと接続方法](../monitoring/MONITORING.md)
+1. `docker compose ps -a` で状態を確認し、Grafanaの監視先を確認します。標準9件、閲覧付き11件、運用ツール付き13件、両方付き15件です。[監視URLと接続方法](../monitoring/MONITORING.md)
 2. `catalog-migrate` の終了コード0と、Lakehouseのhealthyを確認します。
-3. 取り込み後は件数とGold公開世代を控えます。 `JOB_FAILED` のときは Dokployの対象コンテナの **View Logs** で例外型・行番号を確認し、完了印、列、空き領域、監視状態を照合します。
+3. 取り込み後は件数とGold公開世代を控えます。 `JOB_FAILED` のときは `docker compose logs --tail 100 lakehouse` で例外型・行番号を確認し、完了印、列、空き領域、監視状態を照合します。
 4. 入力修正後に同じジョブを再実行し、アプリが示す公開世代が更新されたことを確認します。古い世代を読む利用者がいる間は、そのIceberg表のスナップショットを失効させないでください。
 
 | 症状 | 確認すること |
 | --- | --- |
-| GitHub cloneが403 | 同じHTTPS URLで `git ls-remote` を試し、会社のproxy・許可リストを確認。DokployでGitHub Appを使用している場合は連携対象も確認 |
+| GitHub cloneが403 | 同じHTTPS URLで `git ls-remote` を試し、会社のproxy・許可リストを確認 |
 | pull/buildがTLSエラー | ホスト、Docker daemon、BuildKitのどの層で失敗したか。 [企業設定](../setup/COMPANY.md) |
-| bind mountのpermission denied | landing作成者と環境設定のUID/GID、ディレクトリ階層の権限、DokployのView Mounts。BuildKitで `fs.read` が出た場合は [CA・ミラーの事前ビルド](../setup/COMPANY.md#社内のpythonパッケージミラーを使う) を参照 |
-| ポート競合、Dockerの割当プール枯渇 | [配備先VMの診断](../setup/COMPANY.md#初回deployの前に配備先vmを診断する) を同じApp Nameで実行し、`PORTS` または `IPV4_POOL` を確認 |
+| bind mountのpermission denied | landing作成者と環境設定のUID/GID、ディレクトリ階層の権限、Dockerマウント。BuildKitで `fs.read` が出た場合は [CA・ミラーの事前ビルド](../setup/COMPANY.md#社内のpythonパッケージミラーを使う) を参照 |
+| ポート競合、Dockerの割当プール枯渇 | [配備先VMの診断](../setup/COMPANY.md#初回deployの前に配備先vmを診断する) を同じComposeプロジェクト名で実行し、`PORTS` または `IPV4_POOL` を確認 |
 | 手元のブラウザーから画面を開けない | VMのIPv4ループバックとブラウザー側を分けて確認します。既定ポート・認証と、[SSH転送](../monitoring/MONITORING.md) または許可済みHTTPS経路を照合 |
 | Grafanaが開けるがダッシュボードがない | provisioningのread権限とGrafanaログ。 [設定ファイル](../monitoring/MONITORING.md) |
 | Goldが404 | `medallion` の成功、ファイル・SQL・CDCに合うAPIパス、指定世代の保持を確認。閲覧画面では「最新版を読み込む」で再確認 |
 | 固定SQLのジョブが失敗 | 完了台帳、反映中の状態、公開中のGoldを端末から別々に照合。 [固定SQLの状態を確認する](#固定sqlの状態を確認する) |
 | CDCが停止 | broker接続、保有topic、stateの所有者、保持期限がcheckpointを超えたか |
 
-CLIで運用する場合は、Dokployに表示される実際の `appName` を `docker compose -p` に指定し、配備と同じComposeファイルおよび非公開設定を指定します。
+起動時に選んだプロジェクト名を `docker compose -p` に指定し、配備と同じComposeファイルおよび非公開設定を指定します。下のコマンド例は [初回導入](../setup/START.md#3-診断して起動する) の `site` と `project` を使います。
 
 ## 固定SQLの状態を確認する
 
-Dokployで対象Composeの `lakehouse` の **Terminal** を開いて実行します。
+対象のComposeで `exec -T lakehouse` を使います。
 既存のカタログとオブジェクト保存先から運用状態を読み取ります。
 
 **Bash / Zsh共通**
 
 ```bash
-python -m native.sql_status
+docker compose --env-file "$site" -p "$project" -f compose.yaml \
+  exec -T lakehouse python -m native.sql_status
 ```
 
 | 出力項目 | 確認できること |
@@ -66,25 +67,56 @@ python -m native.sql_status
 `SQL_STATUS_INVALID`、接続・読取失敗は `SQL_STATUS_UNAVAILABLE` を
 標準エラーに表示し、終了コード1を返します。
 
-## Dokployで定期取込を実行する
+## systemdで定期取込を実行する
 
-配備先の管理画面で対象Composeの **Schedules** を開き、**Create
-Schedule** を選びます。会社で使うDokployは修正済みの版を確認し、
-試験時はv0.31.4の入力欄を基準にします。[Dokployの定期ジョブ](https://docs.dokploy.com/docs/core/schedule-jobs)
-· [Dokploy v0.31.4](https://github.com/Dokploy/dokploy/releases/tag/v0.31.4)
+まず稼働中のプロジェクトで1回実行し、結果JSONとGrafanaを照合します。この節の例は標準構成です。追加の環境ファイル・Compose・プロファイルを使う環境では、日常操作と定期実行の両方で起動時と同じ順序を指定してください。
 
-| 入力欄 | 例 |
-| --- | --- |
-| **Service Name** | `lakehouse` |
-| **Name** | `定期取込と業務集計` |
-| **Cron Expression** | `7,22,37,52 * * * *` |
-| **Timezone** | `Asia/Tokyo` |
-| **Command** | `python -m native.api medallion --strict` |
+**Bash / Zsh共通**
 
-最初に同じコマンドを `lakehouse` のTerminalで試します。**Run Manual
-Schedule** で1回実行し、ジョブのログとGrafana、取込状態APIを照合します。
-App Nameは配備時に決まるため、`COMPOSE_PROJECT_NAME` を別の名前へ
-上書きすると対象コンテナを特定できなくなります。
+```bash
+site="$HOME/.config/lakehouse-foundation-r/site.env"
+project="lakehouse-r"
+docker compose --env-file "$site" -p "$project" -f compose.yaml   exec -T lakehouse python -m native.api medallion --strict
+```
+
+配備ユーザーの `~/.config/systemd/user/` に次の2ファイルを置きます。例のcheckout、設定の場所、プロジェクト名を実機に合わせます。
+
+`foundation-r-ingest.service`
+
+```ini
+[Unit]
+Description=Foundation Rの定期取込
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/lakehouse-foundation-R
+ExecStart=/usr/bin/docker compose --env-file %h/.config/lakehouse-foundation-r/site.env -p lakehouse-r -f compose.yaml exec -T lakehouse python -m native.api medallion --strict
+```
+
+`foundation-r-ingest.timer`
+
+```ini
+[Unit]
+Description=Foundation Rの取込時刻
+
+[Timer]
+OnCalendar=*-*-* *:07,22,37,52:00 Asia/Tokyo
+
+[Install]
+WantedBy=timers.target
+```
+
+**Bash / Zsh共通**
+
+```bash
+systemctl --user daemon-reload
+systemctl --user start foundation-r-ingest.service
+systemctl --user enable --now foundation-r-ingest.timer
+systemctl --user list-timers foundation-r-ingest.timer
+journalctl --user -u foundation-r-ingest.service -n 30
+```
+
+配備ユーザーはDockerへ非対話で接続できる権限が必要です。ログアウト中も動かす場合は、管理者とユーザーサービスのlingerやDockerの接続先を揃えます。[systemdのタイマー](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html) · [Compose exec](https://docs.docker.com/reference/cli/docker/compose/exec/)
 
 正常完了と変更なしは終了0です。業務が公開され設備経路だけが更新保留に
 なった場合は、結果JSONを出力して終了2を返します。別ジョブの実行中は
@@ -95,14 +127,15 @@ APIが409を返し、CLIは終了1になります。入力修正後に再実行�
 
 ## 保全先のマルチパート一覧を調べる
 
-容量を調査するときは、Dokployの `lakehouse` Terminalから、原本バケットの
+容量を調査するときは、対象の `lakehouse` コンテナから、原本バケットの
 予約prefix `archive/` に残るマルチパートを読み取れます。
 一覧には現在送信中の要求も含まれます。
 
 **Bash / Zsh共通**
 
 ```bash
-python -m native.archive_uploads --before 2026-11-20 --max-pages 4
+docker compose --env-file "$site" -p "$project" -f compose.yaml \
+  exec -T lakehouse python -m native.archive_uploads --before 2026-11-20 --max-pages 4
 ```
 
 `before` はUTC午前0時です。その日時より前に開始した件数を
@@ -125,9 +158,9 @@ python -m native.archive_uploads --before 2026-11-20 --max-pages 4
 
 ## バックアップと復元
 
-保全対象はカタログDB、S3のSeaweedFSデータと設定、landing原本、private `site.env` と暗号鍵、Grafana volumeと設定ファイル、必要に応じてPrometheusデータ、CDC SQLiteのディレクトリ全体とその運用設定です。追加構成ではOpenObserve、InfluxDB、Explorerのデータと資格情報も対象にします。DokployのVolume Backupsを使う場合、名前付きvolumeに加えてホストのlandingとCAを別途保全します。
+保全対象はカタログDB、S3のSeaweedFSデータと設定、landing原本、private `site.env` と暗号鍵、Grafana volumeと設定ファイル、必要に応じてPrometheusデータ、CDC SQLiteのディレクトリ全体とその運用設定です。追加構成ではOpenObserve、InfluxDB、Explorerのデータと資格情報も対象にします。名前付きvolumeに加え、ホストのlandingとCAも別途保全します。
 
-1. 投入・変換・CDCを停止し、ジョブの完了を確認します。Dokployは対象のComposeだけをStopします。
+1. 投入・変換・CDCを停止し、ジョブの完了を確認します。対象プロジェクトを指定して `docker compose stop` を実行します。
    ワーカーはSIGTERMを受けると新規接続を止め、受付済みの要求が完了するのを待ちます。
    Composeの猶予は2分です。大きな原本や長い変換は先に完了を確認し、
    強制停止が発生した場合は公開世代と原本の台帳を照合してから再開します。
@@ -181,7 +214,7 @@ CVE-2025-68121も両方で検出されました。このCVEはTLSセッション
    endpoint statisticsの表を複製するため、上流はその表の約2倍の空きを
    目安としています。移行と同時に `pg_dump` などの長いトランザクションが
    残らない時間を選び、カタログとデータベースの時刻を同期します。
-2. 既存のApp Name、設定、名前付きボリュームで更新します。
+2. 既存のComposeプロジェクト名、設定、名前付きボリュームで更新します。
    `catalog-migrate` の終了0、カタログとS3の応答、固定した公開世代・原本の
    一致を確認してから、定期実行や新規受付を戻します。
 3. 切替前の版に戻す場合は、切替前に一緒に採取したカタログDBとS3を
@@ -253,7 +286,7 @@ Lakekeeper 0.15.1＋SeaweedFS 4.55、または0.14.3＋4.53の組を
    足りないイメージを自動取得しません。
 3. 暗号化保管先から原本を読み取り専用で参照できるようにし、保存台帳とは
    別経路で保全した `manifest_sha256` を用意します。
-   `recovery` にはアプリ・ネットワーク・ボリュームのない別のApp Nameを使い、
+   `recovery` にはアプリ・ネットワーク・ボリュームのない別のComposeプロジェクト名を使い、
    `restore_output` には所有者限定の親にある未作成のパスを使います。
 
 **Bash / Zsh共通**
@@ -279,11 +312,11 @@ restore_compose=(
 `plan.json` の名前、ボリュームの `foundation-r.restore-project` ラベル、
 他コンテナから参照されていないことを確認してから処置を決めます。
 `docker compose down --volumes` で外部ボリュームは削除されません。
-同じ出力先へ上書きせず、再試行には空の別App Nameと新しい出力先を使います。
+同じ出力先へ上書きせず、再試行には空の別Composeプロジェクト名と新しい出力先を使います。
 標準の通常ファイルとディレクトリのみが対象で、リンク、特殊ファイル、
 別マウントのPostgreSQL表領域を使う保全物は事前検査で中止します。
 
-公開再開やDokployへの接続は、採取側で記録した公開世代、2つの業務Gold表の
+公開再開は、採取側で記録した公開世代、2つの業務Gold表の
 行数とハッシュ、warehouse ID、Icebergの表IDとメタデータ位置、
 Rawの個別SHA-256を
 隔離側の読み取り結果と照合した後に行います。カタログ移行や再投入を
@@ -293,8 +326,7 @@ Rawの個別SHA-256を
 
 ### 停止時点をそろえる復旧リハーサル
 
-採用したGitコミット、Composeの追加ファイル、プロファイル、Dokployの
-`App Name`、イメージのダイジェストを、復元用の管理記録へ残します。
+採用したGitコミット、Composeの追加ファイル、プロファイル、Composeプロジェクト名、イメージのダイジェストを、復元用の管理記録へ残します。
 物理バックアップは元と同じPostgreSQLのメジャーバージョンとアーキテクチャ
 の組み合わせに戻し、正常に読めることを確認してからバージョンを変更します。
 [PostgreSQL 18のファイルシステムバックアップ](https://www.postgresql.org/docs/18/backup-file.html)
@@ -409,8 +441,7 @@ python -m native.catalog_audit --objects --channel files   --release "$release_s
 CPUアーキテクチャ、スキャナー版、脆弱性データベースの更新時刻を記録します。
 タグが同じであってもビルド時の基点と実行イメージを区別します。
 
-1. 配備したComposeのサービス名とイメージIDは、Dokployの対象サーバーの
-   **Docker → Containers** または配備先の `docker compose images` で確認します。
+1. 配備したComposeのサービス名とイメージIDは、配備先の `docker compose images` で確認します。
 2. 担当者が導入したTrivyで各イメージを調べます。 `image` の値を確認した
    イメージIDへ置き換えます。レジストリへ取得に行かず、Dockerに存在する
    イメージだけを使用します。初回はTrivyの脆弱性DBを取得する通信が必要です。
@@ -529,7 +560,7 @@ PostgreSQLの物理復元は使い捨ての検証環境で確認します。
 ## 受入の手順
 
 - `python3 native/check_contracts.py` で業務SQLと契約のhashを照合します。
-- 本運用はDokployの対象コンテナの **Terminal** で `python -m native.api health` を実行します。固定合成データの11検査は [隔離PoC](../../poc/README.md) で行います。
+- 本運用は`docker compose exec -T lakehouse python -m native.api health` を実行します。固定合成データの11検査は [隔離PoC](../../poc/README.md) で行います。
 - 専用の空の検証projectで `tests/integration/native/acceptance.py` を実行し、センサー、公開世代の固定、読み書きトークンの分離、Grafanaのプロビジョニングを確認します。このテストは指定landingへ合成ファイルを書き込みます。
 - 会社の受入では、Git取得と認証、デーモンpull、BuildKitの依存取得、配置後の接続、実データと運用上限、バックアップからの復元をそれぞれ確認します。
 

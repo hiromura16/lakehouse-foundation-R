@@ -1,7 +1,7 @@
 # Lakehouse Foundation R
 
 <!-- doc-purpose:start -->
-> **役割:** JVMを使わない標準構成と会社VMでのDokploy配備の入口を確認します。
+> **役割:** JVMを使わない標準構成と会社VMへのCompose配備の入口を確認します。
 >
 > **対象読者:** 初めて使う人 / 基盤構築担当
 >
@@ -9,7 +9,7 @@
 >
 > **前提となる資料:** なし。必要な用語は本文で確認します。
 >
-> **次に読む資料:** [Foundation Rの本運用をDokployで始める](<docs/setup/START.md>) / [Dokployで隔離PoCを試す](<poc/README.md>)
+> **次に読む資料:** [Foundation Rの本運用をDocker Composeで始める](<docs/setup/START.md>) / [Docker Composeで隔離PoCを試す](<poc/README.md>)
 >
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<docs/DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
@@ -20,18 +20,18 @@ MES・ERP・設備の入力原本を保管し、工場別の日次生産、出�
 
 [プレゼン用PNG（2400×1350）](docs/native/images/foundation-r-structure.png) · [編集できるPowerPoint](docs/presentation/PRESENTATION.md) · [データ経路の説明図](docs/native/images/foundation-r-overview.html) · [技術の役割と採用理由](docs/architecture/ARCHITECTURE.md)
 
-## Dokployで本運用する・PoCを試す
+## Docker Composeで本運用する・PoCを試す
 
 | 目的 | 選ぶ構成 | 入口 |
 | --- | --- | --- |
 | 会社VMで実データを扱う | 本運用の `compose.yaml` と、必要な `deploy/` の追加設定 | [本運用の初回導入](docs/setup/START.md) · [企業プロキシ・CA](docs/setup/COMPANY.md) |
-| 架空のデータで動作を試す | 専用のDokployサービスに `poc/compose.yaml` を重ねる | [隔離PoCの手順](poc/README.md) · [会社VMの受入条件](docs/testing/ACCEPTANCE.md) |
+| 架空のデータで動作を試す | 専用のComposeプロジェクトに `poc/compose.yaml` を重ねる | [隔離PoCの手順](poc/README.md) · [会社VMの受入条件](docs/testing/ACCEPTANCE.md) |
 
 ## やりたいことから探す
 
 | やりたいこと | 手順 |
 | --- | --- |
-| GUIから配備する、会社のプロキシ・CAを設定する | [Dokployと企業ネットワーク](docs/setup/COMPANY.md) |
+| 配備と会社のプロキシ・CAを設定する | [Docker Composeと企業ネットワーク](docs/setup/COMPANY.md) |
 | ブラウザーで公開した集計を確認する | [集計結果の確認と接続先一覧](docs/operations/GUI.md) |
 | Foundation RのKafkaを隔離PoCで確認・操作する | [CDC管理画面](docs/testing/CDC-UI.md) |
 | 同じGoldをNotebookで調査する、工場ごとのKPIを探索する | [marimoの日次生産](examples/marimo/README.md) · [Rillの工場別KPI](examples/rill/README.md) |
@@ -64,12 +64,12 @@ python3 tools/docs/export-docs.py
 ## ファイルを用途から探す
 
 会社VMへの最初の配備は [初回導入](docs/setup/START.md)、稼働確認と異常時の対応は
-[日常運用](docs/operations/OPERATIONS.md) を開きます。配備でDokployに指定する
+[日常運用](docs/operations/OPERATIONS.md) を開きます。配備の
 標準ファイルはリポジトリ直下の `compose.yaml` です。
 
 | 作業 | コード・設定 | 手順 |
 | --- | --- | --- |
-| 初回の設定・配備前チェック | `setup/`、`deploy/` | [Dokployと企業ネットワーク](docs/setup/COMPANY.md) |
+| 初回の設定・配備前チェック | `setup/`、`deploy/` | [Docker Composeと企業ネットワーク](docs/setup/COMPANY.md) |
 | 日常運用・保全・画面 | `operations/` | [運用ポータル](docs/operations/TOOLS.md) |
 | 監視対象・ダッシュボード・通知 | `monitoring/`、`deploy/monitoring/` | [監視とホストVM](docs/monitoring/OBSERVABILITY.md) |
 | 隔離PoC・合成データ | `poc/`、`samples/` | [隔離PoC](poc/README.md) |

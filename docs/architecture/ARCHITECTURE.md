@@ -55,7 +55,7 @@ flowchart LR
 | Streamlit / NGINX | 任意構成でGoldの表をブラウザー表示し、NGINXが閲覧画面と運用画面の認証付き窓口になる | Pythonで合成データの結果を確認でき、読取APIと認証境界を共有できる。[データ閲覧](../operations/GUI.md) |
 | Kafka互換ブローカー / confluent-kafka | 任意のCDCで外部ブローカーからDBの変更イベントを受信 | 既存イベント契約を利用し、必須のComposeサービスを増やさずにファイル取込と併用できる。[入力経路](../setup/SOURCES.md) |
 | LangChain Core | AIワークフローから、固定されたGoldデータセットを読取ツールとして利用 | データセット名や行数を制約し、表の版と公開世代を回答の根拠として渡せる。[LangChainのTools](https://docs.langchain.com/oss/python/langchain/tools) |
-| Docker Compose / Dokploy | 同じサービス定義をCLIとDokployから配置 | セットアップ、ヘルスチェック、追加GUIを共通化し、配置先ごとのプロキシやCAを外部設定に置ける。[会社VMでの配置](../setup/COMPANY.md) |
+| Docker Compose | 配備先VMのCLIでサービス定義を合成して起動 | セットアップ、ヘルスチェック、追加GUIを共通化し、配置先ごとのプロキシやCAを外部設定に置ける。[会社VMでの配置](../setup/COMPANY.md) |
 
 1台のVMで業務SQLを実行する用途では、Sparkの代わりにDuckDBを使います。Icebergへの保存と表の版管理はPyIcebergが担当します。単一ホスト構成の処理上限は下記を参照してください。複数ホストでの分散実行は [構想と実装の対応](ROADMAP.md) に評価条件があります。[採用バージョンと公式リファレンス](../reference/REFERENCES.md)
 

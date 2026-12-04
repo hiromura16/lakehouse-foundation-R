@@ -7,14 +7,14 @@
 >
 > **読むタイミング:** Foundation Rの配備とアクセス分離を設計・レビューするとき。
 >
-> **前提となる資料:** [Foundation Rのゼロトラスト・Dokploy・WAN断耐性の差分レビュー](<zero-trust-dokploy-gap-analysis.md>)
+> **前提となる資料:** [Foundation Rのゼロトラスト・Compose・WAN断耐性の差分レビュー](<zero-trust-compose-gap-analysis.md>)
 >
 > **次に読む資料:** [会社VMの受入手順と合格条件](<../testing/ACCEPTANCE.md>)
 >
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-追跡済みの宣言を表にした静的基準です。値を解決せず、秘密ファイルを読みません。Docker Engineの配備状態・配布物の利用可否・ホストの実使用量は未確認です。標準・追加ツール・技術評価の宣言を扱います。専用PoCは [CDC基盤](cdc-infrastructure.md)、[CDC UI](../testing/CDC-UI.md)、[DuckDB公式UI](../testing/DUCKDB-OFFICIAL-UI.md)、[ローカル時系列](../setup/DOKPLOY-MODES.md#wan受入に向けたローカル時系列の候補) に配置条件があります。
+追跡済みの宣言を表にした静的基準です。値を解決せず、秘密ファイルを読みません。Docker Engineの配備状態・配布物の利用可否・ホストの実使用量は未確認です。標準・追加ツール・技術評価の宣言を扱います。専用PoCは [CDC基盤](cdc-infrastructure.md)、[CDC UI](../testing/CDC-UI.md)、[DuckDB公式UI](../testing/DUCKDB-OFFICIAL-UI.md)、[ローカル時系列](../setup/COMPOSE-MODES.md#wan受入に向けたローカル時系列の候補) に配置条件があります。
 
 ## 配備モード別の宣言
 
@@ -187,7 +187,7 @@
 
 ## 合計と配備判定
 
-複数ファイルに現れる同名serviceは追加台数として数えません。各表の値は宣言のあるサービスだけを加算。どちらかの上限が未設定なら、合計は有限上限ではなく**既知分のみ**です。CPU未設定の例をメモリ上限で代用しません。CPU/メモリ外にホスト・Dokploy・Traefik・Docker・既存PoC、WAL/queue/監視のディスクと余裕を別枠で確認します。
+複数ファイルに現れる同名serviceは追加台数として数えません。各表の値は宣言のあるサービスだけを加算。どちらかの上限が未設定なら、合計は有限上限ではなく**既知分のみ**です。CPU未設定の例をメモリ上限で代用しません。CPU/メモリ外にホスト・Docker Compose・Traefik・Docker・既存PoC、WAL/queue/監視のディスクと余裕を別枠で確認します。
 
 | 選択 | 内訳のサービス数 | 既知CPU | 既知メモリMiB | 未設定・排他 |
 | --- | ---: | ---: | ---: | --- |
@@ -240,7 +240,7 @@
 | MQTT収集、Telegraf、Vector、Nisshi | [Mosquitto EPL/EDL](https://mosquitto.org/)を配布版で照合、[Telegraf MIT](https://github.com/influxdata/telegraf/blob/master/LICENSE)、[Vector MPL系](https://github.com/vectordotdev/vector/blob/master/LICENSE)、[Nisshi v0.8.2](https://github.com/nisshi-io/solace-nisshi/releases/tag/v0.8.2)は既存台帳でApache-2.0 | Nisshiは別broker評価。装置側の使用許諾・通信許可も別 |
 | Redpanda、RisingWave、GreptimeDB、RustFS | [Redpandaの26.3.1](https://docs.redpanda.com/streaming/current/reference/releases/redpanda/)は現行engine/提供条件を確認し旧BSLの一律評価不可。[RisingWave Apache-2.0](https://github.com/risingwavelabs/risingwave/blob/main/LICENSE)、[GreptimeDB core Apache-2.0 / Enterprise別](https://github.com/GreptimeTeam/greptimedb/blob/main/README.md#license)、[RustFS 1.0.7](https://github.com/rustfs/rustfs/releases/tag/1.0.7)は既存台帳でApache-2.0 | 評価専用。option・配布バイナリの付属条項、正確なタグを採用前に確認 |
 | Sail、DataFusion/Ballista、Spark/Comet、marimo、Rill | [Sail Apache-2.0](https://github.com/lakehq/sail/blob/main/Cargo.toml)、[Ballista Apache-2.0](https://github.com/apache/datafusion-ballista)、[Comet Apache-2.0](https://github.com/apache/datafusion-comet/)、[marimo Apache-2.0](https://github.com/marimo-team/marimo/blob/main/LICENSE)、[Rill Apache-2.0](https://github.com/rilldata/rill) | 評価・個別例。採用前に固定版のLICENSE/NOTICEとイメージの追加依存確認 |
-| Cloudflare、Dokploy、Traefik、Entra ID | [cloudflared](https://github.com/cloudflare/cloudflared)の実装と、Cloudflare Access/Tunnel/R2のサービス条件は別。[Dokploy](https://github.com/Dokploy/dokploy)、[Traefik](https://github.com/traefik/traefik)は対象環境の実際の版・配布物を照合。Entraは外部の認証サービス | 利用プラン・保守条件・認証継続性は未確認。ローカルcoreの依存にしない |
+| Cloudflare、公開中継、Entra ID | [cloudflared](https://github.com/cloudflare/cloudflared)の実装と、Cloudflare Access/Tunnel/R2のサービス条件は別。[Docker Compose](https://github.com/docker/compose)、[Traefik](https://github.com/traefik/traefik)は対象環境の実際の版・配布物を照合。Entraは外部の認証サービス | 利用プラン・保守条件・認証継続性は未確認。ローカルcoreの依存にしない |
 
 この表は技術棚卸しであり、版ごとの法務判断や再配布の承認ではない。[既存の版・ライセンス参照](../reference/REFERENCES.md)も確認する。未確定の版・追加featureは未確認のまま扱う。
 

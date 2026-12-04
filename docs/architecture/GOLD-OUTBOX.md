@@ -9,7 +9,7 @@
 >
 > **前提となる資料:** [オンプレとCloudflareをつなぐ](<../setup/CLOUDFLARE.md>)
 >
-> **次に読む資料:** [WAN断の継続・容量・再送設計](<../reviews/zero-trust-dokploy-wan-recovery.md>)
+> **次に読む資料:** [WAN断の継続・容量・再送設計](<../reviews/zero-trust-compose-wan-recovery.md>)
 >
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
@@ -43,4 +43,4 @@
 ここには稼働中の監視、通知設定、実I/O、Health Checkへの配線、実WAN断または外部サービスの障害試験は追加しません。
 
 - [クラウドの連携方針](../setup/CLOUDFLARE.md)
-- [WAN断の継続・容量・再送設計](../reviews/zero-trust-dokploy-wan-recovery.md)
+- [WAN断の継続・容量・再送設計](../reviews/zero-trust-compose-wan-recovery.md)

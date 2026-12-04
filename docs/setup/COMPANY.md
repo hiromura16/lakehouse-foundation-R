@@ -1,7 +1,7 @@
-# Dokployと企業ネットワーク
+# Docker Composeと企業ネットワーク
 
 <!-- doc-purpose:start -->
-> **役割:** Git・Docker・BuildKitの通信を準備し、Dokployで配備します。
+> **役割:** Git・Docker・BuildKitの通信を準備し、配備先VMで直接起動します。
 >
 > **対象読者:** 初めて使う人 / 基盤構築担当
 >
@@ -19,7 +19,7 @@
 ```mermaid
 flowchart TB
   DEV["操作端末・Git"] -->|HTTPS| GH["GitHub"]
-  DK["Dokploy・Compose"] -->|リポジトリ取得| GH
+  DK["配備先VMのGit・Docker Compose"] -->|リポジトリ取得| GH
   DE["Dockerデーモン"] -->|必要に応じて社内プロキシ| REG["コンテナレジストリ"]
   BK["BuildKit"] -->|プロキシ引数・会社CA| PY["PyPI"]
   DK --> APP["Foundation R<br/>Compose内部ネットワーク"]
@@ -39,16 +39,15 @@ flowchart TB
 | どこで通信するか | 準備するもの | 確認方法 |
 | --- | --- | --- |
 | cloneする端末のGit | OSの信頼CA、組織指定の `HTTPS_PROXY` またはGit設定 | `git ls-remote` |
-| DokployのGit取得プロセス | Dokployの実行環境でGitHubに到達する経路とCA。GitHub Appを選ぶ場合は対象へのアクセス許可 | 初回Deployログのcheckout |
 | Docker Engineのイメージ取得 | デーモンのプロキシとCA、レジストリへのアクセス | `docker compose pull --ignore-buildable` と `docker compose build` |
 | BuildKit内のPython依存取得 | Composeの標準proxy引数と `CORPORATE_CA_FILE` / `CORPORATE_CA_SHA256` | `docker compose build lakehouse` |
 | 稼働中のサービス | Composeの内部DNS。Kafkaを使う場合は直接到達するTCPとTLS | `ps`、監視、受入試験 |
 
-管理者がサーバー側のプロキシと信頼CAを設定します。GitのHTTPS取得で個別の信頼CAを使う場合は、取得を実行する環境から参照できる `http.sslCAInfo`（または `GIT_SSL_CAINFO`）を使います。DokployのGit取得プロセスにも、その環境の信頼設定を適用します。[GitのHTTPS設定](https://git-scm.com/docs/git-config#Documentation/git-config.txt-httpsslCAInfo) · [Docker Engineのプロキシ](https://docs.docker.com/engine/daemon/proxy/) · [DockerとOSの信頼CA](https://docs.docker.com/engine/network/ca-certs/)
+管理者がサーバー側のプロキシと信頼CAを設定します。GitのHTTPS取得で個別の信頼CAを使う場合は、取得を実行する環境から参照できる `http.sslCAInfo`（または `GIT_SSL_CAINFO`）を使います。[GitのHTTPS設定](https://git-scm.com/docs/git-config#Documentation/git-config.txt-httpsslCAInfo) · [Docker Engineのプロキシ](https://docs.docker.com/engine/daemon/proxy/) · [DockerとOSの信頼CA](https://docs.docker.com/engine/network/ca-certs/)
 
-ホストでDockerの再起動が必要な変更は既存サービスの保守時間に適用します。独立したBuildKitを使う場合は、そのビルダー自身のレジストリ到達性と信頼CAも確認します。DokployのEnvironmentでの設定は、ホストのDockerデーモンの設定とは別です。
+ホストでDockerの再起動が必要な変更は既存サービスの保守時間に適用します。独立したBuildKitを使う場合は、そのビルダー自身のレジストリ到達性と信頼CAも確認します。Composeへ渡すビルド設定は、ホストのDockerデーモンの設定とは別です。
 
-BuildKit用の設定はprivate `site.env` またはDokployの対象ComposeのEnvironmentへ入力します。
+BuildKit用の設定は非公開の `site.env`へ入力します。
 
 ```dotenv
 HTTP_PROXY=http://proxy.example.invalid:3128
@@ -80,7 +79,7 @@ Dockerが取得する固定イメージの起点は Docker Hub、Quay、GHCR で
 
 ### 固定イメージの到達性を確認する
 
-Gitの取得後、Dokployで使うユーザーと通信経路からレジストリへ
+Gitの取得後、配備を実行するユーザーと通信経路からレジストリへ
 接続できるか調べます。例では `site` を初回手順で作成した設定ファイルへの
 絶対パスとし、標準のカタログイメージをComposeから取得します。
 
@@ -130,7 +129,7 @@ default = true
 authenticate = "always"
 ```
 
-private `site.env` またはDokployの対象ComposeのEnvironmentに
+非公開の `site.env`に
 `CORPORATE_UV_CONFIG_FILE` を絶対パスで記載します。ミラーにログインが
 必要な場合は `CORPORATE_PYPI_NETRC_FILE` も指定します。
 認証が不要なミラーでは `authenticate = "always"` の行を外します。会社のCAを
@@ -153,7 +152,7 @@ Gitやログに残さないでください。
 Compose 5系と新しいBuildxの組み合わせでは、Gitの作業ディレクトリ
 外に置いた会社CAやミラーファイルのビルドで、`additional privileges
 requested: ... fs.read=...` が出る場合があります。ビルドを担当する
-管理者は、配備のApp Name・Composeファイル・環境ファイル・プロファイルを
+管理者は、配備のComposeプロジェクト名・Composeファイル・環境ファイル・プロファイルを
 揃えて `docker compose build --print` で全ビルド対象の計画を生成し、
 `docker buildx bake --load --allow fs.read=対象ファイル` へ渡します。
 標準構成でも `lakehouse` に加えて監視や内部ゲートウェイのイメージを
@@ -161,9 +160,7 @@ requested: ... fs.read=...` が出る場合があります。ビルドを担当�
 読取許可を指定します。計画には展開された設定が含まれるため、ログや
 共有場所に保存せず、パイプで受け渡します。
 
-ビルドしたイメージを配備先のDocker Engineに読み込みます。Dokployでは
-同じApp Name・Composeファイル・Environmentを使い、下の **Run Command**
-例の `--build` を `--no-build --pull missing` に置き換えます。
+イメージを配備先のDocker Engineへ読み込んだら、同じプロジェクト名・Compose・環境ファイルを使い、起動コマンドの `--build` を `--no-build --pull missing` に置き換えます。
 ソースやビルド設定を変更したら、同じ手順で事前ビルドをやり直します。
 [Composeのビルド計画](https://docs.docker.com/reference/cli/docker/compose/build/)
 · [Bakeのファイル読取許可](https://docs.docker.com/reference/cli/docker/buildx/bake/#allow)
@@ -188,26 +185,23 @@ docker compose --env-file "$site" -p "$project" -f compose.yaml build --print |
 次のRUNに認証値が残らないことを確認しました。会社のサーバーでは同じ
 接続の検査を会社のCA・認証・許可リストで行います。
 
-## Dokployの設定を確認する
+## ホスト上の設定と接続先
 
-[Dokployでの初回配備](START.md) の手順でサービスを作成します。公開GitHubのProviderは **Git** を選択します。GitHub Appによる取得を組織で管理している場合は、対象リポジトリへのアクセスを許可したアプリを使い、Providerを **GitHub** にします。
+非公開の環境ファイル、landing、企業CAはcheckout外に置き、配備先VMの利用者が管理します。Docker Composeは `--env-file` に指定された設定を読み込みます。マウント先は、対象コンテナを指定した `docker inspect` の `Mounts` から確認できます。環境変数の生出力には秘密が含まれます。
 
-Dokployの **Environment → Create Environment File** は指定したComposeと同じ階層に `.env` を生成します。このプロジェクトではComposeが必要な項目を変数展開します。非公開の `site.env`、受け渡しディレクトリ、企業CAは配備先VMの利用者が管理し、DokployがGitを展開し直すディレクトリの外に置きます。正しいファイルがマウントされていることは **Docker → Containers → View Mounts** で確認できます。BuildKitのCAはComposeを実行する側からも読める場所に置きます。Dokployがコンテナで動く同一VMでは、管理者がDokployコンテナへマウントしている管理領域のcheckout外へ配置します。共有VMでは、Dokployが生成した `.env` を一般ユーザーから読めないよう、生成先の親ディレクトリの権限を管理者が確認します。
-
-ブラウザーはVM上のポート18501のGrafanaへ接続します。別端末からは社内で許可されたSSH転送またはHTTPS経路を利用します。DokployのDomainsでGrafanaをHTTPS化する場合は、service port 3000を指定し、`GRAFANA_ROOT_URL` を実際のHTTPS URL、`GRAFANA_COOKIE_SECURE=true` にします。
+別端末からGrafanaを開くときは、許可されたSSH転送または配備先VM上の利用者認証付きHTTPS中継を使います。HTTPS中継の宛先はホストのループバックと設定したGrafanaポートです。 `GRAFANA_ROOT_URL` と `GRAFANA_COOKIE_SECURE=true` を実際のHTTPS経路に揃えます。
 
 ### 初回Deployの前に配備先VMを診断する
 
 配備先VMへSSHで入り、同じコミットを展開したリポジトリのルートで実行
-します。`site` に非公開環境ファイルのパス、`project` にDokployの
-画面に表示される **App Name** を設定します。配置に使う追加Compose
+します。`site` に非公開環境ファイルのパス、`project` に起動時と同じ **Composeプロジェクト名** を設定します。配置に使う追加Compose
 ファイルやプロファイルがある場合は、Deployと同じ順番で指定します。
 
 **Bash / Zsh共通**
 
 ```bash
 site="$HOME/.config/lakehouse-foundation-r/site.env"
-project="APP_NAME_FROM_HEADER"
+project="lakehouse-r"
 python3 setup/preflight.py --env-file "$site" -p "$project" -f compose.yaml
 ```
 
@@ -215,8 +209,7 @@ Dockerを通常 `sudo` で利用しているVMでは `--sudo` を付けます。
 このオプションは `sudo -n docker` を使うため、事前に管理者の承認と
 sudoの利用権限が必要です。`--env-file`、`-f`、`--profile` は複数
 指定できます。複数の環境ファイルは、配備時と同じ優先順で後の値が
-上書きします。DokployのEnvironmentにだけ追加した設定があれば、
-同じ値を検査用の保護された環境ファイルにも反映し、優先順位を揃えます。
+上書きします。診断でも同じ順序を使います。
 [Composeの変数展開](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
 
 | 診断 | 結果の見方 |
@@ -226,7 +219,7 @@ sudoの利用権限が必要です。`--env-file`、`-f`、`--profile` は複数
 | `HOST_FILES` | `missing` は既存ファイル・ディレクトリが必須の参照元、`invalid` は通常ファイルが必要なsecret・configの種別違いです。`review` では権限やDockerの自動作成設定を確認します。 |
 | `HOST_ROUTES` / `IPAM` | `docker_overlap` は割当済み・宣言済みの標準IPAMとの重複です。`route_overlap`、外部ネットワーク、独自ドライバー、再作成の警告は、会社の経路・命名規則を管理者と確認します。 |
 | `IPV4_POOL` | 自動割当が必要な標準bridgeの数と、既存割当・直接接続経路から見た空きの概算を返します。足りない場合は既存アプリのネットワークを削除せず、管理者と割当計画を確認します。 |
-| `PORTS` | 固定のTCP・UDP公開割当を照合します。`config_conflicts` は設定内、`docker_conflicts` は別の稼働中コンテナとの確実な重複です。同じApp Name・サービス・割当での再配備は除きます。 |
+| `PORTS` | 固定のTCP・UDP公開割当を照合します。`config_conflicts` は設定内、`docker_conflicts` は別の稼働中コンテナとの確実な重複です。同じComposeプロジェクト名・サービス・割当での再配備は除きます。 |
 
 `FAIL` は終了1、使い方のエラーは終了2です。`WARN` や `SKIP` だけの
 場合は終了0ですが、該当項目はDeploy前に個別に確認します。`--json` は
@@ -245,7 +238,7 @@ IPAMの範囲と照合します。名前解決、同時に起きる割当、IPv6
 · [Dockerの自動サブネット割当](https://docs.docker.com/engine/network/#automatic-subnet-allocation)
 
 ポート診断の `possible` は、バインド先の省略やIPv6ワイルドカードで
-割当範囲が決まらない場合です。`recreate_review` は同じApp Name内で
+割当範囲が決まらない場合です。`recreate_review` は同じComposeプロジェクト名内で
 割当の変更・削除が必要か確認する項目です。`unchecked` は任意割当、
 範囲指定など固定の比較ができない件数です。ローカルVMでは `ss` も
 使い、Dockerの割当に紐づけられない待受は `host_review` として確認します。
@@ -258,15 +251,19 @@ TCPの待受と、待受中のUDPソケットを比較します。この診断�
 
 ## 追加のCompose構成を有効にする
 
-Dokployの標準Deployには `--build` が含まれます。待機や追加構成を指定する場合は、UIに表示される対象サービスのApp Nameを使い、**Advanced → Run Command** の **Command** 欄に入力します。Dokployが先頭の `docker` を付けるので、`compose` で始めます。監視設定と閲覧入口の公開ファイルは、読み取り権限を固定してイメージへ組み込みます。Gitで設定を変更したら `--build` 付きで再配備します。DockerとBuildKitのレジストリ到達性を確認します。カスタムのCommandでは、DokployのPull Imagesに対応する `--pull always` と、DokployのMountsを使う場合の `--project-directory` が自動で追加されないため、必要な場合は既定コマンドを参考に併せて指定します。 [Dokploy v0.31.4のコマンド組立](https://github.com/Dokploy/dokploy/blob/v0.31.4/packages/server/src/utils/builders/compose.ts)
+起動と更新は、checkout直下で同じプロジェクト名、環境ファイル、追加ファイルの順序を使います。監視と閲覧設定はイメージに組み込むため、変更後は `--build` を指定します。以下は閲覧画面を追加する例です。
 
-```text
-compose -p APP_NAME_FROM_HEADER --env-file .env -f compose.yaml up -d --build --wait --wait-timeout 180 --remove-orphans
+**Bash / Zsh共通**
+
+```bash
+site="$HOME/.config/lakehouse-foundation-r/site.env"
+project="lakehouse-r"
+compose_files=(-f compose.yaml -f deploy/operations/compose.gui.yaml)
+python3 setup/preflight.py --env-file "$site" -p "$project" "${compose_files[@]}"
+docker compose --env-file "$site" -p "$project" "${compose_files[@]}"   up -d --build --wait --wait-timeout 180
 ```
 
-`APP_NAME_FROM_HEADER` を画面上部の **App Name** に置き換えます。
-下の追加ファイルは `-f compose.yaml` の後、`up` の前に指定します。
-既に使っているファイルやプロファイルも保持します。
+下表の追加ファイルを必要な順序で `compose_files` に並べます。
 
 | 使う構成 | 追加指定 | 常駐サービス / Grafana監視 |
 | --- | --- | --- |
@@ -279,33 +276,31 @@ compose -p APP_NAME_FROM_HEADER --env-file .env -f compose.yaml up -d --build --
 追加構成の環境変数と、OpenObserveなどに必要な認証ファイルはDeploy前に準備します。運用の[閲覧入口](../operations/GUI.md#運用画面の公開先と起動確認)と、診断画面を使う[隔離PoC](../../poc/README.md)でComposeの組を分けます。OpenObserveへの転送は、[転送用パスコードを作成](../operations/TOOLS.md#openobserveに監視メトリクスを送る) してから `--profile tools-metrics` を `up` の前に加えます。常駐サービスは1個増えます。
 [外部Kafka CDC](SOURCES.md#kafka互換ブローカーでcdcを取り込む)、[Cloudflare](CLOUDFLARE.md)、[通知](../monitoring/MONITORING.md#オンプレミスの通知を追加する) は、それぞれの接続設定を済ませてから対応するComposeファイルを追加します。
 
-[運用ツール](../operations/TOOLS.md) を有効にする場合は、ホストで追加ツールの秘密ファイルを作成して、`tools.env` の値を同じComposeのEnvironmentにも登録します。秘密ファイルのパスはDockerを実行するホストから参照できる絶対パスを使います。Command欄に `-f deploy/operations/compose.tools.yaml` を加えます。OpenObserveの公開レジストリを変更する場合は `OPENOBSERVE_IMAGE_PATH=public.ecr.aws/zinclabs/openobserve` を指定できます。固定するdigestは両方で同一です。
+[運用ツール](../operations/TOOLS.md) を有効にする場合は、ホストで追加ツールの秘密ファイルを作成して、`site.env` に続けて `--env-file /path/to/tools.env` を渡します。秘密ファイルのパスはDockerを実行するホストから参照できる絶対パスを使います。Composeコマンドに `-f deploy/operations/compose.tools.yaml` を加えます。OpenObserveの公開レジストリを変更する場合は `OPENOBSERVE_IMAGE_PATH=public.ecr.aws/zinclabs/openobserve` を指定できます。固定するdigestは両方で同一です。
 
-Dokployの再取得後も、名前付きデータvolumeおよびcheckout外のlanding・設定・CAを維持します。同じホストに検証用と本番用を配置する場合は、個別のappName、ポート、landingを割り当てます。標準ポートはAPI 18502、Grafana 18501です。社内の実プロキシ、IdP、証明書とDokployのGUI操作は、導入先で通信と認証を確認します。合成入力を使う [会社VMの受入](../testing/ACCEPTANCE.md) は専用のPoCサービスで実行します。端末だけで検証する場合も、目的のComposeを `-p` と配備時の全 `-f` で選び、環境の組を一致させます。[Composeのプロジェクト名](https://docs.docker.com/compose/how-tos/project-name/)
+Gitの更新後も、名前付きデータvolumeおよびcheckout外のlanding・設定・CAを維持します。同じホストに検証用と本番用を配置する場合は、個別のプロジェクト名、ポート、landingを割り当てます。標準ポートはAPI 18502、Grafana 18501です。社内の実プロキシ、IdP、証明書は、導入先で通信と認証を確認します。合成入力を使う [会社VMの受入](../testing/ACCEPTANCE.md) は専用のPoCサービスで実行します。端末だけで検証する場合も、目的のComposeを `-p` と配備時の全 `-f` で選び、環境の組を一致させます。[Composeのプロジェクト名](https://docs.docker.com/compose/how-tos/project-name/)
 
-[Dokploy Docker Compose](https://docs.dokploy.com/docs/core/docker-compose) · [公開リポジトリのHTTPS取得](https://docs.dokploy.com/docs/core/providers) · [GitHub App連携](https://docs.dokploy.com/docs/core/github) · [ComposeのDomains](https://docs.dokploy.com/docs/core/docker-compose/domains)
 
 ## PostgreSQL更新の判定条件と切り戻し
 
 標準のPostgreSQLは `catalog-db` です。
-通常の全体Deployを始める前に、配備時と同じ **App Name**、環境ファイル、
+通常の全体Deployを始める前に、配備時と同じ **Composeプロジェクト名**、環境ファイル、
 Composeファイルとプロファイルの順序を控えます。関連するAutoDeploy・
 定期実行を一時停止し、メンテナンスの対象と再開責任者を共有します。
 [PostgreSQL 18.7の更新と索引の再構築](https://www.postgresql.org/docs/18/release-18-7.html)
 
 ### 停止する順序と保全の範囲
 
-1. 受入API・Webhookへの新規依頼を対象ルートの入口で止めます。Dokployの
-   定期投入と外部タスクを停止し、R2配送がある場合は
+1. 受入API・Webhookへの新規依頼を対象ルートの入口で止めます。定期投入と外部タスクを止め、R2配送がある場合は
    承認・送信待ちの状態を控えます。
 2. CDCを使う場合は `native-cdc` を停止し、確定offsetと状態ディレクトリを
    保全します。投入・変換の完了を確認して `lakehouse` を停止します。
    Composeの猶予は2分です。強制停止した場合は公開世代と取込台帳を
    照合します。続いて `catalog` を停止し、移行ジョブが動いていないことを
    確認します。最後に `catalog-db` と `storage` を止めます。
-3. `backup-native.py capture` を使う場合は、対象App Nameの全サービスを
+3. `backup-native.py capture` を使う場合は、対象Composeプロジェクト名の全サービスを
    停止し、各コンテナとボリュームの関連を残します。PostgreSQLは
-   正常停止を確認します。同じApp NameのGrafana、
+   正常停止を確認します。同じComposeプロジェクト名のGrafana、
    Prometheus、Blackbox、Alertmanagerもこの間は停止します。
    監視を継続する場合は、監視を別プロジェクトに置くか、会社で承認済みの
    個別スナップショット手順を使います。後者では、DB・S3の停止点と

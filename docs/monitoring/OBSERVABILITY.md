@@ -34,11 +34,11 @@ flowchart LR
 3. `/etc/lakehouse-node-exporter/` に [Web設定例](../../monitoring/hosts/host-exporter-web.example.yml) を `web.yml` として配置します。VMの管理用DNS名をSANに含む `server.pem`、対応する `server-key.pem`、Prometheusのクライアント証明書を発行した `client-ca.pem` を用意します。設定と鍵はrootと `node-exporter` グループが読めるようにし、秘密鍵は `0640` にします。クライアント用CAは監視専用に分離します。組織共用のCAを使う場合は `client_allowed_sans` に監視元証明書のSANを指定します。
 4. 同じディレクトリの `listen.env` に `NODE_EXPORTER_LISTEN=<管理用IPv4>:9100` を書き、アドレスを実際の管理用インターフェースに置き換えます。VMのファイアウォールで、監視元として承認したホストからこのTCPポートへの経路だけを許可します。`systemctl daemon-reload`、`systemctl enable --now lakehouse-node-exporter` の順に実行します。
 
-### Dokploy側の準備
+### 配備先VMの準備
 
-1. DokployのDocker Engineから参照できるGit管理外のディレクトリを `HOST_METRICS_CONFIG_DIR` に指定します。[監視先の設定例](../../monitoring/hosts/host-targets.example.yml) を `targets.yml` として置きます。接続先には証明書のDNS名とポートを使い、`site` と `vm` は表示用の仮名です。半角英小文字・数字・ハイフンを使い、英小文字か数字で始めます。`site` は32文字以内、`vm` は64文字以内とし、組が重複しないようにします。
+1. 配備先VMのDocker Engineから参照できるGit管理外のディレクトリを `HOST_METRICS_CONFIG_DIR` に指定します。[監視先の設定例](../../monitoring/hosts/host-targets.example.yml) を `targets.yml` として置きます。接続先には証明書のDNS名とポートを使い、`site` と `vm` は表示用の仮名です。半角英小文字・数字・ハイフンを使い、英小文字か数字で始めます。`site` は32文字以内、`vm` は64文字以内とし、組が重複しないようにします。
 2. このディレクトリに、VMのサーバー証明書を発行した `ca.pem`、Prometheusの `client.pem` と `client-key.pem` を置きます。ディレクトリは `0750`、鍵と設定は `0640` を目安にし、Docker Engine上でPrometheusのコンテナUID 65534が読めるグループを設定します。ルートレスDockerではホスト側のマッピングも確認します。
-3. Dokployの **Environment** に `HOST_METRICS_CONFIG_DIR` を登録します。[追加構成の配備手順](../setup/COMPANY.md#追加のcompose構成を有効にする) に従い、**Advanced → Run Command** の既存の指定に `-f deploy/monitoring/compose.host-metrics.yaml` を加えて `--build` 付きで配備します。収集は30秒間隔です。登録先は32件以内とし、上限を超えると取得は失敗します。監視先のファイル更新はPrometheusが検知します。CA、クライアント証明書や収集設定を入れ替えたときは再配備と疎通確認を行います。
+3. 非公開の `site.env` に `HOST_METRICS_CONFIG_DIR` を登録します。[追加構成の配備手順](../setup/COMPANY.md#追加のcompose構成を有効にする) に従い、Composeコマンドの既存の指定に `-f deploy/monitoring/compose.host-metrics.yaml` を加えて `--build` 付きで配備します。収集は30秒間隔です。登録先は32件以内とし、上限を超えると取得は失敗します。監視先のファイル更新はPrometheusが検知します。CA、クライアント証明書や収集設定を入れ替えたときは再配備と疎通確認を行います。
 4. Grafanaにログインし、**Foundation R ホストVM**（既定は `http://localhost:18501/d/lakehouse-r-host-vms`）を開きます。表示は [GrafanaのJSON](../../monitoring/hosts/host-vms.json)、計算と集計は [Prometheusのルール](../../monitoring/hosts/host-metrics-rules.yml) で管理します。
 5. OpenObserveも使う場合は、運用ツールを起動して最初の `provision` でパスコードと [VMダッシュボードのJSON](../../monitoring/openobserve/dashboards/host-vms.json) を登録します。[転送設定](../operations/TOOLS.md#openobserveに監視メトリクスを送る) に従って `--profile tools-metrics` で再配備し、1分ほど待って `verify` を実行します。登録時は同名の既存ダッシュボードを保持します。
 

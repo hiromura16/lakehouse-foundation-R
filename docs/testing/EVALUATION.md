@@ -14,7 +14,7 @@
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-比較試験は専用のDockerプロジェクトと合成入力だけで実施します。標準のDokploy配備は [START](../setup/START.md) を、実際に提供する機能の範囲は [構想と実装の対応](../architecture/ROADMAP.md) を参照してください。
+比較試験は専用のDockerプロジェクトと合成入力だけで実施します。標準のCompose配備は [START](../setup/START.md) を、実際に提供する機能の範囲は [構想と実装の対応](../architecture/ROADMAP.md) を参照してください。
 
 | プロファイル | 構成 | 確認できる内容 |
 | --- | --- | --- |
@@ -189,7 +189,7 @@ warehouseから読戻し、標準Goldと全行・型・IcebergフィールドID�
 
 前節の `.venv-business-parity` を使い、利用可能な論理CPUが二つ以上ある
 Linuxで実行します。 `--reverse` を指定するとDataFusionを先に測定します。
-標準のDokployプロジェクトや保存先へ接続せず、合成データだけを作ります。
+標準のComposeプロジェクトや保存先へ接続せず、合成データだけを作ります。
 
 **Bash / Zsh共通**
 

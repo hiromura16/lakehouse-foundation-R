@@ -113,6 +113,6 @@ Connectには専用コネクター名 `foundation-r-sqlserver-cdc` と専用work
 
 分離配置ではCDCインフラAppとCore Appは別に管理し、所有が確認済みの専用ブリッジでCoreからBrokerだけへ接続します。Connectから承認済みSQL Serverへの経路だけを許可し、管理REST、SQL、ホストポートは既定で公開しません。ローカル複合ではComposeの定義を重ねず、合成結果を静的に確認します。将来の配備プランは `cdc-infrastructure`、`cdc-full-local`、`standard-with-cdc` を区別します。
 
-DokployのApp間起動順に頼らず、DB前提、Brokerとtopic契約、Connect worker、同一設定での登録、Connectorとtask双方のRUNNING、合成イベントの観測、Core確定の順に期限付きで確認します。実効デフォルトを含めて設定を照合し、機密項目は参照同士だけを比較します。一致なら再実行は無変更、差分なら停止。RESTの設定取得内容、差分値、traceを出力せず、上書き・削除・自動offset resetをしません。
+別プロジェクト間の暗黙の起動順に頼らず、DB前提、Brokerとtopic契約、Connect worker、同一設定での登録、Connectorとtask双方のRUNNING、合成イベントの観測、Core確定の順に期限付きで確認します。実効デフォルトを含めて設定を照合し、機密項目は参照同士だけを比較します。一致なら再実行は無変更、差分なら停止。RESTの設定取得内容、差分値、traceを出力せず、上書き・削除・自動offset resetをしません。
 
-参考: [候補版のSQL Serverイベント試験](https://github.com/debezium/debezium/blob/v3.7.1.Final/debezium-connector-sqlserver/src/test/java/io/debezium/connector/sqlserver/SqlServerConnectorIT.java#L1044-L1056) / [Debeziumのtopic要件](https://debezium.io/documentation/reference/3.7/install-kafka-connect.html#_configuring_debezium_topics) / [Dokploy Composeの機能](https://docs.dokploy.com/docs/core/docker-compose/utilities)
+参考: [候補版のSQL Serverイベント試験](https://github.com/debezium/debezium/blob/v3.7.1.Final/debezium-connector-sqlserver/src/test/java/io/debezium/connector/sqlserver/SqlServerConnectorIT.java#L1044-L1056) / [Debeziumのtopic要件](https://debezium.io/documentation/reference/3.7/install-kafka-connect.html#_configuring_debezium_topics) / [Composeの起動順序](https://docs.docker.com/compose/how-tos/startup-order/)

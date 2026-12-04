@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | Docker Compose / BuildKit | Compose 2.23.1以上が前提。x86-64の実試験はCompose v5.7.1 | [Configのcontent](https://docs.docker.com/reference/compose-file/configs/) · [Build仕様](https://docs.docker.com/reference/compose-file/build/) · [Build secrets](https://docs.docker.com/build/building/secrets/) |
 | Docker proxy・CA | ホスト依存 | [Daemon proxy](https://docs.docker.com/engine/daemon/proxy/) · [CLIとビルドproxy](https://docs.docker.com/engine/cli/proxy/) · [カスタムCA](https://docs.docker.com/engine/network/ca-certs/) |
-| Dokploy | Composeサービスの公式手順 | [Docker Compose](https://docs.dokploy.com/docs/core/docker-compose) · [公開リポジトリのHTTPS取得](https://docs.dokploy.com/docs/core/providers) · [GitHub App](https://docs.dokploy.com/docs/core/github) · [Domains](https://docs.dokploy.com/docs/core/docker-compose/domains) |
+| Docker Compose | 配備、更新と起動待機 | [Docker Composeの本運用](https://docs.docker.com/compose/how-tos/production/) · [起動コマンド](https://docs.docker.com/reference/cli/docker/compose/up/) |
 | Python | 実行イメージは3.14.10 | [Python 3.14.10](https://www.python.org/downloads/release/python-31410/) · [Docker公式イメージ](https://hub.docker.com/_/python) |
 | DuckDB | 2.0.1 | [Python API](https://duckdb.org/docs/2.0/clients/python/overview) · [Arrowの変換](https://duckdb.org/docs/2.0/clients/python/conversion) |
 | Apache Iceberg / PyIceberg | PyIceberg 0.12.0 | [Iceberg仕様](https://iceberg.apache.org/spec/) · [RESTとFileIO](https://py.iceberg.apache.org/configuration/) · [テーブル操作](https://py.iceberg.apache.org/api/) |

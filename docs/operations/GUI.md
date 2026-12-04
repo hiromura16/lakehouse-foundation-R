@@ -7,7 +7,7 @@
 >
 > **読むタイミング:** ブラウザーで実データと運用状態を確認するとき。
 >
-> **前提となる資料:** [Foundation Rの本運用をDokployで始める](<../setup/START.md>)
+> **前提となる資料:** [Foundation Rの本運用をDocker Composeで始める](<../setup/START.md>)
 >
 > **次に読む資料:** [Grafanaの稼働監視を設定ファイルで管理する](<../monitoring/MONITORING.md>)
 >
@@ -52,7 +52,7 @@ SQLバッチの反映結果は **SQL**、Kafka互換CDCの反映結果は **CDC*
 
 1. [初回導入](../setup/START.md) に従って、checkout外に `site.env` と受け渡し先を作ります。
 2. ブラウザーから使うホスト名が `localhost` と異なる場合は `LAKEHOUSE_BROWSER_HOST` を設定します。
-3. 設定をDokployの **Environment** に登録します。[会社VMの追加構成](../setup/COMPANY.md#追加のcompose構成を有効にする) に従って、同じComposeサービスの **Run Command** に `-f deploy/operations/compose.gui.yaml` を追加し、再配備します。別端末では [SSHポート転送](../monitoring/MONITORING.md) またはアクセス制御済みのHTTPS経路を使います。
+3. 設定を非公開の `site.env` に登録します。[会社VMの追加構成](../setup/COMPANY.md#追加のcompose構成を有効にする) に従って、既存のComposeファイル指定に `-f deploy/operations/compose.gui.yaml` を追加し、再配備します。別端末では [SSHポート転送](../monitoring/MONITORING.md) またはアクセス制御済みのHTTPS経路を使います。
 
 `site.env` の設定例です。TLSを終端する場合は、接続するブラウザーから見たホスト名とURLを入力します。
 

@@ -7,7 +7,7 @@
 >
 > **読むタイミング:** 合成の設備テレメトリを隔離環境で検証するとき。
 >
-> **前提となる資料:** [Foundation Rの本運用をDokployで始める](<../setup/START.md>)
+> **前提となる資料:** [Foundation Rの本運用をDocker Composeで始める](<../setup/START.md>)
 >
 > **次に読む資料:** [ファイル・SQL・Kafka・設備の入力契約](<../setup/SOURCES.md>) / [会社VMの受入手順と合格条件](<../testing/ACCEPTANCE.md>)
 >

@@ -54,16 +54,16 @@
 
 ## 2. 公開世代を指定して照合する
 
-Dokployで配備したサーバーで、対象のComposeを操作する管理者がリポジトリの
+配備先VMで、対象のComposeを操作する管理者がリポジトリの
 ルートから実行します。使用中の環境ファイル、暦のパス、取込経路、対象の
-公開世代IDを先に確認します。`project` は対象サービスのApp Nameに置き換えます。暦は標準入力でコンテナに渡せます。
+公開世代IDを先に確認します。`project` は対象サービスのComposeプロジェクト名に置き換えます。暦は標準入力でコンテナに渡せます。
 公開世代IDは、経路ごとのGold応答の `release_snapshot_id` で確認できます。
 [経路ごとのGold参照API](../reference/API.md)
 
 **Bash / Zsh共通**
 
 ```bash
-project="APP_NAME_FROM_HEADER"
+project="lakehouse-r"
 docker compose -p "$project" --env-file "$site_env" exec -T lakehouse \
   python -m native.shift_report --calendar - --factory F01 \
   --from 2026-01-05 --until 2026-01-07 --channel files \

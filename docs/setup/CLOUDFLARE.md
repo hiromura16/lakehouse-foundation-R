@@ -7,7 +7,7 @@
 >
 > **読むタイミング:** オンプレの業務集計を拠点外の承認済みアプリへ提供するとき。
 >
-> **前提となる資料:** [Foundation Rの本運用をDokployで始める](<START.md>)
+> **前提となる資料:** [Foundation Rの本運用をDocker Composeで始める](<START.md>)
 >
 > **次に読む資料:** [会社VMの受入手順と合格条件](<../testing/ACCEPTANCE.md>)
 >
@@ -46,7 +46,7 @@ Goldの応答が行数上限を超えて切り詰められた場合や、指定�
 
 [セルフホストAccessアプリ](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) · [サービス資格情報](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) · [トンネルのOrigin設定](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/) · [接続事前確認](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/troubleshoot-tunnels/connectivity-prechecks/)
 
-## DokployのComposeに追加する
+## Composeに追加する
 
 対象サービスのEnvironmentへ以下を追加します。値は配備先で管理している実際の絶対パスに置換してください。ファイルは `LANDING_UID` のユーザーが読み取れるよう配置し、他の通常ユーザーが読み取れないことを確認します。
 
@@ -57,7 +57,7 @@ CF_EDGE_READER_FILE=/path/to/private/lakehouse-reader-token
 CF_TUNNEL_PROTOCOL=http2
 ```
 
-[DokployのAdvanced → Command](COMPANY.md) で、対象サービス名と配備時のComposeファイルは維持し、`-f deploy/network/compose.cloudflare.yaml` を追加します。配備先ではトンネルと読取ゲートウェイのホストポートを開ける操作が不要です。
+[配備手順](COMPANY.md#追加のcompose構成を有効にする) に沿って、対象サービス名と配備時のComposeファイルは維持し、`-f deploy/network/compose.cloudflare.yaml` を追加します。配備先ではトンネルと読取ゲートウェイのホストポートを開ける操作が不要です。
 
 `CF_EDGE_READER_FILE` の内容は同じサイトの `READER_TOKEN` の値1行です。ゲートウェイはこの値で内部APIへ問い合わせます。トンネル認証のトークン、Accessのサービス資格情報、基盤の読取トークンは別々に管理してください。[トンネルのtoken-file](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/)
 

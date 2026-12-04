@@ -7,7 +7,7 @@
 >
 > **読むタイミング:** Foundation Rの配備とアクセス分離を設計・レビューするとき。
 >
-> **前提となる資料:** [Foundation Rのゼロトラスト・Dokploy・WAN断耐性の差分レビュー](<zero-trust-dokploy-gap-analysis.md>)
+> **前提となる資料:** [Foundation Rのゼロトラスト・Compose・WAN断耐性の差分レビュー](<zero-trust-compose-gap-analysis.md>)
 >
 > **次に読む資料:** [会社VMの受入手順と合格条件](<../testing/ACCEPTANCE.md>)
 >
@@ -29,8 +29,8 @@
 | OpenObserve | private運用グループ | ローカル監視・探索のみ | app RBAC、取り込み用資格と閲覧・管理を分離 |
 | InfluxDB Explorer | private運用グループ | ローカル運用入口 | ExplorerのセッションとInfluxDB API tokenを分ける。DB APIはUIと一緒に公開しない |
 | Lakekeeper UI | private、限定管理・閲覧 | 限定的な診断と承認済み管理のみ | 現状の専用閲覧境界を保つ。カタログREST、管理API、広い内部ネットを公開しない |
-| Dokploy / SSH / PostgreSQL・SeaweedFS管理 / backup | 閲覧入口とは別の運用管理経路 | 事前承認した管理経路。緊急SSH break-glassは時限・個別承認・監査を適用。 | 一般利用者不可、操作記録と閉鎖・失効を確認。公開host portへの切替はしない |
+| SSH / PostgreSQL・SeaweedFS管理 / backup | 閲覧入口とは別の運用管理経路 | 事前承認した管理経路。緊急SSH break-glassは時限・個別承認・監査を適用。 | 一般利用者不可、操作記録と閉鎖・失効を確認。公開host portへの切替はしない |
 | Prometheus、worker、内部read-api、S3/Kafka・MQTT | ルート公開しない。必要な設備契約は別 | 専用ネットワークの機械・内部監視だけ | networkもportも最小化。Traefik用共有ネットに直結しない |
 | 承認済みGold連携 | 人向けとは別の機械認証／R2専用資格 | coreを継続。外部送信は隔離された配送状態に記録 | 人用cookie/グループの転用不可。許可する世代・列・行・宛先・保持の承認が必要 |
 
-公開候補のDNS・routeを作る前に、対象名ごとにAccess policy・originの識別・同名衝突と既存の例外を承認する。パス共有や別hostnameへの迂回、unauth、別認証のrole昇格は[否定試験](zero-trust-dokploy-threat-test.md)の合格が必要。privateには対応するルート・DNS・端末経路が必要で、Accessアプリを作っただけでは到達できない。根拠は[Cloudflareのprivate application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/non-http/self-hosted-private-app/)と[認可境界設計](https://developers.cloudflare.com/reference-architecture/architectures/identity-gated-edge/)。
+公開候補のDNS・routeを作る前に、対象名ごとにAccess policy・originの識別・同名衝突と既存の例外を承認する。パス共有や別hostnameへの迂回、unauth、別認証のrole昇格は[否定試験](zero-trust-compose-threat-test.md)の合格が必要。privateには対応するルート・DNS・端末経路が必要で、Accessアプリを作っただけでは到達できない。根拠は[Cloudflareのprivate application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/non-http/self-hosted-private-app/)と[認可境界設計](https://developers.cloudflare.com/reference-architecture/architectures/identity-gated-edge/)。

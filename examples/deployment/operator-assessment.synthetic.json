@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "mode": "standard",
   "capacity": {
     "cpu_milli": 16000,
@@ -31,16 +31,6 @@
       "memory_mib": 1024,
       "disk_mib": 4096
     },
-    "dokploy": {
-      "cpu_milli": 1000,
-      "memory_mib": 2048,
-      "disk_mib": 2048
-    },
-    "traefik": {
-      "cpu_milli": 500,
-      "memory_mib": 512,
-      "disk_mib": 1024
-    },
     "existing_poc": {
       "cpu_milli": null,
       "memory_mib": null,
@@ -50,6 +40,11 @@
       "cpu_milli": 2000,
       "memory_mib": 0,
       "disk_mib": 16384
+    },
+    "ingress": {
+      "cpu_milli": 1500,
+      "memory_mib": 2560,
+      "disk_mib": 3072
     }
   },
   "measured": {

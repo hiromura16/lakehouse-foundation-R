@@ -8,7 +8,7 @@ import sys
 MAX_BYTES = 32_768
 MAX_VALUE = 10**12
 DIMS = ("cpu_milli", "memory_mib", "disk_mib")
-RESERVES = ("os", "docker", "dokploy", "traefik", "existing_poc", "headroom")
+RESERVES = ("os", "docker", "ingress", "existing_poc", "headroom")
 COLLISIONS = ("project", "container", "network", "volume", "port")
 MODES = (
     "core-local",
@@ -96,7 +96,7 @@ def parse_snapshot(source):
             "thresholds",
         ),
     )
-    integer(record["version"], lower=1, upper=1)
+    integer(record["version"], lower=2, upper=2)
     if record["mode"] not in MODES:
         raise SnapshotError
     for label in ("capacity", "workload"):

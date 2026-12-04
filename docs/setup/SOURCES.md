@@ -116,13 +116,16 @@ python3 -m native.intake.spool --landing "$landing" \
 1. 送信側で原本を閉じ、配備先の受け渡し先の `large-raw/` に用意します。
    原本を書き終わってから最終名へ移し、隣にSHA-256の小文字64桁と改行だけの
    `<ファイル名>.sealed` を最後に確定します。
-2. Dokployの `lakehouse` のTerminalから明示的に保全します。ジョブは
+2. 対象のComposeから保全ジョブを実行します。ジョブは
    [操作API](../reference/API.md) からも実行できます。
 
 **Bash / Zsh共通**
 
 ```bash
-python -m native.api archive inspection-0001.bin
+site="$HOME/.config/lakehouse-foundation-r/site.env"
+project="lakehouse-r"
+docker compose --env-file "$site" -p "$project" -f compose.yaml \
+  exec -T lakehouse python -m native.api archive inspection-0001.bin
 ```
 
 既定設定では原本を最大1 MiBずつ読み、完了印と一致するSHA-256を検証します。
@@ -136,7 +139,7 @@ S3だけが確定済みなら `object_created=false`、台帳を更新したと�
 [条件付き書込](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html)
 · [S3のオブジェクト照合](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html)
 
-Dokployの環境変数またはローカルComposeの `site.env` で
+Composeへ渡す `site.env` で
 `LAKEHOUSE_ARCHIVE_MAX_MIB` を1〜2048の整数に設定できます。値はMiB単位で、
 変更後に `lakehouse` を再作成します。256 MiB以下の原本には単一の `PutObject`
 を使い、256 MiBを超える原本は明示した上限以内で固定16 MiBのS3パートへ分けます。
@@ -191,14 +194,14 @@ source_env="$HOME/.config/lakehouse-foundation-r/sql-source.env"
 source_map="$HOME/.config/lakehouse-foundation-r/sql-tables.json"
 landing="$HOME/.config/lakehouse-foundation-r/landing"
 site="$HOME/.config/lakehouse-foundation-r/site.env"
-project="APP_NAME_FROM_HEADER"
+project="lakehouse-r"
 "$HOME/.config/lakehouse-foundation-r/sql-source-venv/bin/python" \
   scripts/extract-sqlserver.py --env-file "$source_env" --table-map "$source_map" \
   --output "$landing" --snapshot
 docker compose -p "$project" --env-file "$site" exec -T lakehouse python -m native.api medallion
 ```
 
-例の `project` はDokploy画面のApp Nameに置き換えます。抽出を別ホストで行う場合は、確定ファイルを配備先VMに搬送してから Dokployの `lakehouse` Terminalで `python -m native.api medallion` を実行します。
+例の `project` は配備時のComposeプロジェクト名に置き換えます。抽出を別ホストで行う場合は、確定ファイルを配備先VMに搬送してから 同じComposeの `exec -T lakehouse` で `python -m native.api medallion` を実行します。
 
 `--snapshot` は、DBAが `ALLOW_SNAPSHOT_ISOLATION ON` を設定済みのソースで使います。
 1つのSQL Server接続でトランザクションを開き、固定6表を同じ時点で読みます。
@@ -377,7 +380,7 @@ SQL Rawへ残る原本は抽出したJSONです。SQLiteのDBバックアップ�
 2. [設定例](../../native/kafka-settings.example.json) をcheckout外のprivateファイルへコピーして、broker、DB、topic prefix、`lakehouse-r-` から始まる専用groupを入力します。実接続ではTLSまたはSASL_SSLを使い、brokerが広告する全アドレスへ直接接続できるようにします。OSの信頼ストアを使う場合は設定例のCAパスを維持し、broker専用のCAを使う場合は `site.env` に `CDC_BROKER_CA_FILE` の絶対パスを、Kafka設定の `ssl.ca.location` に `/run/cdc/broker-ca.pem` を入力します。
 3. Sourceと契約の対応を `{"tables":[...]}` で記述します。項目は `source_schema`、`source_table`、`target_table`、`columns` です。 `columns` はsource列名をkey、契約列をvalueにし、6表・全列を一対一対応させます。 `topic_has_database` は `prefix.database.schema.table` 形式ならtrueです。
 4. 専用空ディレクトリを同じUIDで作り、`site.env` に絶対パスの `CDC_STATE_DIR`、`CDC_SETTINGS_FILE`、`CDC_TABLE_MAP_FILE` を追加します。configファイルは0600、stateディレクトリは0700を使用します。
-5. Dokployでは既存の追加ファイルを保持し、`-f deploy/sources/compose.cdc.yaml` を **Run Command** の `up` より前に追加します。接続設定の変数は同じComposeの **Environment** に登録します。端末で直接起動した検証用Composeでは、`project` を既存プロジェクト名に置き換え、同じ追加ファイルと設定を使います。
+5. 起動時の追加ファイルに続けて、`-f deploy/sources/compose.cdc.yaml` を Composeコマンドの `up` より前に追加します。接続設定の変数は非公開の `site.env` に登録します。端末で直接起動した検証用Composeでは、`project` を既存プロジェクト名に置き換え、同じ追加ファイルと設定を使います。
 
 **Bash / Zsh共通**
 
@@ -405,7 +408,7 @@ docker compose -p "$project" --env-file "$site" -f compose.yaml -f deploy/source
 
 これは合成環境でのキャッシュ済み再開の受入です。外部回線を実際に遮断した試験、外部配送の滞留復旧、サイトのSQL・Kafkaや初回導入／スタック全体のコールド再起動を証明しません。
 
-運用上の別ゲート: リモート配送は別台帳で送信待ち、リモート確定、ローカルACKを区別する設計が必要です。不正JSONなどで止まった後の隔離・再開、外部の再配送、複数区画の順序、保持越えの欠損・滞留時刻など、[WAN設計](../reviews/zero-trust-dokploy-wan-recovery.md)の残りの受入は別に扱います。
+運用上の別ゲート: リモート配送は別台帳で送信待ち、リモート確定、ローカルACKを区別する設計が必要です。不正JSONなどで止まった後の隔離・再開、外部の再配送、複数区画の順序、保持越えの欠損・滞留時刻など、[WAN設計](../reviews/zero-trust-compose-wan-recovery.md)の残りの受入は別に扱います。
 
 [別の閉域ストレージ障害受入](../../.github/workflows/cdc-recovery.yml)（手動の `storage-failure`）は、GitHubの使い捨てrunnerで合成SeaweedFSだけを停止します。brokerは稼働させたまま、到達不能を確認してから1件を発行します。Raw保存経路のI/O失敗とconsumerの異常終了、SQLiteとKafkaの位置据え置きをそれぞれ確認します。同じ保存先を先に復旧し、consumerを再開する前にRawと公開世代に変更がないことと、Kafkaの確定位置は据え置きでも末尾には未処理の1件が保持されていることを照合します。その後、再送せず、同じconsumerで未処理の1件だけを取り込んで正しい現在値と確定位置になることを検査します。試験専用設定でのみconsumerの自動再起動を止め、稼働中のサイトや通常のCompose設定は変更しません。
 

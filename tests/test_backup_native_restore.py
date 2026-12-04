@@ -200,7 +200,7 @@ class RestoreTest(unittest.TestCase):
         self.docker = ["docker"]
 
     def run_restore(self, project="restored", checksum=None):
-        """同じ採取資料からテスト用App Nameへ復元を指定する。"""
+        """同じ採取資料からテスト用Composeプロジェクト名へ復元を指定する。"""
         return backup.restore(
             self.docker,
             project,

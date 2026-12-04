@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 import yaml
 
-from setup import dokploy_capacity as capacity
-from setup import dokploy_plan as plan
+from setup import compose_capacity as capacity
+from setup import compose_plan as plan
 
 
 class SourceTest(unittest.TestCase):
@@ -210,12 +210,12 @@ class ResourceTest(unittest.TestCase):
         self.assertTrue(
             result["dimensions"]["memory_mib"]["unknown_or_unbounded"]
         )
-        self.assertIn("traefik", result["missing_reserves"])
+        self.assertIn("ingress", result["missing_reserves"])
 
     def test_out_of_scope_or_invalid_numbers_are_not_output(self):
         stderr, stdout = io.StringIO(), io.StringIO()
         with (
-            patch("setup.dokploy_plan.normalize") as normalize,
+            patch("setup.compose_plan.normalize") as normalize,
             contextlib.redirect_stderr(stderr),
             contextlib.redirect_stdout(stdout),
         ):
@@ -234,7 +234,7 @@ class ResourceTest(unittest.TestCase):
     def test_planned_modes_are_inventory_not_renders(self):
         for mode in ("all-lab", *plan.PLANNED):
             with (
-                patch("setup.dokploy_plan.normalize") as normalize,
+                patch("setup.compose_plan.normalize") as normalize,
                 contextlib.redirect_stdout(io.StringIO()) as out,
             ):
                 self.assertEqual(capacity.main([mode]), 0)
@@ -311,10 +311,8 @@ class ComposeInventoryTest(unittest.TestCase):
             "1000:512",
             "--reserve-docker",
             "1000:512",
-            "--reserve-dokploy",
-            "1000:512",
-            "--reserve-traefik",
-            "1000:512",
+            "--reserve-ingress",
+            "2000:1024",
             "--reserve-existing-poc",
             "1000:2048",
             "--reserve-headroom",

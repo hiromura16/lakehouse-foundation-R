@@ -1,13 +1,13 @@
-# Foundation Rのゼロトラスト・Dokploy・WAN断耐性の差分レビュー
+# Foundation Rのゼロトラスト・Compose・WAN断耐性の差分レビュー
 
 <!-- doc-purpose:start -->
 > **役割:** 追跡済み構成を棚卸しし、オンプレの自律運転を守る設計と段階的な受入条件を決める。
 >
 > **対象読者:** 基盤構築担当 / 開発・設計担当 / 運用担当
 >
-> **読むタイミング:** Dokployの配備モードや人アクセス、WAN断耐性の変更を設計・レビューするとき。
+> **読むタイミング:** Composeの配備モードや人アクセス、WAN断耐性の変更を設計・レビューするとき。
 >
-> **前提となる資料:** [アーキテクチャと業務契約](<../architecture/ARCHITECTURE.md>) / [Dokployと企業ネットワーク](<../setup/COMPANY.md>)
+> **前提となる資料:** [アーキテクチャと業務契約](<../architecture/ARCHITECTURE.md>) / [Docker Composeと企業ネットワーク](<../setup/COMPANY.md>)
 >
 > **次に読む資料:** [オンプレとCloudflareをつなぐ](<../setup/CLOUDFLARE.md>) / [会社VMの受入手順と合格条件](<../testing/ACCEPTANCE.md>)
 >
@@ -23,16 +23,16 @@
 **オンプレの処理と監視を守ることを先に確定し、その境界の外側にアクセスとデータ搬出を追加する。** 通常時にWeb入口を統一しても、WAN断中に取込・CDC・原本保存・Iceberg・Silver/Gold・ローカル監視を止めない。WAN復旧後は永続保存済みの位置から続け、欠損と有害な二重適用を結果表と台帳で検査する。既存PoCとの共存は各段階の必須条件であり、最後にまとめて判断しない。
 
 - **再利用する:** 既存の分割Compose、専用認証と用途別ネットワーク、有限の読取ゲートウェイ、明示的なR2搬出、固定CDCのcheckpoint・shadow/replay、既存preflightと復旧試験。
-- **まだない:** Dokployの実効構成を単一の配備モード計画として照合する仕組み、利用者用Traefik/Accessの経路、意味の異なる2種類の障害時アクセス、永続配送状態とWANをまたぐ検証済み再送契約。
-- **ここで決めない:** テナントのグループ・端末条件、承認データ、外部宛先、実機の断時間・最大滞留量・復旧目標。補足要件を反映した[WAN設計](zero-trust-dokploy-wan-recovery.md)では採用判断の材料として合成の暫定値のみを示し、実機要件・利用実績とは扱わない。
+- **設計・実機検証が残る項目:** 利用者認証付きの共有経路、ローカル継続と緊急管理の境界、永続配送状態とWANをまたぐ再送の受入。
+- **ここで決めない:** テナントのグループ・端末条件、承認データ、外部宛先、実機の断時間・最大滞留量・復旧目標。補足要件を反映した[WAN設計](zero-trust-compose-wan-recovery.md)では採用判断の材料として合成の暫定値のみを示し、実機要件・利用実績とは扱わない。
 
 ## 2. リポジトリの現物
 
-- [アクセス行列](zero-trust-dokploy-access-matrix.md): 入口、利用者、オフライン時の許可条件。
-- [ADR](zero-trust-dokploy-adr.md): 選択と代案、撤回条件。
-- [脅威・試験表](zero-trust-dokploy-threat-test.md): リスクと試験方法、未実施のゲート。
-- [WAN継続・容量・再送設計](zero-trust-dokploy-wan-recovery.md): ローカル処理、外部経路、永続位置、合成サイジングと復旧時の制限。
-- [宣言台帳](zero-trust-dokploy-inventory.md): service、port、network、volume、キー名、image/digest、上限、供給元と外部通信。
+- [アクセス行列](zero-trust-compose-access-matrix.md): 入口、利用者、オフライン時の許可条件。
+- [ADR](zero-trust-compose-adr.md): 選択と代案、撤回条件。
+- [脅威・試験表](zero-trust-compose-threat-test.md): リスクと試験方法、未実施のゲート。
+- [WAN継続・容量・再送設計](zero-trust-compose-wan-recovery.md): ローカル処理、外部経路、永続位置、合成サイジングと復旧時の制限。
+- [宣言台帳](zero-trust-compose-inventory.md): service、port、network、volume、キー名、image/digest、上限、供給元と外部通信。
 
 ### サービス、ネットワーク、入口
 
@@ -47,7 +47,7 @@
 | [通知](../../deploy/monitoring/compose.alerting.yaml)・[計測](../../tests/compose/compose.telemetry.yaml)・[設備差分](../../tests/compose/compose.telemetry.nisshi.yaml) | `alertmanager` と `prometheus` の配送用接続、 `mosquitto`、 `telegraf`、 `vector`、broker差分。送信先への到達とローカルの監視対象は同義ではない。 | ローカル保存・監視を継続し、外部通知不能は別状態として記録する。設備側の運用契約なしにportを追加しない。 |
 | [評価Compose](../../tests/compose/compose.evaluation.yaml)・[RustFS差分](../../tests/compose/compose.storage.rustfs.yaml) | `sail`、 `broker`、 `risingwave`、 `greptime`、 `ballista-scheduler`／`ballista-executor`／`ballista-check`、 `comet`。RustFSは `storage` を置換する別構成。 | RustFSは既存SeaweedFSと同じprojectやvolumeを使わない。評価は候補別に起動する。Rill・marimoは個別例であり、標準の常駐GUIには含めない。 |
 
-基点のルートComposeにはDokploy向けの有効な公開Traefikルーターや `dokploy-network` 接続は見当たらない。一方、[配置文書](../setup/COMPANY.md)にはDomainsでGrafanaをHTTPS化する手順がある。リポジトリ外の実際のDomains、ネットワーク、listen、firewallの有無を否定する根拠にはならない。loopback宣言も、別コンテナ・同一ホスト・既存ポート転送経由からの到達不可を証明しない。
+ルートのComposeはGrafanaとAPIを既定でループバックに束縛します。遠隔閲覧は [配備先VMの接続経路](../setup/COMPANY.md#ホスト上の設定と接続先) のSSH転送または利用者認証付き中継を選びます。VM上でプロキシ、DNS、待受、直接到達できる範囲を受入時に照合します。
 
 ### ボリューム、設定、資格情報（キー名のみ）
 
@@ -78,20 +78,20 @@
 | `data-egress` | 対象Gold、公開世代、送信先、転送用資格、滞留上限を別で承認。 | 外部Goldの障害で取込やローカルGoldを止めず、承認済み世代を別quotaで滞留・再送。既存Gold pullを自動R2 pushとは呼ばない。 |
 | `evaluation` / `all-lab` | 選択プロファイルまたは比較用セットを明示し、CPU・メモリ・ディスク予算を表示。 | OOM・枯渇の影響を既存PoCと分離。全候補表示は通常採用でも同一データを共有する意味でもない。 |
 
-Dokployを配備の正本とし、**再現可能なCompose合成計画と、選択UIだけを登録するDokploy Domains**を第一候補とする。リポジトリの手書きTraefikルーターと二重管理しない。理由は既存配置手順と[DokployのCompose Domains](https://docs.dokploy.com/docs/core/docker-compose/domains)に整合するため。最終決定は対象版のPreview、実効ネットワーク、Domainsの追加内容、既存アプリとの共存を確認した後。Docker Composeの `include`、統合生成、アプリ分割は、ビルドcontext・相対パス・秘密ファイル・ロールバックが揃わない場合の代案。
+外部ルートの可否に依存せず、GitのCompose定義、VM上の非公開設定とプロジェクト名を配備の正本にします。共有するUIがある場合は承認されたアプリだけを認証付き中継に登録し、ルートの管理先を一つに揃えます。
 
-**通常の人アクセス:** 標準IdPは Microsoft Entra ID。本人確認とMFA/グループ/端末条件 → Accessで到達認可 → Tunnelで転送 → Dokploy Traefikの公開許可個別UI → アプリ内RBAC。Tunnelの設置だけではアクセス認可にならない。公開ルート作成前に対象Accessを用意し、オリジンの別hostname・生IP・意図しないTraefik entrypointからバイパス不可を検査する。Tunnelからは明示したTraefik入口だけを使い、他サービスや管理listenerへ転送しない。署名・想定issuer/audience等で検証していないIDヘッダーは、アプリ認可に渡さない。根拠: [Cloudflareの境界設計](https://developers.cloudflare.com/reference-architecture/architectures/identity-gated-edge/)、[TraefikのDocker provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/docker/)。
+**通常の人アクセス:** IdPで本人と所属を確認し、承認したアクセス先へ限定します。Tunnelを使う実装では、Accessの許可、転送先の固定、アプリ固有の権限を別々に照合します。生IPや別hostnameの直通を確認します。
 
 | 対象の分類 | 通常入口の提案 | 検証する固有条件 |
 | --- | --- | --- |
 | Portal、Grafana閲覧、選択した分析UI | 明示許可されたhostのみAccess、閲覧グループをアプリ側にも対応させる。 | 不許可グループ、role昇格、別hostname、WebSocket・リンク・ログアウト。 |
 | n8n、OpenObserve、Influx Explorer、Lakekeeper UI、編集系 | private側を優先し、操作グループ＋MFA＋管理端末。一般Web UIと同じ公開集合にはしない。 | アプリ独自RBAC、n8n webhookと編集・callbackの分離、内部API/managementの否定試験。 |
-| Dokploy、SSH、DB管理、storage管理、backup/restore | 別の管理経路、鍵・アクセス記録・限定者。 | WAN断でも諸権限を維持。break-glassは限定・時間制御・監査・復旧記録付き。 |
+| SSH、DB管理、storage管理、backup/restore | 別の管理経路、鍵・アクセス記録・限定者。 | WAN断でも諸権限を維持。break-glassは限定・時間制御・監査・復旧記録付き。 |
 | DB、storage、内部API、Prometheus | 公開ルーター・共有Traefik側networkなし。 | ホストport、network membership・route、および実到達を別々に確認。 |
 
 ## 4. WAN断・復旧を「動いた」とする条件
 
-[WAN設計](zero-trust-dokploy-wan-recovery.md)を継続・再送・容量の正本とする。サイト内の処理を先に確保し、外部IdP/Access、Gold配送等の障害は独立判定する。ローカル稼働継続、外部がない状態からの再起動、外部復旧後の追いつきを別々に確認する。実行時は[試験表](zero-trust-dokploy-threat-test.md)に、合成データの欠損／重複の検証結果と、送達確定後ACK直前の停止、外部だけのquota逼迫とホスト全体の空き不足、保持越えの各結果を記録する。
+[WAN設計](zero-trust-compose-wan-recovery.md)を継続・再送・容量の正本とする。サイト内の処理を先に確保し、外部IdP/Access、Gold配送等の障害は独立判定する。ローカル稼働継続、外部がない状態からの再起動、外部復旧後の追いつきを別々に確認する。実行時は[試験表](zero-trust-compose-threat-test.md)に、合成データの欠損／重複の検証結果と、送達確定後ACK直前の停止、外部だけのquota逼迫とホスト全体の空き不足、保持越えの各結果を記録する。
 
 ## 5. 改訂PR順と完了ゲート
 
@@ -100,7 +100,7 @@ Dokployを配備の正本とし、**再現可能なCompose合成計画と、選�
 | 順番 | 変更単位 | 受入条件／切り戻し |
 | --- | --- | --- |
 | 1 | 調査・設計確定と優先順位 | 本レビュー、アクセス行列と脅威、ADR・WAN設計と台帳の論点を独立確認。まず方針合意。変更は文書のみ。 |
-| 2 | Dokploy配備モード、Environment例、Compose計画、preflight | 全候補のサービス、ポート、資源名、必要keyを合成値のみで照合。 `core-local` はクラウドサービスなしで解決。現行Compose入口を維持して戻せる。 |
+| 2 | Compose配備モード、Environment例、Compose計画、preflight | 全候補のサービス、ポート、資源名、必要keyを合成値のみで照合。 `core-local` はクラウドサービスなしで解決。現行Compose入口を維持して戻せる。 |
 | 3 | Traefik境界、local port分離 | 選択UIだけ検出。内部公開とhost portの迂回がない。明示local overrideは本番合成に含めない。新規routeだけ個別に戻せる。 |
 | 4 | 人向けAccessとGold連携を分離 | separate token・network・policy・運用監視。人経路の無認証拒否、既存Gold連携の許可世代・分離。外側の経路を先に無効化できる。 |
 | 5 | GUIのURL、WebSocket等の整合、ops-proxy任意化 | Portal/Grafana/n8n等のアプリ内認可を維持。標準とlocal fallbackで実挙動を確認。内部read-api/health-relayは維持。 |
@@ -114,5 +114,5 @@ Dokployを配備の正本とし、**再現可能なCompose合成計画と、選�
 
 - 確認済み: リポジトリのCompose宣言、GUI/Toolsのプロキシの責務、既存preflightの読み取り検査、WANに関係する公開コードと試験の範囲。既存のstorage/catalog先行履歴はmainに含まれる。将来storage、GUIポート、物理復元を変える候補では、既存hardeningとの重複と受入基準を再確認する。
 - [preflight](../../setup/preflight.py)はCompose正規化、ホストのmount・接続先・ネットワーク/port競合等の検査を行う。実機ゲートと、値を出さずに合成設定で走らせる静的計画検査の違いを維持する。 `--sudo`、ホスト情報、実設定ファイルが必要な検査は今回実行していない。
-- 対象Dokployの版とPreview/実効Domains、トンネルの外向き通信・グループ同期、各アプリRBAC、正規ローカルDNS/認証、関係者と閾値、同居するポート・ネットワーク・永続資源、実際のWAN断と追いつきはいずれも未確認。実在の値を共有文書に保存せず、管理者が別の作業票で確認する。
+- 配備先のDocker・Composeの版、展開したネットワークとポート、ID基盤、監視、永続領域、実際のWAN断と回復は、現地の受入時に記録します。
 - 次に進む条件: この資料の独立レビューと計画確定。構成変更、認証・ネットワーク設定変更、既存PoCの停止、デプロイ、実通信は別の明示段階でのみ判断する。

@@ -365,7 +365,7 @@ def docker_collision(wanted, service, project, active):
                 wanted in record.configured or wanted == record.binding
             ):
                 continue
-            # 同じApp Nameの別割当は、再作成・撤去予定に依存する。
+            # 同じComposeプロジェクト名の別割当は、再作成・撤去予定に依存する。
             hits.add("recreate_review")
         elif relation == "certain":
             hits.add("docker_conflicts")
@@ -831,7 +831,9 @@ def main():
         default=[],
         help="対象プロファイル。複数指定できます。",
     )
-    parser.add_argument("-p", "--project-name", help="DokployのApp Name。")
+    parser.add_argument(
+        "-p", "--project-name", help="起動時のComposeプロジェクト名。"
+    )
     parser.add_argument(
         "--sudo",
         action="store_true",

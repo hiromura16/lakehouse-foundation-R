@@ -325,7 +325,7 @@ configs:
 
 secrets:
   corporate-ca:
-    # 社内CA未指定時は空ファイルを使い、ローカルとDokployの手順をそろえる。
+    # 社内CA未指定時は空ファイルを使い、社内と通常ネットワークで同じ手順を使う。
     file: ${CORPORATE_CA_FILE:-./infra/proxy/empty-ca.pem}
   python-index-config:
     file: ${CORPORATE_UV_CONFIG_FILE:-./infra/proxy/empty-ca.pem}

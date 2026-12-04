@@ -7,7 +7,7 @@
 >
 > **読むタイミング:** 空の検証用landingに小さい固定条件の合成入力を初めて用意するとき。
 >
-> **前提となる資料:** [Foundation Rの本運用をDokployで始める](<../docs/setup/START.md>)
+> **前提となる資料:** [Foundation Rの本運用をDocker Composeで始める](<../docs/setup/START.md>)
 >
 > **次に読む資料:** [会社VMの受入手順と合格条件](<../docs/testing/ACCEPTANCE.md>)
 >

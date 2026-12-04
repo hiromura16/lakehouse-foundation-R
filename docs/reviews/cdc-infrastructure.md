@@ -17,7 +17,7 @@
 この構成はApache Kafka 4.3.2のJVM版 (KRaft) とDebezium SQL Server
 3.7.1.FinalのKafka Connect workerを評価するものです。既定のCore、既設CDC、
 従来のRedpanda受入、実データの取り込み先、配備設定は変更しません。
-本手順では社内サーバー、既設のDokploy App、registry、SQL Serverへ接続しません。
+本手順では社内サーバー、既設のComposeプロジェクト、registry、SQL Serverへ接続しません。
 
 ## 起動前に止める条件
 
@@ -80,7 +80,7 @@ ConnectはTemurin 21で非rootとして実行します。
 
 ## 分離と容量
 
-Dokployの構成候補は専用の共通Composeと証明書照合用の追加Composeを、Coreとは異なる
+配備する場合は専用の共通Composeと証明書照合用の追加Composeを、Coreとは異なる
 `foundation-r-cdc-poc` プロジェクト／専用Appで評価します。
 `cdc-infrastructure` プロファイルを意図して選んだ場合のみ対象となります。
 既設のComposeファイルとは重ねず、通常のCore Appには追加しません。

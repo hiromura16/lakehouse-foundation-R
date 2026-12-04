@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import yaml
 
-from setup import dokploy_capacity as capacity
-from setup import dokploy_plan as plan
+from setup import compose_capacity as capacity
+from setup import compose_plan as plan
 
 
 class SelectionTest(unittest.TestCase):
@@ -148,7 +148,7 @@ class OfflineRenderTest(unittest.TestCase):
 
     def test_plan_refuses_unexpected_effective_project(self):
         files, profiles, _ = plan.recipe("core-local", local_influx=True)
-        with patch("setup.dokploy_plan.subprocess.run") as render:
+        with patch("setup.compose_plan.subprocess.run") as render:
             render.return_value.stdout = b'{"name":"foundation-r-plan"}'
             with self.assertRaisesRegex(plan.PlanError, "UNEXPECTED_PROJECT"):
                 plan.normalize(files, profiles)
@@ -168,7 +168,7 @@ class OfflineRenderTest(unittest.TestCase):
 
             with (
                 self.subTest(missing=missing),
-                patch("setup.dokploy_plan.synthetic_env", omit),
+                patch("setup.compose_plan.synthetic_env", omit),
                 self.assertRaisesRegex(
                     plan.PlanError, "COMPOSE_CONFIG_FAILED"
                 ),

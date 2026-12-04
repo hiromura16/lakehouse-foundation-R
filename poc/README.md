@@ -1,4 +1,4 @@
-# Dokployで隔離PoCを試す
+# Docker Composeで隔離PoCを試す
 
 <!-- doc-purpose:start -->
 > **役割:** 本運用と分けた環境を作り、合成入力・集計と診断画面を試します。
@@ -16,7 +16,7 @@
 
 ## はじめて試す人へ
 
-PoCは、架空の原本が取り込まれて集計・監視で見えるまでを試す環境です。DokployでPoC専用のサービスを作ります。会社の実データ、通常の接続先、運用の資格情報は持ち込まず、この手順で作ったファイルだけを使います。公開済みの結果はGrafanaや集計画面から見られます。本当に使う環境の配備は [本運用の初回導入](../docs/setup/START.md) を開きます。
+PoCは、架空の原本が取り込まれて集計・監視で見えるまでを試す環境です。PoC専用のComposeプロジェクトを作ります。会社の実データ、通常の接続先、運用の資格情報は持ち込まず、この手順で作ったファイルだけを使います。公開済みの結果はGrafanaや集計画面から見られます。本当に使う環境の配備は [本運用の初回導入](../docs/setup/START.md) を開きます。
 
 | PoCで試すこと | 入口 |
 | --- | --- |
@@ -29,7 +29,7 @@ PoCは、架空の原本が取り込まれて集計・監視で見えるまで�
 
 ## 1. 専用の配置先を準備する
 
-構築担当者は、PoC用VMか同等の隔離環境を選びます。同じVMに配備する場合は、Dokployの **App Name**、公開ポート、landing、資格情報、Composeプロジェクトのボリュームを本運用と別に割り当ててください。会社VMへの到達や取り込み先の確認は [企業ネットワーク](../docs/setup/COMPANY.md) に従います。
+構築担当者は、PoC用VMか同等の隔離環境を選びます。同じVMに配備する場合は、Composeプロジェクト名、公開ポート、landing、資格情報、Composeプロジェクトのボリュームを本運用と別に割り当ててください。会社VMへの到達や取り込み先の確認は [企業ネットワーク](../docs/setup/COMPANY.md) に従います。
 
 PoCを実行するVMのcheckout直下で、専用の非公開設定と空のlandingを作ります。
 
@@ -45,27 +45,31 @@ printf "FOUNDATION_R_POC_LANDING_DIR='%s'\n" "$landing" >> "$site"
 
 `FOUNDATION_R_POC_LANDING_DIR` は、合成入力だけを受ける専用の絶対パスです。生成済みの `LANDING_DIR` も同じ場所を指します。 `site.env` は認証情報を含み、設定を作成したユーザーにだけ読み書きを許可します。同じPoCを再開する場合は、ここで作成したファイルを再利用します。
 
-## 2. DokployでPoCを配備する
+## 2. 専用プロジェクトに配備する
 
-1. **Projects → Create Service → Compose** でPoC専用のComposeサービスを作ります。 **General** でGitの対象ブランチとルートの `compose.yaml` を指定します。
-2. **Environment** で今回作った `site.env` を登録し、 **Create Environment File** を有効にします。共有VMではホストポートを変え、`LAKEHOUSE_BIND_IP` はループバックを使います。
-3. **Advanced → Run Command → Command** に下記を入力し、`POC_APP_NAME` を新しいサービスの **App Name** に置き換えます。
-4. **Deploy** 後、対象Composeの `catalog-migrate` の終了コード0と常駐11サービスのhealthyを確認します。PoCからアクセスできるのはそのVMのループバックです。別端末では許可されたSSH転送を使います。
-
-```text
-compose -p POC_APP_NAME --env-file .env -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml up -d --build --wait --wait-timeout 180
-```
-
-`poc/compose.yaml` でワーカーのビルド先を `poc` に変更し、PoC専用のlandingを読取専用でマウントします。 `poc/compose.diagnostics.yaml` は診断画面が必要なときだけ重ねます。合成ジョブだけを検証するときは先頭の2ファイルで起動できます。[Composeの合成順序](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/) · [DokployのCompose設定](https://docs.dokploy.com/docs/core/docker-compose)
-
-## 3. 合成入力と結果を照合する
-
-Dokployの **Docker → Containers** でPoCの `lakehouse` の **Terminal** を開きます。
+PoC用の配備先のcheckout直下で実行します。同じVMに本運用がある場合は、起動前に `site.env` で公開ポートを別に割り当て、`LAKEHOUSE_BIND_IP` はループバックに設定します。
 
 **Bash / Zsh共通**
 
 ```bash
-python -m native.api verify
+project="lakehouse-r-poc"
+poc_files=(-f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml)
+python3 setup/preflight.py --env-file "$site" -p "$project" "${poc_files[@]}"
+docker compose --env-file "$site" -p "$project" "${poc_files[@]}"   up -d --build --wait --wait-timeout 180
+docker compose --env-file "$site" -p "$project" "${poc_files[@]}" ps -a
+```
+
+`catalog-migrate` の終了コード0と、常駐11サービスのhealthyを確認します。 `poc/compose.yaml` が合成検証イメージを選び、`poc/compose.diagnostics.yaml` が診断画面を追加します。合成ジョブだけを試すときは先頭の2ファイルを選びます。別端末からは許可されたSSH転送を使います。[Composeファイルの合成](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/)
+
+## 3. 合成入力と結果を照合する
+
+手順2と同じ設定でPoCの検証を実行します。
+
+**Bash / Zsh共通**
+
+```bash
+docker compose --env-file "$site" -p "$project" "${poc_files[@]}" \
+  exec -T lakehouse python -m native.api verify
 ```
 
 合格は `ok: true`、11項目、初回の取込7ファイル、再取込0ファイルです。これは一回の検査専用の名前空間を使います。
@@ -79,13 +83,15 @@ python3 samples/generate-demo.py --output "$landing" \
   --seed 42 --orders 20 --days 7 --scenario edge
 ```
 
-同じPoCコンテナ端末で業務集計を発行します。
+同じPoCプロジェクトで業務集計を発行します。
 
 **Bash / Zsh共通**
 
 ```bash
-python -m native.api medallion
-python -m native.api gold factory_daily_production --limit 5
+docker compose --env-file "$site" -p "$project" "${poc_files[@]}" \
+  exec -T lakehouse python -m native.api medallion
+docker compose --env-file "$site" -p "$project" "${poc_files[@]}" \
+  exec -T lakehouse python -m native.api gold factory_daily_production --limit 5
 ```
 
 空のlandingからは `imported: 6`、`sql_statements: 14` になります。日次生産は2工場×7日の14行で、例のクエリは先頭5行を表示します。同じ入力を再処理すると新規0、`unchanged: true`、直前と同じ公開世代になります。

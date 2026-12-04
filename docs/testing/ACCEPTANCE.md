@@ -14,21 +14,21 @@
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-[隔離PoCの手順](../../poc/README.md) で作った専用Dokployサービスで、取得、起動、入力、業務集計、アクセス制御を順に確認します。合格した時点のGitコミット、DockerとComposeの版、入力名と実測結果を控えます。操作トークン、会社の接続先、実データは作業記録に貼り付けず、必要なら社内の許可された場所へ保管します。
+[隔離PoCの手順](../../poc/README.md) で作った専用Composeプロジェクトで、取得、起動、入力、業務集計、アクセス制御を順に確認します。合格した時点のGitコミット、DockerとComposeの版、入力名と実測結果を控えます。操作トークン、会社の接続先、実データは作業記録に貼り付けず、必要なら社内の許可された場所へ保管します。
 
 ## 初回の確認順
 
 | 段階 | 操作 | 合格条件 | 失敗したときに見る場所 |
 | --- | --- | --- | --- |
 | Git取得 | 会社VMから公開HTTPS URLの `git ls-remote` | `refs/heads/main` とコミットIDが返る | Gitのproxy、許可リスト、OSの信頼CA |
-| 配備前診断 | 実際のApp Nameと配備ファイルで `setup/preflight.py` を実行 | Compose、Engine、bind元、経路、IPAM、IPv4枠、公開ポートの診断が終了0。WARN・SKIPの確認事項を記録 | [診断結果の読み方](../setup/COMPANY.md#初回deployの前に配備先vmを診断する) |
-| 配置 | DokployのDeployとDeploymentsログ、対象サービスの状態を照合 | 標準の常駐9サービスと任意GUIがhealthy、`catalog-migrate` 終了0 | Docker daemonとBuildKitの通信、Composeログ |
-| 業務契約 | `python3 native/check_contracts.py`、Dokployのコンテナ端末で `verify` | 契約20ファイルとデータ製品の定義が一致。画像原本・型検査・集計など11項目。初回7ファイル、再実行0 | 検査名、`poc/compose.yaml` のビルド先、固定期待値、カタログとS3 |
+| 配備前診断 | 実際のComposeプロジェクト名と配備ファイルで `setup/preflight.py` を実行 | Compose、Engine、bind元、経路、IPAM、IPv4枠、公開ポートの診断が終了0。WARN・SKIPの確認事項を記録 | [診断結果の読み方](../setup/COMPANY.md#初回deployの前に配備先vmを診断する) |
+| 配置 | Composeの起動結果とコンテナログ、対象サービスの状態を照合 | 標準の常駐9サービスと任意GUIがhealthy、`catalog-migrate` 終了0 | Docker daemonとBuildKitの通信、Composeログ |
+| 業務契約 | `python3 native/check_contracts.py`、PoCのコンテナで `verify` | 契約20ファイルとデータ製品の定義が一致。画像原本・型検査・集計など11項目。初回7ファイル、再実行0 | 検査名、`poc/compose.yaml` のビルド先、固定期待値、カタログとS3 |
 | 業務処理 | 合成ファイルを生成し `medallion`、Gold参照 | 初回6ファイル、SQL14本。日次生産は2工場×7日。上限5で全14行中5行を返す | 完了印、ファイル名・列、Gold公開時刻 |
 | 再実行 | 入力を変えずに `medallion` とGold参照 | 新規0、`unchanged: true`。前回と同じ公開世代 | 入力の変更、変換の版、稼働中のwriter |
 | 画面・監視 | Grafana、任意GUIに接続 | 監視は標準9対象、GUI付き11対象、運用ツール付き13対象、両方付き15対象が正常。PoCの閲覧入口はループバックから開ける。公開した日次集計と公開世代を確認 | 各サービスの状態、ブラウザー接続経路、ゲートウェイ設定 |
 
-[Dokployからの初回導入](../setup/START.md) · [企業環境の疎通](../setup/COMPANY.md) · [障害対応](../operations/OPERATIONS.md)
+[Docker Composeでの初回導入](../setup/START.md) · [企業環境の疎通](../setup/COMPANY.md) · [障害対応](../operations/OPERATIONS.md)
 
 ## 自動試験で確かめる境界
 
@@ -68,7 +68,7 @@
 配備前診断7項目、常駐9サービス、監視9対象と受入11項目が通りました。
 合成6ファイルからSQL14文で日次生産14行を公開し、同じ入力の再実行は
 追加0ファイルでした。公開世代が参照するS3オブジェクト85件も照合しました。
-会社のDokploy画面で実際のプロキシとCAを使うときは、同じ各段階で実測を
+会社VMで実際のプロキシとCAを使うときは、同じ各段階で実測を
 記録してください。
 [GitHub Actionsの実行結果一覧](https://github.com/hiromura16/lakehouse-foundation-R/actions)
 
@@ -94,7 +94,7 @@ Iceberg Silverの日本語名2件と周期の `DECIMAL(18,3)`、固定の指図�
 
 ## 実データへ移る前に
 
-会社のネットワークでGit・イメージ・Python依存の取得を確認し、Dokploy運用では実ホストのログと接続を確認します。実SQL ServerやKafkaを接続する場合は読取権限、証明書チェーン、保持期間と更新・取消の業務上の意味を担当者と照合します。バックアップは別環境に復元し、同じGold公開世代と原本hashを確認します。合成の試験結果は会社の実データ品質、バックアップ復元、長期運転・高負荷時の結果を含みません。[復元と運用](../operations/OPERATIONS.md)
+会社のネットワークでGit・イメージ・Python依存の取得を確認し、Compose運用では実ホストのログと接続を確認します。実SQL ServerやKafkaを接続する場合は読取権限、証明書チェーン、保持期間と更新・取消の業務上の意味を担当者と照合します。バックアップは別環境に復元し、同じGold公開世代と原本hashを確認します。合成の試験結果は会社の実データ品質、バックアップ復元、長期運転・高負荷時の結果を含みません。[復元と運用](../operations/OPERATIONS.md)
 
 ## 運用ツールの追加構成を受け入れる
 

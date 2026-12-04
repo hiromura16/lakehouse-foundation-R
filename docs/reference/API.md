@@ -89,13 +89,16 @@ SQLバッチを反映するときのJSONは次の形です。[PostgreSQLのス�
 {"action":"sql-load","batch_id":"<抽出結果のSHA-256>","observed_at":"2026-01-05T12:00:00.0000000Z"}
 ```
 
-Dokployでは `lakehouse` のTerminalから、`job.json` に記録された内容IDと
+対象Composeの `exec -T lakehouse` を使い、`job.json` に記録された内容IDと
 観測時刻を指定します。CLIはコンテナ内にある操作トークンを使います。
 
 **Bash / Zsh共通**
 
 ```bash
-python -m native.api sql-load --batch-id "$batch_id" --observed-at "$observed_at"
+site="$HOME/.config/lakehouse-foundation-r/site.env"
+project="lakehouse-r"
+docker compose --env-file "$site" -p "$project" -f compose.yaml \
+  exec -T lakehouse python -m native.api sql-load --batch-id "$batch_id" --observed-at "$observed_at"
 ```
 
 大容量原本の保全は操作用トークンを使い、事前に専用受け渡し領域で確定した

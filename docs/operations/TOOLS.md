@@ -38,7 +38,7 @@ InfluxDBの測定点は時系列の調査用データです。業務集計の公
 
 旧n8nが稼働している環境では、**Foundation Rを更新する前に**、切替時間と保全先を決めます。新しいComposeは既存のDBとボリュームを移管先へコピーしません。利用履歴や資格情報がある環境では、次の順に確認します。
 
-1. Dokployの自動デプロイを使っている場合は切替まで一時停止します。Webhookの入口と新規のスケジュール実行を止め、公開中のフロー、実行中の処理、待機中の実行を記録します。実行中の処理を完了させ、待機中の実行を引き継ぐか終了するかを決めてから旧n8nを停止します。DBはバックアップが終わるまで参照できる状態にします。
+1. 自動更新がある場合は切替まで一時停止します。Webhookの入口と新規のスケジュール実行を止め、公開中のフロー、実行中の処理、待機中の実行を記録します。実行中の処理を完了させ、待機中の実行を引き継ぐか終了するかを決めてから旧n8nを停止します。DBはバックアップが終わるまで参照できる状態にします。
 2. 同じ停止点から専用PostgreSQL（旧 `tools-db`）の論理バックアップ、n8nのユーザーディレクトリ（旧 `tools-n8n`）、旧 `TOOLS_N8N_KEY` の実値、外部にある実行データ・カスタムノードを保全します。Compose、環境設定、Webhookの公開設定も変更前の版と関連付けます。バックアップと鍵は認可された別の保管先に置きます。CLIのワークフロー書き出しだけでは実行履歴や利用者、インスタンス設定を復元できません。
 3. 移管先の別Composeプロジェクトに空のDBと空のボリュームを用意し、DBとユーザーディレクトリを復元します。移管先に運用中のデータがある場合は、その環境への上書きを避け、別環境で復元と統合方法を確認します。旧暗号鍵と同じ値を移管先の `N8N_ENCRYPTION_KEY` に設定します。復元した公開済みフローや待機中の実行が本番へ接続しないよう、入出力経路を隔離してから起動します。ログイン、資格情報での検証用接続、ワークフロー、履歴、合成Webhookの応答を確かめます。
 4. 旧ネットワーク内の `http://lakehouse:8080` を参照するフローは、用途の権限に合う承認済みの接続先に切り替え、合成データで再試験します。Gold参照のフローは認証付き読取入口を使います。Webhook、OAuthコールバック、TLS終端を確認し、旧・新の片方だけが入力と定期実行を受ける状態で切り替えます。
@@ -48,7 +48,7 @@ InfluxDBの測定点は時系列の調査用データです。業務集計の公
 
 ## 起動する
 
-配備先VMのPythonで追加ツールの秘密ファイルを初回だけ生成し、DokployまたはDocker Composeで配備します。閲覧を併用するときは [GUIの接続経路](GUI.md) を確認します。
+配備先VMのPythonで追加ツールの秘密ファイルを初回だけ生成し、Docker Composeで配備します。閲覧を併用するときは [GUIの接続経路](GUI.md) を確認します。
 
 **Bash / Zsh共通**
 
@@ -58,7 +58,7 @@ tools="$HOME/.config/lakehouse-foundation-r/tools"
 python3 setup/initialize_tools.py --directory "$tools"
 ```
 
-Dokployでは `tools.env` の内容を同じComposeの **Environment** へ登録します。[会社VMの追加構成](../setup/COMPANY.md#追加のcompose構成を有効にする) に従い、**Run Command** に `-f deploy/operations/compose.tools.yaml` を追加してDeployを実行します。閲覧も使う場合は `-f deploy/operations/compose.gui.yaml` をその手前に置きます。初回にOpenObserveを設定するまでは転送用プロファイルを指定しません。
+`tools.env` は `site.env` の次に `--env-file` で指定します。[会社VMの追加構成](../setup/COMPANY.md#追加のcompose構成を有効にする) に従い、Composeコマンドに `-f deploy/operations/compose.tools.yaml` を追加して起動します。閲覧も使う場合は `-f deploy/operations/compose.gui.yaml` をその手前に置きます。初回にOpenObserveを設定するまでは転送用プロファイルを指定しません。
 
 端末から直接Composeを起動する専用の検証環境では、`project` を同じプロジェクト名に統一します。検証の最初に `compose_files` へ実際に使う追加Composeファイルをすべて並べ、以後の例でも同じ配列を使います。閲覧やVM監視を使う場合は、それぞれ `-f deploy/operations/compose.gui.yaml` や `-f deploy/monitoring/compose.host-metrics.yaml` を加えます。
 
@@ -75,7 +75,7 @@ docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
 
 ポータルは `http://localhost:18506/`、Explorerは `http://localhost:18509/` です。PoCの入口は既定でループバックからそのまま開けます。OpenObserveは `tools.env` の `TOOLS_OBSERVE_USER` と `TOOLS_OBSERVE_PASSWORD` を使います。
 
-ホストのポートは `TOOLS_PORT`、`TOOLS_OBSERVE_PORT`、`TOOLS_EXPLORER_PORT`、`TOOLS_INFLUX_PORT` で変更できます。OpenObserveの準備・検査とInfluxDBの合成入力のCLIには、変更後のポートを `--port` で渡します。ポータルの接続先URLは、開いているホスト名と構成で指定したポートを使います。[Dokployの配置手順](../setup/COMPANY.md)
+ホストのポートは `TOOLS_PORT`、`TOOLS_OBSERVE_PORT`、`TOOLS_EXPLORER_PORT`、`TOOLS_INFLUX_PORT` で変更できます。OpenObserveの準備・検査とInfluxDBの合成入力のCLIには、変更後のポートを `--port` で渡します。ポータルの接続先URLは、開いているホスト名と構成で指定したポートを使います。[Composeの配置手順](../setup/COMPANY.md)
 
 ## OpenObserveに監視メトリクスを送る
 
@@ -107,7 +107,7 @@ docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
 python3 -m setup.configure_openobserve --directory "$tools" --port 18508
 ```
 
-Dokployでは **Run Command** に `--profile tools-metrics` を `up` の前に追加し、同じComposeを再配備します。端末から直接起動した検証環境では、同じ `project`・環境ファイル・追加Composeファイルで転送を有効にします。
+Composeコマンドに `--profile tools-metrics` を `up` の前に追加し、同じComposeを再配備します。端末から直接起動した検証環境では、同じ `project`・環境ファイル・追加Composeファイルで転送を有効にします。
 
 **Bash / Zsh共通**
 
@@ -121,7 +121,7 @@ docker compose -p "$project" --env-file "$site" --env-file "$tools/tools.env" \
   "${compose_files[@]}" --profile tools-metrics up -d --wait
 ```
 
-Dokployの **Docker → Containers** に表示される `observe-forwarder` が
+`docker compose ps` に表示される `observe-forwarder` が
 healthyになると、転送用Agentの受付準備が完了しています。
 OpenObserveへの到着は受信側で確認します。
 [Prometheusのreadiness](https://prometheus.io/docs/prometheus/latest/management_api/#readiness-check)

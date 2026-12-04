@@ -6,11 +6,11 @@ import json
 import unittest
 from pathlib import Path
 
-from setup import dokploy_assessment as assessment
+from setup import compose_assessment as assessment
 
 SAMPLE = (
     Path(__file__).resolve().parents[1]
-    / "examples/dokploy/operator-assessment.synthetic.json"
+    / "examples/deployment/operator-assessment.synthetic.json"
 )
 
 

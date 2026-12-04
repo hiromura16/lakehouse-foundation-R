@@ -45,8 +45,8 @@ ssh -N -o ExitOnForwardFailure=yes \
 
 | 状況 | 見る場所 | 合格の目安 |
 | --- | --- | --- |
-| カタログの初期化 | Dokployの `catalog-migrate` | 実行が終了してコード0 |
-| OpenObserveへの転送 | Dokployの `observe-forwarder` とOpenObserve | 転送を選んだ環境でAgentがhealthy、対象の時系列に最新の点が入る |
+| カタログの初期化 | Composeの `catalog-migrate` | 実行が終了してコード0 |
+| OpenObserveへの転送 | Composeの `observe-forwarder` とOpenObserve | 転送を選んだ環境でAgentがhealthy、対象の時系列に最新の点が入る |
 | CDCの進み具合 | 認証付きのCDC状態API | `ready: true`、`blocked: false`、会社が決めた遅延以内 |
 | Cloudflareのトンネルと公開用Gold | Zero Trustのトンネル状態と承認済みクライアントのHTTPS | トンネルが接続し、承認済み世代を取得。無認証の要求は拒否 |
 
@@ -94,7 +94,7 @@ Blackbox Exporterは書込側の疎通と内部の監視専用ネットワーク
 **Bash / Zsh共通**
 
 ```bash
-project="APP_NAME_FROM_HEADER"
+project="lakehouse-r"
 docker compose -p "$project" --env-file "$site" up -d --build --force-recreate --no-deps blackbox prometheus grafana health-relay
 docker compose -p "$project" --env-file "$site" exec -T prometheus \
   promtool check config /etc/prometheus/prometheus.yml
@@ -102,9 +102,9 @@ docker compose -p "$project" --env-file "$site" exec -T blackbox \
   /bin/blackbox_exporter --config.file=/etc/blackbox/blackbox.yml --config.check
 ```
 
-例は標準構成です。`project` は起動時のプロジェクト名、`site` は環境ファイルのパスです。閲覧や運用ツールを有効にしている場合は、起動時と同じ順番で追加の `-f`、環境ファイル、プロファイルを指定します。Dokploy管理の構成で設定変更を反映するには、次の段落に従います。
+例は標準構成です。`project` は起動時のプロジェクト名、`site` は環境ファイルのパスです。閲覧や運用ツールを有効にしている場合は、起動時と同じ順番で追加の `-f`、環境ファイル、プロファイルを指定します。
 
-Dokployでは変更をGitへ保存し、対象Composeを再配備します。公開設定はビルド時に読み取り権限を固定してイメージへ組み込みます。Dokployの標準Deployはビルドも実行します。[Advanced → Run Command](../setup/COMPANY.md) でカスタムコマンドを使う場合も `--build` を含め、Grafana・Prometheus・Blackboxがhealthyになったことを確認します。GrafanaのUIで試作したパネルはClassic JSONへexportし、`runtime.json` を更新します。配布したダッシュボードは `uid` を維持し、起動時にファイルからプロビジョニングします。GrafanaのUIからの永続上書きは無効です。配信が必要な場合は、次の任意構成を選びます。
+変更をGitへ保存し、配備先VMで対象Composeを更新します。公開設定はビルド時に読み取り権限を固定してイメージへ組み込みます。更新時は `--build` を含め、Grafana・Prometheus・Blackboxがhealthyになったことを確認します。GrafanaのUIで試作したパネルはClassic JSONへexportし、`runtime.json` を更新します。配布したダッシュボードは `uid` を維持し、起動時にファイルからプロビジョニングします。GrafanaのUIからの永続上書きは無効です。配信が必要な場合は、次の任意構成を選びます。
 
 [Grafana公式Provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/) · [Prometheus file discovery](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#file_sd_config) · [Blackbox Exporterの設定パターン](https://prometheus.io/docs/guides/multi-target-exporter/)
 
@@ -114,7 +114,7 @@ Prometheusが異常を検知し、Alertmanagerが通知のグループ化、抑�
 [Alertmanager v0.35.1](https://github.com/prometheus/alertmanager/releases/tag/v0.35.1) は
 Go製で、[Apache-2.0](https://github.com/prometheus/alertmanager/blob/v0.35.1/LICENSE) です。
 
-1. Dokployで対象Composeの **Advanced → Run Command → Command** を開きます。
+1. 配備先VMで起動時と同じComposeコマンドを使います。
    `-f compose.yaml` の後ろ、`up` の前に `-f deploy/monitoring/compose.alerting.yaml` を追加します。
    閲覧や運用ツールを有効にしているときは、使っている追加ファイルも残します。
 2. 同じComposeを再配備し、`prometheus` と `alertmanager` がhealthyになることを
@@ -125,11 +125,11 @@ Go製で、[Apache-2.0](https://github.com/prometheus/alertmanager/blob/v0.35.1/
    送信エラー、`alertmanager_notifications_failed_total` は受信先への送信エラーです。
    宛先の設定後に、両方の指標と試験通知を確認します。
 
-標準構成だけに通知を追加する場合のDokploy用例です。`APP_NAME_FROM_HEADER` は
-対象サービスの実際のApp Nameに置き換えます。
+標準構成だけに通知を追加する場合のComposeの実行例です。`lakehouse-r` は
+対象サービスの実際のComposeプロジェクト名に置き換えます。
 
 ```text
-compose -p APP_NAME_FROM_HEADER --env-file .env -f compose.yaml -f deploy/monitoring/compose.alerting.yaml up -d --build --wait --wait-timeout 180 --remove-orphans
+docker compose -p "$project" --env-file "$site" -f compose.yaml -f deploy/monitoring/compose.alerting.yaml up -d --build --wait --wait-timeout 180
 ```
 
 既定の [alertmanager.yml](../../monitoring/core/alertmanager.yml) は通知先なしで
@@ -158,7 +158,7 @@ receivers:
 設定をGitで更新して再配備します。Alertmanagerのポートはホストに公開せず、
 コンテナ端末から次を実行できます。名前付きボリューム `alertmanager` は
 サイレンスと通知状態を保持します。廃止するときは追加Composeファイルを外し、
-同じApp Nameの標準コマンドで `--build --remove-orphans` を付けて再配備します。
+同じプロジェクト名のComposeコマンドで `--build` を付けて更新します。
 履歴のボリュームを削除する場合は、保全の要否を確認します。
 
 **Bash / Zsh共通**

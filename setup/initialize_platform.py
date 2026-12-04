@@ -13,7 +13,7 @@ def initialize(output: Path, landing: Path) -> None:
     ホスト側の書込み元は原本とSHA-256完了印を別々に確定する。
     既存環境を再開する場合は、同じ設定ファイルを引き継ぐ。
 
-    output は Dokploy に登録する環境設定ファイルの絶対パスです。
+    output は Composeへ渡す環境設定ファイルの絶対パスです。
     landing は入力アプリが書き、基盤が読み取るフォルダーの絶対パスです。
     完了時は None を返します。既存の output は上書きせずエラーにします。
     """
@@ -61,7 +61,7 @@ def main() -> None:
         "--output",
         type=Path,
         default=config / "site.env",
-        help="Dokployに登録する非公開設定の新規ファイル。絶対パスを指定します。",
+        help="--env-file へ渡す非公開設定の絶対パス。",
     )
     parser.add_argument(
         "--landing",
