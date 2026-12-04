@@ -752,6 +752,26 @@
         "docs/native/TOOLS.md"
       ],
       "status": "reference"
+    },
+    {
+      "path": "docs/reviews/updates-2026-12-04.md",
+      "title": "2026年12月4日 Foundation Rの更新記録",
+      "purpose": "文書の一括出力とCDC短期PoCの変更、検証結果、残っている受入を記録する。",
+      "audience": [
+        "開発・設計担当",
+        "基盤構築担当",
+        "運用担当"
+      ],
+      "when_to_use": "12月4日の変更やCDC短期PoCの受入状況を確認するとき。",
+      "category": "06 開発・レビュー",
+      "prerequisites": [
+        "docs/reviews/updates-2026-12-03.md"
+      ],
+      "next": [
+        "docs/native/CI.md",
+        "docs/reviews/cdc-infrastructure.md"
+      ],
+      "status": "reference"
     }
   ]
 }
