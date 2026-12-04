@@ -19,9 +19,12 @@ PROBE_FILES = (
     "scripts/cdc_infrastructure_local.py",
     "scripts/cdc_infrastructure_records.py",
     "scripts/cdc_sql_contract.py",
+    "scripts/cdc_table_config.py",
+    "scripts/cdc_topic_layout.py",
     "compose.cdc.infrastructure.yaml",
     "compose.cdc.infrastructure.verified-tls.yaml",
     "medallion/sources.json",
+    "config/examples/cdc-legacy-demo-map.json",
     "infra/cdc-infrastructure/private-sql-check.sh",
 )
 FIXED_FAILURES = frozenset(
@@ -161,6 +164,7 @@ def probe(settings, environment):
                     str(sources / "scripts/cdc_infrastructure.py"),
                     "--env-file",
                     str(env_file),
+                    "--legacy-demo",
                     *args,
                 )
             )

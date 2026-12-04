@@ -19,6 +19,8 @@
 従来のRedpanda受入、実データの取り込み先、配備設定は変更しません。
 本手順では社内サーバー、既設のDokploy App、registry、SQL Serverへ接続しません。
 
+対象表の選択と追加を試す手順は [CDC対象テーブルの設定](../configuration.md) にまとめています。
+
 ## 起動前に止める条件
 
 * 段階2の[専用SQL契約](cdc-self-contained-design.md)を同じDBと設置IDで読み取り
@@ -201,7 +203,7 @@ digestまたはOCI receiptが指定されているときは、`--local-poc` が�
    `foundation-r-cdc-infra-kafka:main-<HEADの先頭12桁>` と
    `foundation-r-cdc-infra-connect:main-<同じ12桁>` を設定します。
    `latest` や `candidate` は認めません。
-2. `scripts/cdc_infrastructure.py --env-file "$site" --local-poc plan` を実行します。
+2. `scripts/cdc_infrastructure.py --env-file "$site" --legacy-demo --local-poc plan` を実行します。
    ローカルUnixソケットのDockerにある両イメージが `linux/amd64` であることを要求します。
    Connectは起動前の静的検査で、SQL Server Connectorクラスが固定JARにあることと、
    プラグイン領域にOracle Connector・Apicurioのクラスがないことを確認します。

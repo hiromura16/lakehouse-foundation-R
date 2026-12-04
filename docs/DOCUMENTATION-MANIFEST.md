@@ -66,6 +66,7 @@
 
 | 文書 | 何のために読むか | 読むタイミング | 区分 |
 | --- | --- | --- | --- |
+| [CDC対象テーブルの設定と初期化（検証中）](<configuration.md>) | 外部JSONでCDC対象表を選び、既存のトピックと変更位置を保ちながら追加を検証する。 | 対象表を設定で指定し、隔離環境で選択や追加を試すとき。 | reference |
 | [オンプレとCloudflareをつなぐ](<native/CLOUDFLARE.md>) | Cloudflare TunnelとAccessで承認済みGoldを読み取る経路を配備します。 | オンプレの業務集計を拠点外の承認済みアプリへ提供するとき。 | active |
 
 ### 05 運用・検証
@@ -143,6 +144,7 @@
 | --- | --- |
 | [Lakehouse Foundation R](<../README.md>) | JVMを使わない標準構成と会社VMでのDokploy配備の入口を確認します。 |
 | [目的・読者から探す文書マニフェスト](<DOCUMENTATION-MANIFEST.md>) | 公開Markdown全件の固有の目的・読者・読む時点を、目的別と読者別に引く。 |
+| [CDC対象テーブルの設定と初期化（検証中）](<configuration.md>) | 外部JSONでCDC対象表を選び、既存のトピックと変更位置を保ちながら追加を検証する。 |
 | [会社VMの受入手順と合格条件](<native/ACCEPTANCE.md>) | 導入後の検査を観測できる合格条件と照合します。 |
 | [認証付きAPIとLangChain](<native/API.md>) | 固定API操作とスナップショットを根拠にしたLangChain利用を確認します。 |
 | [アーキテクチャと業務契約](<native/ARCHITECTURE.md>) | コンポーネントの役割と採用理由、業務契約と公開世代を確認します。 |
@@ -193,6 +195,7 @@
 | 文書 | 目的 |
 | --- | --- |
 | [目的・読者から探す文書マニフェスト](<DOCUMENTATION-MANIFEST.md>) | 公開Markdown全件の固有の目的・読者・読む時点を、目的別と読者別に引く。 |
+| [CDC対象テーブルの設定と初期化（検証中）](<configuration.md>) | 外部JSONでCDC対象表を選び、既存のトピックと変更位置を保ちながら追加を検証する。 |
 | [標準CDCのRawから隔離復元する](<native/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。 |
 | [GitHub Actionsの検査一覧と使い方](<native/CI.md>) | 変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。 |
 | [オンプレとCloudflareをつなぐ](<native/CLOUDFLARE.md>) | Cloudflare TunnelとAccessで承認済みGoldを読み取る経路を配備します。 |
@@ -221,6 +224,7 @@
 | --- | --- |
 | [変更する人のための読みやすさと検証規約](<../CONTRIBUTING.md>) | 読みやすいコード・コメント・CLI説明と、専用uv環境での品質検査規約を揃える。 |
 | [目的・読者から探す文書マニフェスト](<DOCUMENTATION-MANIFEST.md>) | 公開Markdown全件の固有の目的・読者・読む時点を、目的別と読者別に引く。 |
+| [CDC対象テーブルの設定と初期化（検証中）](<configuration.md>) | 外部JSONでCDC対象表を選び、既存のトピックと変更位置を保ちながら追加を検証する。 |
 | [GitHub Actionsの検査一覧と使い方](<native/CI.md>) | 変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。 |
 | [ネイティブ処理系の比較試験](<native/EVALUATION.md>) | Sail、RisingWave、GreptimeDB、DataFusion、Ballista、Cometを合成データで起動・検証します。 |
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<native/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |

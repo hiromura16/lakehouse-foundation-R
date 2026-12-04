@@ -214,6 +214,7 @@ class LocalCliTest(unittest.TestCase):
             "cdc_infrastructure.py",
             "--env-file",
             str(self.env),
+            "--legacy-demo",
             *options,
             operation,
         ]
@@ -318,6 +319,7 @@ class LocalCliTest(unittest.TestCase):
                 "cdc_infrastructure.py",
                 "--env-file",
                 str(self.env),
+                "--legacy-demo",
                 "--local-poc",
                 *options,
                 "plan",

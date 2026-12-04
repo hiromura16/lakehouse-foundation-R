@@ -772,6 +772,25 @@
         "docs/reviews/cdc-infrastructure.md"
       ],
       "status": "reference"
+    },
+    {
+      "path": "docs/configuration.md",
+      "title": "CDC対象テーブルの設定と初期化（検証中）",
+      "purpose": "外部JSONでCDC対象表を選び、既存のトピックと変更位置を保ちながら追加を検証する。",
+      "audience": [
+        "基盤構築担当",
+        "開発・設計担当",
+        "運用担当"
+      ],
+      "when_to_use": "対象表を設定で指定し、隔離環境で選択や追加を試すとき。",
+      "category": "04 配備・接続",
+      "prerequisites": [
+        "docs/reviews/cdc-infrastructure.md"
+      ],
+      "next": [
+        "docs/native/CI.md"
+      ],
+      "status": "reference"
     }
   ]
 }

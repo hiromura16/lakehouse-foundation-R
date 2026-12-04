@@ -11,6 +11,16 @@ on:  # yamllint disable-line rule:truthy
       - infra/cdc-infrastructure/**
       - scripts/cdc_infrastructure*.py
       - scripts/cdc_sql_contract.py
+      - scripts/cdc_table_config.py
+      - scripts/cdc_topic_layout.py
+      - config/schema/cdc-tables-v1.schema.json
+      - config/examples/cdc-tables-*.json
+      - config/examples/cdc-legacy-demo-map.json
+      - tests/test_cdc_table_config.py
+      - tests/test_cdc_topic_layout.py
+      - tests/test_cdc_topic_reconciliation.py
+      - tests/test_cdc_observe_selection.py
+      - tests/test_cdc_selection_update.py
       - tests/test_cdc_infrastructure*.py
       - tests/test_cdc_host_uid_probe.py
       - tests/integration/sqlserver/**
@@ -47,7 +57,7 @@ jobs:
     name: isolated (${{ inputs.suite || 'smoke' }})
     runs-on: ubuntu-26.04
     # 通常のPoC疎通は短い上限で止め、明示した完全受入には実測に応じた枠を使う。
-    timeout-minutes: ${{ startsWith(inputs.suite, 'full-') && 60 || 15 }}
+    timeout-minutes: ${{ startsWith(inputs.suite, 'full-') && 60 || 25 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -183,19 +193,34 @@ jobs:
           fi
           scratch=$(mktemp -d "$RUNNER_TEMP/cdc-sql-${mode}.XXXXXXXX")
           printf 'CDC_INFRA_MODE_START=%s\n' "$mode"
-          if [[ "$(id -u)" == 1001 ]]; then
-            TMPDIR="$scratch" CDC_INFRA_FIXTURE_TLS="$mode" CDC_INFRA_FIXTURE_SCOPE="$scope" \
-              bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
-          else
-            # UIDが異なる使い捨てランナーでは、必要な環境値だけを引き継ぐ。
-            sudo -n env -i PATH="$PATH" HOME="$HOME" \
-              GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
-              RUNNER_OS="$RUNNER_OS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
-              GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
-              GITHUB_REF="$GITHUB_REF" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
-              TMPDIR="$scratch" CDC_INFRA_FIXTURE_TLS="$mode" CDC_INFRA_FIXTURE_SCOPE="$scope" \
-              CDC_INFRA_ARCHIVES_DIR="$CDC_INFRA_ARCHIVES_DIR" \
-              bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
+          run_fixture() {
+            local fixture_scope="$1"
+            if [[ "$(id -u)" == 1001 ]]; then
+              TMPDIR="$scratch" CDC_INFRA_FIXTURE_TLS="$mode" CDC_INFRA_FIXTURE_SCOPE="$fixture_scope" \
+                bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
+            else
+              # UIDが異なる使い捨てランナーでは、必要な環境値だけを引き継ぐ。
+              sudo -n env -i PATH="$PATH" HOME="$HOME" \
+                GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+                RUNNER_OS="$RUNNER_OS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+                GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
+                GITHUB_REF="$GITHUB_REF" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
+                TMPDIR="$scratch" CDC_INFRA_FIXTURE_TLS="$mode" CDC_INFRA_FIXTURE_SCOPE="$fixture_scope" \
+                CDC_INFRA_ARCHIVES_DIR="$CDC_INFRA_ARCHIVES_DIR" \
+                bash tests/integration/sqlserver/run.sh --cdc-infrastructure "$runner/bin/python"
+            fi
+          }
+          run_fixture "$scope"
+          if [[ "$scope" == smoke ]]; then
+            if ! require_clean_scope; then
+              printf 'CDC_INFRA_SCOPE_NOT_EMPTY=%s:after\n' "$mode" >&2
+              exit 1
+            fi
+            if ! isolated_oci_aliases before; then
+              printf 'CDC_INFRA_OCI_ALIAS_SCOPE_FAILED=%s:after\n' "$mode" >&2
+              exit 1
+            fi
+            run_fixture table-selection
           fi
           if ! rmdir -- "$scratch" || ! require_clean_scope; then
             printf 'CDC_INFRA_SCOPE_NOT_EMPTY=%s:after\n' "$mode" >&2

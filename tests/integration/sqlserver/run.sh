@@ -61,7 +61,7 @@ if [[ "$mode" == cdc-infrastructure ]]; then
   tls_mode="${CDC_INFRA_FIXTURE_TLS:-verified}"
   scope="${CDC_INFRA_FIXTURE_SCOPE:-full}"
   case "$scope:$tls_mode" in
-    smoke:poc|full:verified|full:poc) ;;
+    smoke:poc|full:verified|full:poc|table-selection:poc|table-selection:verified) ;;
     *) echo 'CDC_INFRA_BAD_SCOPE' >&2; exit 1 ;;
   esac
 fi
@@ -136,14 +136,20 @@ if [[ ! "$binding" =~ ^127\.0\.0\.1:([1-9][0-9]*)$ ]]; then
   exit 1
 fi
 if [[ "$mode" == cdc-infrastructure ]]; then
+  entry=cdc_infrastructure_acceptance.py
+  extra=("$scope")
+  if [[ "$scope" == table-selection ]]; then
+    entry=cdc_table_selection_acceptance.py
+    extra=()
+  fi
   env -i PATH="$PATH" HOME="$stage" \
     GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
     RUNNER_OS="$RUNNER_OS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
     GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
     GITHUB_REF="$GITHUB_REF" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
     CDC_INFRA_ARCHIVES_DIR="${CDC_INFRA_ARCHIVES_DIR:?CDC_INFRA_ARCHIVES_REQUIRED}" \
-    "$check_python" "$fixture/cdc_infrastructure_acceptance.py" \
-    "$stage" "${BASH_REMATCH[1]}" "$site" "$tls_mode" "$scope"
+    "$check_python" "$fixture/$entry" \
+    "$stage" "${BASH_REMATCH[1]}" "$site" "$tls_mode" "${extra[@]}"
   exit 0
 fi
 entry=acceptance.py

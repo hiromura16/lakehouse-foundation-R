@@ -641,6 +641,7 @@ class Runtime:
                 ),
                 "--env-file",
                 str(self.private),
+                "--legacy-demo",
                 *options,
                 action,
             ),

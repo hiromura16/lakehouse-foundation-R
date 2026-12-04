@@ -18,6 +18,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import cdc_infrastructure as stage  # noqa: E402
 from cdc_infrastructure_images import OCI_MANIFEST, local_tag  # noqa: E402
+from cdc_sql_contract import SCHEMA, TABLES  # noqa: E402
 
 
 def synthetic_value():
@@ -761,7 +762,13 @@ class RuntimeChecks(unittest.TestCase):
             patch.object(
                 sys,
                 "argv",
-                ["cdc_infrastructure.py", "--env-file", "mock", "plan"],
+                [
+                    "cdc_infrastructure.py",
+                    "--env-file",
+                    "mock",
+                    "--legacy-demo",
+                    "plan",
+                ],
             ),
             patch.object(stage, "call") as command,
             redirect_stdout(io.StringIO()) as output,
@@ -946,13 +953,19 @@ class OperatorProofTests(unittest.TestCase):
         """DB省略名・日数を継承したconfig topicは受理しない。"""
         mapping = stage.sequence_map("synthetic")
         names = {
-            f"{stage.PREFIX}.synthetic.{stage.SCHEMA}.{table}"
-            for table in stage.TABLES
+            f"{stage.PREFIX}.synthetic.{SCHEMA}.{table}" for table in TABLES
         }
         self.assertEqual(mapping.keys(), names)
         self.assertEqual(
             {entry["target_table"] for entry in mapping.values()},
-            set(stage.TARGET_TABLES.values()),
+            {
+                "erp_products",
+                "erp_work_orders",
+                "erp_sales_orders",
+                "erp_shipments",
+                "mes_events",
+                "mes_downtime",
+            },
         )
         runtime = Mock()
         name = stage.PREFIX + "-connect-config"
@@ -1048,7 +1061,9 @@ class OperatorProofTests(unittest.TestCase):
             patch.object(stage, "Runtime") as runtime,
             patch.object(stage, "register") as register,
             patch.object(
-                sys, "argv", ["stage", "--env-file", "/example", "check"]
+                sys,
+                "argv",
+                ["stage", "--env-file", "/example", "--legacy-demo", "check"],
             ),
             redirect_stderr(io.StringIO()) as error,
         ):

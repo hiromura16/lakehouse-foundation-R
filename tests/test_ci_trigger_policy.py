@@ -360,7 +360,7 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", job["if"])
         self.assertEqual(
             job["timeout-minutes"],
-            "${{ startsWith(inputs.suite, 'full-') && 60 || 15 }}",
+            "${{ startsWith(inputs.suite, 'full-') && 60 || 25 }}",
         )
         self.assertNotIn("strategy", job)
         self.assertNotIn("continue-on-error", job)
@@ -385,7 +385,7 @@ class TriggerBoundaryTest(unittest.TestCase):
         )
 
     def test_requested_cdc_scope_rejects_failure_or_residual_state(self):
-        """実ワークフローで指定した受入だけが一度動くことを確認する。"""
+        """短縮受入だけが選択拡張試験を続け、失敗時は停止する。"""
         steps = definition("cdc-infrastructure")["jobs"]["isolated"]["steps"]
         run = next(
             s["run"]
@@ -393,7 +393,12 @@ class TriggerBoundaryTest(unittest.TestCase):
             if "run.sh --cdc-infrastructure" in s.get("run", "")
         )
         for suite, case, expected in (
-            ("smoke", "ok", [("poc", "smoke")]),
+            ("smoke", "ok", [("poc", "smoke"), ("poc", "table-selection")]),
+            (
+                "smoke",
+                "table-selection-failed",
+                [("poc", "smoke"), ("poc", "table-selection")],
+            ),
             ("full-verified", "ok", [("verified", "full")]),
             ("full-poc", "ok", [("poc", "full")]),
             ("invalid", "invalid-suite", []),
@@ -448,6 +453,9 @@ class TriggerBoundaryTest(unittest.TestCase):
                     '"$CDC_INFRA_FIXTURE_SCOPE" "$TMPDIR" '
                     '>> "$RUNNER_TEMP/modes"\n'
                     '[[ "$CASE" != failed ]] || exit 19\n'
+                    'if [[ "$CASE" == table-selection-failed && '
+                    '"$CDC_INFRA_FIXTURE_SCOPE" == table-selection ]]; '
+                    "then exit 19; fi\n"
                     'if [[ "$CASE" == residual ]]; '
                     'then touch "$RUNNER_TEMP/residual"; fi\n'
                     'if [[ "$CDC_INFRA_FIXTURE_SCOPE" == full || '
