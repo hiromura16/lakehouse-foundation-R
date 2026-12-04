@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 from tarfile import TarError
 
+import cdc_infrastructure_local as local_images
 from cdc_infrastructure_images import (
     CDC_INFRA_NAMESPACE,
     CDC_INFRA_PROJECT,
@@ -392,7 +393,7 @@ def archive_selection(path):
     return selected
 
 
-def image_selection(values, environment, *, offline=None):
+def image_selection(values, environment, *, offline=None, local_poc=False):
     """管理registry、承認済みOCI、CI一時aliasの選定を分ける。"""
     selected = {}
     for key in IMAGE_KEYS:
@@ -401,7 +402,11 @@ def image_selection(values, environment, *, offline=None):
         prefix = ENV_PREFIX + key.removesuffix("_IMAGE") + "_CI_IMAGE_"
         ci_config = environment.get(prefix + "CONFIG")
         ci_manifest = environment.get(prefix + "MANIFEST")
-        if offline is not None:
+        if local_poc:
+            insist(offline is None, "LOCAL_POC_MODE_CONFLICT")
+            local_images.check_reference(key, reference, environment)
+            selected[key] = None
+        elif offline is not None:
             insist(not (ci_config or ci_manifest), "OCI_AND_CI_MODE_CONFLICT")
             approved = offline[key]
             config = approved["config"]
@@ -475,10 +480,15 @@ def java_safe(output):
 class Runtime:
     """専用Composeの所有コンテナだけを検証・操作する。"""
 
-    def __init__(self, env_file, values, *, offline=None):
+    def __init__(self, env_file, values, *, offline=None, local_poc=False):
         """Compose変数をシェル環境から上書きさせない。"""
         self.values = values
-        self.images = image_selection(values, os.environ, offline=offline)
+        self.local_poc = local_poc
+        self.local_poc_images = {}
+        self.local_poc_containers = {}
+        self.images = image_selection(
+            values, os.environ, offline=offline, local_poc=local_poc
+        )
         self.environment = {
             key: value
             for key, value in os.environ.items()
@@ -495,7 +505,11 @@ class Runtime:
         self.environment.update(
             {ENV_PREFIX + key: value for key, value in values.items()}
         )
-        self.docker = ["docker", "--context", "default"]
+        self.docker = (
+            ["docker", "--host", "unix:///var/run/docker.sock"]
+            if local_poc
+            else ["docker", "--context", "default"]
+        )
         self.compose = [
             *self.docker,
             "compose",
@@ -507,6 +521,89 @@ class Runtime:
             "--profile",
             "cdc-infrastructure",
         ]
+
+    def local_poc_environment(self):
+        """ローカルPoC検査へサイト設定やホストの環境変数を渡さない。"""
+        return {
+            key: value
+            for key, value in self.environment.items()
+            if key in {"PATH", "HOME", "LANG", "LC_ALL"}
+        }
+
+    def local_poc_call(self, args, *, raw=False):
+        """サイト設定を渡さずにローカルデーモンを呼ぶ。"""
+        return call(
+            [*self.docker, *args], self.local_poc_environment(), raw=raw
+        )
+
+    def local_poc_plugin_tree(self, ident, root):
+        """起動前のConnectからプラグインの静的な証拠だけを取得する。"""
+        return local_images.copy_plugin_tree(
+            self.docker, self.local_poc_environment(), ident, root
+        )
+
+    def approve_local_poc(self, env_file, *, plan):
+        """planで記録したHEADと両方のイメージIDからの逸脱を拒否する。"""
+        code, git_head, _ = call(
+            ["git", "-C", str(ROOT), "rev-parse", "--verify", "HEAD^{commit}"],
+            {
+                key: value
+                for key, value in self.environment.items()
+                if not key.startswith("GIT_")
+            },
+        )
+        git_head = git_head.strip()
+        insist(
+            code == 0 and re.fullmatch(r"[0-9a-f]{40}", git_head),
+            "LOCAL_POC_GIT_HEAD_UNAVAILABLE",
+        )
+        insist(
+            all(
+                self.values[key].endswith(":main-" + git_head[:12])
+                for key in IMAGE_KEYS
+            ),
+            "LOCAL_POC_HEAD_MISMATCH",
+        )
+        self.local_poc_images = self.inspect_local_poc()
+        approval = {
+            "mode": "local-poc",
+            "head": git_head,
+            "images": self.local_poc_images,
+        }
+        receipt = env_file.absolute().with_name(
+            env_file.name + ".local-poc.json"
+        )
+        read_existing = receipt.exists() or receipt.is_symlink() or not plan
+        if read_existing:
+            insist(receipt.is_file(), "LOCAL_POC_PLAN_REQUIRED")
+            private_file(receipt, "LOCAL_POC_PLAN_REQUIRED", mode=0o600)
+            with receipt.open("rb") as stream:
+                raw = stream.read(4097)
+            insist(
+                len(raw) <= 4096
+                and json.loads(raw, object_pairs_hook=unique_json) == approval,
+                "LOCAL_POC_PLAN_MISMATCH",
+            )
+        if plan:
+            local_images.verify_connect(
+                self.local_poc_call,
+                self.local_poc_images["CONNECT_IMAGE"],
+                java_safe,
+                self.local_poc_plugin_tree,
+            )
+            insist(
+                self.inspect_local_poc() == self.local_poc_images,
+                "LOCAL_POC_IMAGE_CHANGED",
+            )
+            if not read_existing:
+                output_state(receipt, approval)
+
+    def inspect_local_poc(self):
+        """定義済みのタグを実際のローカルイメージIDに解決する。"""
+        return {
+            key: local_images.identify(self.local_poc_call, self.values[key])
+            for key in IMAGE_KEYS
+        }
 
     def preflight_local(self):
         """OCIでconfigと結び付けたmanifestだけを起動前に許す。"""
@@ -576,11 +673,14 @@ class Runtime:
             privileged,
             mounts,
         ) = parsed
+        expected_image = (
+            self.local_poc_images[key] if self.local_poc else self.values[key]
+        )
         insist(
             running
             and project == PROJECT
             and label == service
-            and image == self.values[key]
+            and image == expected_image
             and not ports
             and privileged is False
             and isinstance(joined, dict)
@@ -590,7 +690,12 @@ class Runtime:
         )
         check_mounts(service, mounts, self.values)
         local = self.images[key]
-        if local:
+        if self.local_poc:
+            insist(
+                image_id == self.local_poc_images[key],
+                "RUNNING_LOCAL_POC_IMAGE_MISMATCH",
+            )
+        elif local:
             # Docker .Image can denote a stored target, not the platform
             # manifest and never the OCI config digest for this engine.
             try:
@@ -618,6 +723,11 @@ class Runtime:
             insist(
                 code == 0 and repository + "@" + pinned in json.loads(digests),
                 "RUNNING_IMAGE_DIGEST_MISMATCH",
+            )
+        if self.local_poc:
+            insist(
+                self.local_poc_containers.setdefault(service, ident) == ident,
+                "LOCAL_POC_CONTAINER_REPLACED",
             )
         code, uid, _ = self.execute(service, ["id", "-u"])
         insist(
@@ -662,8 +772,15 @@ class Runtime:
 
     def execute(self, service, program, data=None, *, raw=False):
         """コマンド文字列のシェル評価なしで専用サービス内だけ実行する。"""
+        if self.local_poc:
+            ident = self.local_poc_containers.get(service)
+            insist(ident is not None, "LOCAL_POC_CONTAINER_NOT_VERIFIED")
+            interactive = ["-i"] if data is not None else []
+            command = [*self.docker, "exec", *interactive, ident, *program]
+        else:
+            command = [*self.compose, "exec", "-T", service, *program]
         return call(
-            [*self.compose, "exec", "-T", service, *program],
+            command,
             self.environment,
             data=data,
             raw=raw,
@@ -908,6 +1025,17 @@ def connect_ready(runtime):
         and selected[0].get("type") == "source",
         "SQLSERVER_PLUGIN_MISMATCH",
     )
+    if getattr(runtime, "local_poc", False) is True:
+        insist(
+            not any(
+                isinstance(item, dict)
+                and re.search(
+                    r"oracle|apicurio", str(item.get("class", "")), re.I
+                )
+                for item in plugins
+            ),
+            "LOCAL_POC_FORBIDDEN_PLUGIN",
+        )
     return True
 
 
@@ -1149,9 +1277,10 @@ def output_state(path, document):
 
 def main():
     """成功メッセージのみを表示し、診断に非公開値を埋め込まない。"""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--env-file", type=Path, required=True)
     parser.add_argument("--oci-receipt", type=Path)
+    parser.add_argument("--local-poc", action="store_true")
     parser.add_argument("--state-receipt", type=Path)
     parser.add_argument("--topic-map", type=Path)
     parser.add_argument("--initialize", action="store_true")
@@ -1174,11 +1303,43 @@ def main():
         offline = (
             archive_selection(args.oci_receipt) if args.oci_receipt else None
         )
-        runtime = Runtime(args.env_file, values, offline=offline)
+        # 既存の承認経路を優先し、ローカルPoCへ降格しない。
+        # digestとローカルタグの混在も、従来の照合で拒否する。
+        local_poc = (
+            args.local_poc
+            and args.oci_receipt is None
+            and not any(
+                re.fullmatch(REFERENCE, values[key]) for key in IMAGE_KEYS
+            )
+        )
+        runtime = Runtime(
+            args.env_file, values, offline=offline, local_poc=local_poc
+        )
         insist(
             (args.topic_map is not None) == (args.operation == "write-map"),
             "TOPIC_MAP_PATH_OPTION_MISMATCH",
         )
+        if local_poc:
+            insist(
+                args.operation
+                in {
+                    "plan",
+                    "topics",
+                    "register",
+                    "check",
+                    "capture-state",
+                    "check-broker",
+                },
+                "LOCAL_POC_OPERATION_UNSUPPORTED",
+            )
+            insist(
+                args.operation != "plan"
+                or not (args.initialize or args.state_receipt),
+                "UNEXPECTED_INITIALIZATION_OR_STATE_OPTION",
+            )
+            runtime.approve_local_poc(
+                args.env_file, plan=args.operation == "plan"
+            )
         if args.operation in {"topics", "register"}:
             insist(
                 args.initialize and args.state_receipt is None,
@@ -1236,7 +1397,7 @@ def main():
                 }
             )
         )
-    except StageError as error:
+    except (StageError, local_images.LocalImageError) as error:
         print(str(error), file=sys.stderr)
         return 1
     except (

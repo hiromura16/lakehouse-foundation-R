@@ -16,6 +16,7 @@ SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 PROBE_FILES = (
     "scripts/cdc_infrastructure.py",
     "scripts/cdc_infrastructure_images.py",
+    "scripts/cdc_infrastructure_local.py",
     "scripts/cdc_infrastructure_records.py",
     "scripts/cdc_sql_contract.py",
     "compose.cdc.infrastructure.yaml",
