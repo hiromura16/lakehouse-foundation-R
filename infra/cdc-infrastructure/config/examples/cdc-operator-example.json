@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "runtime": {
+    "env_file": "compose.env"
+  },
+  "source": {
+    "table_config": "tables/default.json"
+  },
+  "kafka": {
+    "namespace_config": "profiles/namespace.json"
+  }
+}

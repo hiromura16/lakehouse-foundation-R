@@ -79,6 +79,7 @@ from cdc_infrastructure_records import (  # noqa: E402
     framed_digest,
     read_arguments,
 )
+from cdc_namespace_config import LEGACY_NAMESPACE  # noqa: E402
 
 PROJECT = CDC_INFRA_PROJECT
 PREFIX = CDC_INFRA_NAMESPACE
@@ -478,11 +479,20 @@ def product(writer, action, identifier, label=None):
     )
 
 
-def create_env(directory, reader, found, trust_password, *, poc=False):
+def create_env(
+    directory,
+    reader,
+    found,
+    trust_password,
+    *,
+    poc=False,
+    secret_directory=None,
+):
     """秘密を標準出力やconnectorのJSONに入れず、専用ファイルに置く。"""
     env = directory / "cdc-infrastructure.env"
-    properties = directory / "cdc-infrastructure-sql.properties"
-    truststore = directory / "cdc-infrastructure-private.p12"
+    secret_directory = secret_directory or directory
+    properties = secret_directory / "cdc-infrastructure-sql.properties"
+    truststore = secret_directory / "cdc-infrastructure-private.p12"
     properties.write_text(
         f"user={reader['SOURCE_SQLSERVER_USER']}\n"
         f"password={reader['SOURCE_SQLSERVER_PASSWORD']}\n"
@@ -572,8 +582,18 @@ def create_env(directory, reader, found, trust_password, *, poc=False):
 class Runtime:
     """一致を検査した固定projectの、runner所有の隔離環境だけを扱う。"""
 
-    def __init__(self, private, site, found, *, poc=False):
+    def __init__(
+        self,
+        private,
+        site,
+        found,
+        *,
+        poc=False,
+        namespace=LEGACY_NAMESPACE,
+    ):
         self.private = private
+        self.namespace = namespace
+        self.config_root = None
         self.state = private.with_name("cdc-infrastructure-state-receipt.json")
         self.oci_receipt = None
         self.site = site
@@ -582,7 +602,7 @@ class Runtime:
             for kind, evidence in found.items()
             for item in ("config", "manifest")
         }
-        self.network = PREFIX + "_sql_egress"
+        self.network = namespace.resource_prefix + "_sql_egress"
         self.attached = False
         self.stack = (
             *DOCKER,
@@ -597,7 +617,7 @@ class Runtime:
             "--env-file",
             str(private),
             "--project-name",
-            PROJECT,
+            namespace.compose_project,
             "--profile",
             "cdc-infrastructure",
         )
@@ -783,7 +803,10 @@ class Runtime:
             .decode()
             .split()
         )
-        check(len(state) == 3 and state[:2] == [PROJECT, CONNECT])
+        check(
+            len(state) == 3
+            and state[:2] == [self.namespace.compose_project, CONNECT]
+        )
         command(
             (*DOCKER, "logs", container),
             surface="connect_log_match",
@@ -880,19 +903,21 @@ class Runtime:
 
     def rest(self, resource):
         """固定されたループバックの読み取り専用RESTへ問い合わせる。"""
+        connector = self.namespace.connector_name
+        listener = self.namespace.connect_listener
         check(
             resource
             in (
                 "/",
                 "/connectors",
-                f"/connectors/{CONNECTOR}/config",
-                f"/connectors/{CONNECTOR}/offsets",
-                f"/connectors/{CONNECTOR}/status",
+                f"/connectors/{connector}/config",
+                f"/connectors/{connector}/offsets",
+                f"/connectors/{connector}/status",
             )
         )
         ACTIVE_SECRET_AUDIT.inspect(
             "rest_request_match",
-            f"GET http://localhost:8083{resource}",
+            f"GET {listener}{resource}",
             "connect",
         )
         return json.loads(
@@ -907,7 +932,7 @@ class Runtime:
                 "--max-time",
                 "10",
                 "-fsS",
-                f"http://localhost:8083{resource}",
+                f"{listener}{resource}",
                 surface="rest_response_match",
                 component="connect",
             )
@@ -916,10 +941,10 @@ class Runtime:
     def high(self, topic):
         """専用の一partitionに限り、brokerの実終端を求める。"""
         check(
-            topic in {HISTORY, PREFIX + "-connect-config"}
+            topic in self.namespace.infrastructure_topics
             or topic
             in {
-                f"{PREFIX}.{DATABASE}.{SCHEMA}.{table}"
+                self.namespace.data_topic(DATABASE, SCHEMA, table)
                 for table in CONTRACT.TABLES
             }
         )
@@ -929,7 +954,7 @@ class Runtime:
             BROKER,
             "/opt/kafka/bin/kafka-get-offsets.sh",
             "--bootstrap-server",
-            BOOTSTRAP,
+            self.namespace.bootstrap,
             "--topic",
             topic,
             "--time",
@@ -983,7 +1008,9 @@ class Runtime:
 
     def high_products(self):
         """試験の固定データtopicの終端だけを照会する。"""
-        return self.high(PRODUCTS)
+        return self.high(
+            self.namespace.data_topic(DATABASE, SCHEMA, "products")
+        )
 
     def prove_all_snapshots(self):
         """各物理topicの実recordが正準六表のDB/スキーマ/表/キーと一致。"""
@@ -1021,7 +1048,8 @@ class Runtime:
 
     def events(self, count):
         """決めた合成topicを順序付きで読み戻し、生payloadは公開しない。"""
-        return decode_events(self.read_data(PRODUCTS, count), count)
+        topic = self.namespace.data_topic(DATABASE, SCHEMA, "products")
+        return decode_events(self.read_data(topic, count), count)
 
     def read_data(self, topic, count):
         """明示した合成topicの実データを閉じたrunner内だけで取得。"""
@@ -1032,7 +1060,7 @@ class Runtime:
             BROKER,
             "/opt/kafka/bin/kafka-console-consumer.sh",
             "--bootstrap-server",
-            BOOTSTRAP,
+            self.namespace.bootstrap,
             "--topic",
             topic,
             "--partition",
@@ -1052,7 +1080,8 @@ class Runtime:
 
     def offsets(self):
         """LSN付きの永続オフセットが実際に復元できることを照合する。"""
-        offsets = self.rest(f"/connectors/{CONNECTOR}/offsets")["offsets"]
+        connector = self.namespace.connector_name
+        offsets = self.rest(f"/connectors/{connector}/offsets")["offsets"]
         check(type(offsets) is list and len(offsets) <= 1)
         if offsets:
             saved = offsets[0]

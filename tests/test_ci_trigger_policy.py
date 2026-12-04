@@ -89,12 +89,21 @@ class TriggerBoundaryTest(unittest.TestCase):
         source = definition(STATIC)
         self.assertFalse(source["on"]["push"])
         self.assertEqual(set(source["jobs"]), {"source"})
-        self.assertEqual(source["on"]["pull_request"]["branches"], ["main"])
+        phase_one = "codex/verify-cdc-v3-phase1"
+        self.assertEqual(
+            source["on"]["pull_request"]["branches"], ["main", phase_one]
+        )
         for name in CORE:
             events = definition(name)["on"]
             for event in ("push", "pull_request"):
                 with self.subTest(workflow=name, event=event):
-                    self.assertEqual(events[event]["branches"], ["main"])
+                    branches = ["main"]
+                    if (
+                        name == "cdc-infrastructure"
+                        and event == "pull_request"
+                    ):
+                        branches.append(phase_one)
+                    self.assertEqual(events[event]["branches"], branches)
                     self.assertTrue(events[event]["paths"])
             self.assertEqual(
                 events["push"]["paths"], events["pull_request"]["paths"]
@@ -393,11 +402,11 @@ class TriggerBoundaryTest(unittest.TestCase):
             if "run.sh --cdc-infrastructure" in s.get("run", "")
         )
         for suite, case, expected in (
-            ("smoke", "ok", [("poc", "smoke"), ("poc", "table-selection")]),
+            ("smoke", "ok", [("poc", "smoke"), ("poc", "namespace")]),
             (
                 "smoke",
-                "table-selection-failed",
-                [("poc", "smoke"), ("poc", "table-selection")],
+                "namespace-failed",
+                [("poc", "smoke"), ("poc", "namespace")],
             ),
             ("full-verified", "ok", [("verified", "full")]),
             ("full-poc", "ok", [("poc", "full")]),
@@ -453,8 +462,8 @@ class TriggerBoundaryTest(unittest.TestCase):
                     '"$CDC_INFRA_FIXTURE_SCOPE" "$TMPDIR" '
                     '>> "$RUNNER_TEMP/modes"\n'
                     '[[ "$CASE" != failed ]] || exit 19\n'
-                    'if [[ "$CASE" == table-selection-failed && '
-                    '"$CDC_INFRA_FIXTURE_SCOPE" == table-selection ]]; '
+                    'if [[ "$CASE" == namespace-failed && '
+                    '"$CDC_INFRA_FIXTURE_SCOPE" == namespace ]]; '
                     "then exit 19; fi\n"
                     'if [[ "$CASE" == residual ]]; '
                     'then touch "$RUNNER_TEMP/residual"; fi\n'

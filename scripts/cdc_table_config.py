@@ -7,6 +7,7 @@ import json
 import os
 import re
 import stat
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -140,19 +141,35 @@ def parse_table_config(data: bytes) -> TableConfig:
     )
 
 
-def _open_config(path: Path) -> int:
+def _open_config(path: Path, private_root: Path | None = None) -> int:
     """Linux 上で全階層の symlink を拒否し、設定の記述子を開く。"""
-    if not path.is_absolute() or ".." in path.parts or not path.name:
-        raise TableConfigError("TABLE_CONFIG_PATH_INVALID")
-
     # resolve/lstat 後にパスを開き直さず、検証中のリンク差し替えも防ぐ。
     dir_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
     directory = os.open(path.anchor, dir_flags)
     try:
-        for part in path.parts[1:-1]:
-            next_directory = os.open(part, dir_flags, dir_fd=directory)
-            os.close(directory)
-            directory = next_directory
+        previous = Path("/")
+        for part in (*path.parts[1:-1], None):
+            if private_root is not None:
+                metadata = os.fstat(directory)
+                owner = os.geteuid()
+                if previous.is_relative_to(private_root):
+                    accepted = metadata.st_uid == owner and (
+                        stat.S_IMODE(metadata.st_mode) == 0o700
+                    )
+                else:
+                    sticky = metadata.st_uid == 0 and bool(
+                        metadata.st_mode & stat.S_ISVTX
+                    )
+                    accepted = metadata.st_uid in {0, owner} and (
+                        not metadata.st_mode & 0o022 or sticky
+                    )
+                if not accepted:
+                    raise PermissionError
+            if part is not None:
+                next_directory = os.open(part, dir_flags, dir_fd=directory)
+                os.close(directory)
+                directory = next_directory
+                previous /= part
         # FIFO 等で fstat より前に読み込みが止まることを避ける。
         return os.open(
             path.name,
@@ -163,26 +180,78 @@ def _open_config(path: Path) -> int:
         os.close(directory)
 
 
-def load_table_config(path: Path) -> TableConfig:
-    """絶対パスの通常ファイルから、サイズ上限付きで設定を読む。"""
+def _valid_config_path(path: Path) -> bool:
+    """走査前に、絶対パスと Linux の名前長・経路長を確認する。"""
+    if path.anchor != "/" or ".." in path.parts or not path.name:
+        return False
     try:
-        descriptor = _open_config(Path(path))
+        encoded = os.fsencode(path)
+        return (
+            b"\0" not in encoded
+            and len(encoded) <= 4095
+            and all(len(part) <= 255 for part in encoded.split(b"/"))
+        )
+    except UnicodeError:
+        return False
+
+
+def read_config_bytes(
+    path: Path,
+    *,
+    max_bytes: int,
+    error_factory: Callable[[str], ValueError],
+    code_prefix: str,
+    private_root: Path | None = None,
+) -> bytes:
+    """通常ファイルを上限付きで読み、呼び出し側の診断規則を使う。"""
+    path = Path(path)
+    if not _valid_config_path(path):
+        raise error_factory(f"{code_prefix}_PATH_INVALID")
+    if private_root is not None and (
+        not _valid_config_path(private_root)
+        or not path.parent.is_relative_to(private_root)
+    ):
+        raise error_factory(f"{code_prefix}_UNTRUSTED_ROOT")
+    try:
+        descriptor = _open_config(path, private_root)
         try:
             attributes = os.fstat(descriptor)
             if not stat.S_ISREG(attributes.st_mode):
-                raise TableConfigError("TABLE_CONFIG_NOT_REGULAR")
-            if attributes.st_size > MAX_CONFIG_BYTES:
-                raise TableConfigError("TABLE_CONFIG_TOO_LARGE")
-            # サイズが増えても、上限までのバイトしか読み込まない。
+                raise error_factory(f"{code_prefix}_NOT_REGULAR")
+            if private_root is not None and (
+                attributes.st_uid != os.geteuid()
+                or bool(attributes.st_mode & 0o022)
+            ):
+                raise error_factory(f"{code_prefix}_UNTRUSTED_FILE")
+            if attributes.st_size > max_bytes:
+                raise error_factory(f"{code_prefix}_TOO_LARGE")
+            # stat 後に拡張されても読み込み上限を越えない。
             data = bytearray()
-            while len(data) <= MAX_CONFIG_BYTES:
-                remaining = MAX_CONFIG_BYTES + 1 - len(data)
+            while len(data) <= max_bytes:
+                remaining = max_bytes + 1 - len(data)
                 chunk = os.read(descriptor, min(65536, remaining))
                 if not chunk:
                     break
                 data.extend(chunk)
-            return parse_table_config(bytes(data))
+            if len(data) > max_bytes:
+                raise error_factory(f"{code_prefix}_TOO_LARGE")
+            return bytes(data)
         finally:
             os.close(descriptor)
     except OSError:
-        raise TableConfigError("TABLE_CONFIG_UNREADABLE") from None
+        raise error_factory(f"{code_prefix}_UNREADABLE") from None
+
+
+def load_table_config(
+    path: Path, *, private_root: Path | None = None
+) -> TableConfig:
+    """絶対パスの通常ファイルから、サイズ上限付きで設定を読む。"""
+    return parse_table_config(
+        read_config_bytes(
+            path,
+            max_bytes=MAX_CONFIG_BYTES,
+            error_factory=TableConfigError,
+            code_prefix="TABLE_CONFIG",
+            private_root=private_root,
+        )
+    )

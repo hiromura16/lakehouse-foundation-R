@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "compose_project": "foundation-r-cdc-poc",
+  "connector_name": "foundation-r-cdc-stage3-sqlserver",
+  "connect_group": "foundation-r-cdc-stage3-connect",
+  "config_topic": "foundation-r-cdc-stage3-connect-config",
+  "offset_topic": "foundation-r-cdc-stage3-connect-offset",
+  "status_topic": "foundation-r-cdc-stage3-connect-status",
+  "history_topic": "foundation-r-cdc-stage3-schema-history",
+  "data_prefix": "foundation-r-cdc-stage3",
+  "broker_alias": "stage3-broker",
+  "resource_prefix": "foundation-r-cdc-stage3",
+  "broker_port": 9092,
+  "controller_port": 9093,
+  "connect_rest_port": 8083,
+  "node_id": 31,
+  "data_retention_ms": 259200000
+}

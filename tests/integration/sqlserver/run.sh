@@ -61,7 +61,7 @@ if [[ "$mode" == cdc-infrastructure ]]; then
   tls_mode="${CDC_INFRA_FIXTURE_TLS:-verified}"
   scope="${CDC_INFRA_FIXTURE_SCOPE:-full}"
   case "$scope:$tls_mode" in
-    smoke:poc|full:verified|full:poc|table-selection:poc|table-selection:verified) ;;
+    smoke:poc|full:verified|full:poc|table-selection:poc|table-selection:verified|namespace:poc) ;;
     *) echo 'CDC_INFRA_BAD_SCOPE' >&2; exit 1 ;;
   esac
 fi
@@ -138,10 +138,10 @@ fi
 if [[ "$mode" == cdc-infrastructure ]]; then
   entry=cdc_infrastructure_acceptance.py
   extra=("$scope")
-  if [[ "$scope" == table-selection ]]; then
-    entry=cdc_table_selection_acceptance.py
-    extra=()
-  fi
+  case "$scope" in
+    table-selection) entry=cdc_table_selection_acceptance.py; extra=() ;;
+    namespace) entry=cdc_table_selection_acceptance.py ;;
+  esac
   env -i PATH="$PATH" HOME="$stage" \
     GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
     RUNNER_OS="$RUNNER_OS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \

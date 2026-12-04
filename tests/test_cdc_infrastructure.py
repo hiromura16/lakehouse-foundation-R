@@ -18,6 +18,11 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import cdc_infrastructure as stage  # noqa: E402
 from cdc_infrastructure_images import OCI_MANIFEST, local_tag  # noqa: E402
+from cdc_namespace_config import (  # noqa: E402
+    DEFAULT_NAMESPACE,
+    LEGACY_NAMESPACE,
+    namespace_environment,
+)
 from cdc_sql_contract import SCHEMA, TABLES  # noqa: E402
 
 
@@ -513,8 +518,30 @@ class ContractTests(unittest.TestCase):
             stage.StageError, "CI_IMAGE_PROOF_MISMATCH"
         ):
             stage.image_selection(obsolete, ci_env)
-        config = yaml.safe_load(
-            (stage.ROOT / "compose.cdc.infrastructure.yaml").read_bytes()
+        raw = (stage.ROOT / "compose.cdc.infrastructure.yaml").read_text()
+        current = namespace_environment(LEGACY_NAMESPACE)
+        future = namespace_environment(DEFAULT_NAMESPACE)
+
+        def render(text, settings):
+            """Compose が展開する検証済みのキーだけを合成する。"""
+            for key, value in current.items():
+                expression = "${" + key + ":-" + value + "}"
+                self.assertIn(expression, text)
+                text = text.replace(expression, settings[key])
+            return yaml.safe_load(text)
+
+        config = render(raw, current)
+        projected = render(raw, future)
+        self.assertEqual(projected["name"], DEFAULT_NAMESPACE.compose_project)
+        self.assertEqual(
+            projected["volumes"]["broker_log"]["name"],
+            DEFAULT_NAMESPACE.resource_prefix + "_broker_log",
+        )
+        self.assertEqual(
+            projected["services"][stage.CONNECT]["environment"][
+                "OFFSET_STORAGE_TOPIC"
+            ],
+            DEFAULT_NAMESPACE.offset_topic,
         )
         self.assertEqual(config["name"], stage.PROJECT)
         self.assertEqual(stage.PROJECT, "foundation-r-cdc-poc")

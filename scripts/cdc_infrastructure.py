@@ -6,6 +6,7 @@
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -17,9 +18,8 @@ from pathlib import Path
 from tarfile import TarError
 
 import cdc_infrastructure_local as local_images
+from cdc_config_layout import PathLayoutError, resolve_layout
 from cdc_infrastructure_images import (
-    CDC_INFRA_NAMESPACE,
-    CDC_INFRA_PROJECT,
     ImageError,
     inspect_command,
     local_tag,
@@ -36,20 +36,31 @@ from cdc_infrastructure_records import (
     read_arguments,
     read_frame_json,
 )
-from cdc_table_config import TableConfigError, load_table_config
+from cdc_namespace_config import (
+    LEGACY_NAMESPACE,
+    NamespaceConfig,
+    NamespaceConfigError,
+    load_namespace_config,
+    namespace_environment,
+)
+from cdc_operator_config import OperatorConfigError, load_operator_config
+from cdc_table_config import (
+    TableConfigError,
+    load_table_config,
+    read_config_bytes,
+)
 from cdc_topic_layout import TopicLayoutError, topic_layout
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECT = CDC_INFRA_PROJECT
-PREFIX = CDC_INFRA_NAMESPACE
-RESOURCE_PREFIX = CDC_INFRA_NAMESPACE
+PROJECT = LEGACY_NAMESPACE.compose_project
+PREFIX = LEGACY_NAMESPACE.data_prefix
+RESOURCE_PREFIX = LEGACY_NAMESPACE.resource_prefix
 BROKER = "cdc-infrastructure-broker"
 CONNECT = "cdc-infrastructure-connect"
-CONNECTOR = PREFIX + "-sqlserver"
-HISTORY = PREFIX + "-schema-history"
+CONNECTOR = LEGACY_NAMESPACE.connector_name
+HISTORY = LEGACY_NAMESPACE.history_topic
 # 登録済みConnectorのschema history bootstrapと同じ永続接続先。
-BOOTSTRAP = "stage3-broker:9092"
-NODE_ID = "31"
+BOOTSTRAP = LEGACY_NAMESPACE.bootstrap
 SQL_PROPERTIES = "/run/stage3/sql.properties"
 TRUSTSTORE = "/run/stage3/sql-truststore.p12"
 # Debezium 3.7.1.Finalは既定正規表現を再コンパイルする際に
@@ -99,7 +110,7 @@ HISTORY_SETTINGS = {
 }
 CDC_SETTINGS = {
     "cleanup.policy": "delete",
-    "retention.ms": "259200000",
+    "retention.ms": str(LEGACY_NAMESPACE.data_retention_ms),
     "retention.bytes": "-1",
 }
 
@@ -144,13 +155,23 @@ def insists_auto_topic_setting(values):
     return values.get(AUTO_TOPIC_KEY, "false") == "true"
 
 
-def read_settings(path):
+def read_settings(path, *, private_root=None):
     """Composeと同じ、展開のない限定envファイルだけを受理する。"""
     path = path.absolute()
     private_file(path, "PRIVATE_SETTINGS_REQUIRED")
     values = {}
     seen = set()
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    if private_root is None:
+        body = path.read_text(encoding="utf-8")
+    else:
+        body = read_config_bytes(
+            path,
+            max_bytes=64 * 1024,
+            error_factory=StageError,
+            code_prefix="CDC_OPERATOR_ENV_FILE",
+            private_root=private_root,
+        ).decode("utf-8")
+    for raw in body.splitlines():
         if not raw or raw.startswith("#"):
             continue
         line = re.fullmatch(
@@ -296,7 +317,13 @@ def topic_contract(database):
     return topics
 
 
-def connector_contract(values, selection=None, *, discover_schema=False):
+def connector_contract(
+    values,
+    selection=None,
+    *,
+    discover_schema=False,
+    namespace=LEGACY_NAMESPACE,
+):
     """SQLパスワードをREST・Kafka設定に埋め込まず設定を作る。"""
     db = values["SQL_DATABASE"]
     captures = []
@@ -311,7 +338,7 @@ def connector_contract(values, selection=None, *, discover_schema=False):
             )
     poc = trust_server_certificate(values)
     config = {
-        "name": CONNECTOR,
+        "name": namespace.connector_name,
         "connector.class": CONNECTOR_CLASS,
         "tasks.max": "1",
         "database.hostname": values["SQL_HOST"],
@@ -320,11 +347,11 @@ def connector_contract(values, selection=None, *, discover_schema=False):
         "database.user": "${file:" + SQL_PROPERTIES + ":user}",
         "database.password": "${file:" + SQL_PROPERTIES + ":password}",
         "custom.sanitize.pattern": SQL_LOG_SANITIZE_PATTERN,
-        "topic.prefix": PREFIX,
+        "topic.prefix": namespace.data_prefix,
         "table.include.list": ",".join(captures),
         "column.include.list": ",".join(columns),
-        "schema.history.internal.kafka.bootstrap.servers": BOOTSTRAP,
-        "schema.history.internal.kafka.topic": HISTORY,
+        "schema.history.internal.kafka.bootstrap.servers": namespace.bootstrap,
+        "schema.history.internal.kafka.topic": namespace.history_topic,
         "schema.history.internal.store.only.captured.tables.ddl": "true",
         "schema.history.internal.store.only.captured.databases.ddl": "true",
         "snapshot.mode": "initial",
@@ -356,7 +383,7 @@ def connector_contract(values, selection=None, *, discover_schema=False):
                     "topic.creation.default.partitions": "1",
                     **{
                         f"topic.creation.default.{key}": value
-                        for key, value in CDC_SETTINGS.items()
+                        for key, value in data_topic_policy(namespace).items()
                     },
                 }
             )
@@ -566,8 +593,22 @@ def java_safe(output):
 class Runtime:
     """専用Composeの所有コンテナだけを検証・操作する。"""
 
-    def __init__(self, env_file, values, *, offline=None, local_poc=False):
+    def __init__(
+        self,
+        env_file,
+        values,
+        *,
+        offline=None,
+        local_poc=False,
+        namespace=LEGACY_NAMESPACE,
+    ):
         """Compose変数をシェル環境から上書きさせない。"""
+        self.namespace = namespace
+        self.namespace_containers = {}
+        self.managed_namespace = (
+            namespace.effective_sha256 != LEGACY_NAMESPACE.effective_sha256
+        )
+        self.bootstrap = namespace.bootstrap
         self.values = values
         self.local_poc = local_poc
         self.local_poc_images = {}
@@ -591,6 +632,7 @@ class Runtime:
         self.environment.update(
             {ENV_PREFIX + key: value for key, value in values.items()}
         )
+        self.environment.update(namespace_environment(namespace))
         self.docker = (
             ["docker", "--host", "unix:///var/run/docker.sock"]
             if local_poc
@@ -603,7 +645,7 @@ class Runtime:
             "--env-file",
             str(env_file.absolute()),
             "--project-name",
-            PROJECT,
+            self.namespace.compose_project,
             "--profile",
             "cdc-infrastructure",
         ]
@@ -764,17 +806,25 @@ class Runtime:
         )
         insist(
             running
-            and project == PROJECT
+            and project == self.namespace.compose_project
             and label == service
             and image == expected_image
             and not ports
             and privileged is False
             and isinstance(joined, dict)
             and set(joined)
-            == {RESOURCE_PREFIX + "_" + item for item in networks},
+            == {
+                self.namespace.resource_prefix + "_" + item
+                for item in networks
+            },
             "CONTAINER_BOUNDARY_MISMATCH",
         )
-        check_mounts(service, mounts, self.values)
+        check_mounts(
+            service,
+            mounts,
+            self.values,
+            resource_prefix=self.namespace.resource_prefix,
+        )
         local = self.images[key]
         if self.local_poc:
             insist(
@@ -814,6 +864,13 @@ class Runtime:
             insist(
                 self.local_poc_containers.setdefault(service, ident) == ident,
                 "LOCAL_POC_CONTAINER_REPLACED",
+            )
+        if self.managed_namespace:
+            self.verify_namespace_settings(service, ident)
+            self.verify_namespace_resources(service, networks)
+            insist(
+                self.namespace_containers.setdefault(service, ident) == ident,
+                "CDC_NAMESPACE_CONTAINER_REPLACED",
             )
         code, uid, _ = self.execute(service, ["id", "-u"])
         insist(
@@ -863,6 +920,11 @@ class Runtime:
             insist(ident is not None, "LOCAL_POC_CONTAINER_NOT_VERIFIED")
             interactive = ["-i"] if data is not None else []
             command = [*self.docker, "exec", *interactive, ident, *program]
+        elif self.managed_namespace:
+            ident = self.namespace_containers.get(service)
+            insist(ident is not None, "CDC_NAMESPACE_CONTAINER_NOT_VERIFIED")
+            interactive = ["-i"] if data is not None else []
+            command = [*self.docker, "exec", *interactive, ident, *program]
         else:
             command = [*self.compose, "exec", "-T", service, *program]
         return call(
@@ -870,6 +932,92 @@ class Runtime:
             self.environment,
             data=data,
             raw=raw,
+        )
+
+    def verify_namespace_resources(self, service, networks):
+        """名前だけでなく、Composeの資源所有ラベルを照合する。"""
+        resource = self.namespace.resource_prefix
+        volumes = (
+            ("connect_data", "connect_logs", "connect_config")
+            if service == CONNECT
+            else ("broker_log", "broker_secrets", "broker_config")
+        )
+        for kind, keys in (("volume", volumes), ("network", sorted(networks))):
+            label = "com.docker.compose." + kind
+            template = (
+                '{{json (index .Labels "com.docker.compose.project")}}'
+                + "\n"
+                + "{{json (index .Labels "
+                + json.dumps(label)
+                + ")}}"
+            )
+            for key in keys:
+                code, payload, _ = call(
+                    [
+                        *self.docker,
+                        kind,
+                        "inspect",
+                        "--format",
+                        template,
+                        f"{resource}_{key}",
+                    ],
+                    self.environment,
+                )
+                expected = [self.namespace.compose_project, key]
+                insist(
+                    code == 0
+                    and [json.loads(line) for line in payload.splitlines()]
+                    == expected,
+                    "CDC_NAMESPACE_RESOURCE_OWNERSHIP_MISMATCH",
+                )
+
+    def verify_namespace_settings(self, service, ident):
+        """比較結果だけをDockerから取得し、環境変数の値を返さない。"""
+        names = self.namespace
+        if service == CONNECT:
+            expected = {
+                "GROUP_ID": names.connect_group,
+                "CONFIG_STORAGE_TOPIC": names.config_topic,
+                "OFFSET_STORAGE_TOPIC": names.offset_topic,
+                "STATUS_STORAGE_TOPIC": names.status_topic,
+                "BOOTSTRAP_SERVERS": self.bootstrap,
+                "CONNECT_LISTENERS": names.connect_listener,
+                "CONNECT_TOPIC_CREATION_ENABLE": self.values.get(
+                    AUTO_TOPIC_KEY, "false"
+                ),
+            }
+            provider = "CONNECT_CONFIG_PROVIDERS_FILE_PARAM_ALLOWED_PATHS"
+            expected[provider] = "/run/stage3"
+        else:
+            insist(service == BROKER, "CDC_NAMESPACE_SERVICE_INVALID")
+            expected = {
+                "KAFKA_ADVERTISED_LISTENERS": "BROKER://" + self.bootstrap,
+                "KAFKA_CONTROLLER_QUORUM_VOTERS": names.quorum_voter,
+                "KAFKA_NODE_ID": str(names.node_id),
+                "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false",
+                "KAFKA_DELETE_TOPIC_ENABLE": "false",
+            }
+        template = ""
+        for key, value in expected.items():
+            prefix = key + "="
+            test = json.dumps(f"%.{len(prefix)}s")
+            full = json.dumps(prefix + value)
+            template += (
+                "{{range .Config.Env}}{{if eq (printf "
+                + test
+                + " .) "
+                + json.dumps(prefix)
+                + "}}{{if eq . "
+                + full
+                + "}}Y{{else}}N{{end}}{{end}}{{end}}|"
+            )
+        code, result, _ = call(
+            [*self.docker, "inspect", "--format", template, ident],
+            self.environment,
+        )
+        insist(
+            code == 0 and result.strip() == "Y|" * len(expected),
+            "CDC_NAMESPACE_EFFECTIVE_SETTINGS_MISMATCH",
         )
 
     def verify_topic_creation_mode(self, service, ident):
@@ -906,7 +1054,7 @@ class Runtime:
             [
                 "/opt/kafka/bin/kafka-" + command + ".sh",
                 "--bootstrap-server",
-                BOOTSTRAP,
+                self.bootstrap,
                 *arguments,
             ],
             raw=raw,
@@ -926,13 +1074,14 @@ class Runtime:
             "10",
             "-w",
             "\n%{http_code}",
-            "http://127.0.0.1:8083" + path,
+            self.namespace.connect_listener + path,
         ]
         data = None
         if put is not None:
             insist(
                 post is None
-                and path == "/connectors/" + CONNECTOR + "/config",
+                and path
+                == "/connectors/" + self.namespace.connector_name + "/config",
                 "CONNECTOR_UNEXPECTED_WRITE",
             )
         if post is not None or put is not None:
@@ -955,11 +1104,11 @@ class Runtime:
         return int(status), None
 
 
-def check_mounts(service, mounts, values):
+def check_mounts(service, mounts, values, *, resource_prefix=RESOURCE_PREFIX):
     """専用ボリュームと、許可した読取専用2ファイルだけを照合する。"""
     if service == BROKER:
         expected = {
-            name: ("volume", RESOURCE_PREFIX + "_" + label, True)
+            name: ("volume", resource_prefix + "_" + label, True)
             for name, label in (
                 ("/var/lib/kafka/data", "broker_log"),
                 ("/etc/kafka/secrets", "broker_secrets"),
@@ -970,7 +1119,7 @@ def check_mounts(service, mounts, values):
         expected = {
             "/kafka/" + kind: (
                 "volume",
-                RESOURCE_PREFIX + "_connect_" + kind,
+                resource_prefix + "_connect_" + kind,
                 True,
             )
             for kind in ("data", "logs", "config")
@@ -1015,7 +1164,7 @@ def broker_ready(runtime):
     cluster = re.findall(r"^ClusterId:\s*(\S+)\s*$", output, re.MULTILINE)
     leader = re.findall(r"^LeaderId:\s*(\d+)\s*$", output, re.MULTILINE)
     insist(cluster == [runtime.values["CLUSTER_ID"]], "WRONG_KRAFT_CLUSTER")
-    return leader == [NODE_ID]
+    return leader == [str(active_namespace(runtime).node_id)]
 
 
 def list_topics(runtime, targets):
@@ -1032,6 +1181,7 @@ def check_topic(runtime, name, policy):
     code, output, _ = runtime.broker("topics", ["--describe", "--topic", name])
     insist(code == 0, "TOPIC_DESCRIBE_FAILED")
     escaped = re.escape(name)
+    node_id = str(active_namespace(runtime).node_id)
     summaries = [
         line
         for line in output.splitlines()
@@ -1047,9 +1197,9 @@ def check_topic(runtime, name, policy):
             )
             for key, value in (
                 ("Partition", "0"),
-                ("Leader", NODE_ID),
-                ("Replicas", NODE_ID),
-                ("Isr", NODE_ID),
+                ("Leader", node_id),
+                ("Replicas", node_id),
+                ("Isr", node_id),
             )
         ),
         "TOPIC_PARTITION_OR_ISR_MISMATCH",
@@ -1158,21 +1308,32 @@ def connect_ready(runtime):
     return True
 
 
+def active_namespace(runtime):
+    """実行設定を正本にし、旧プロファイルの合成試験では既定を使う。"""
+    resolved = getattr(runtime, "namespace", None)
+    return (
+        resolved if isinstance(resolved, NamespaceConfig) else LEGACY_NAMESPACE
+    )
+
+
 def require_own_connector(runtime):
     """専用workerに他のコネクターがあれば接続しない。"""
     status, found = runtime.http("/connectors")
     insist(
-        status == 200 and found in ([], [CONNECTOR]),
+        status == 200
+        and found in ([], [active_namespace(runtime).connector_name]),
         "FOREIGN_OR_UNREADABLE_CONNECTOR",
     )
-    return found == [CONNECTOR]
+    return found == [active_namespace(runtime).connector_name]
 
 
 def registered_config(runtime, expected, *, ordered=True):
     """Kafkaに保管された設定を秘密参照を含め完全一致で確認する。"""
     if not require_own_connector(runtime):
         return False
-    status, config = runtime.http("/connectors/" + CONNECTOR + "/config")
+    status, config = runtime.http(
+        "/connectors/" + active_namespace(runtime).connector_name + "/config"
+    )
     insist(status == 200 and type(config) is dict, "CONNECTOR_CONFIG_DRIFT")
     same = config == expected
     if not ordered and not same:
@@ -1187,13 +1348,15 @@ def registered_config(runtime, expected, *, ordered=True):
 
 def connector_ready(runtime):
     """RUNNINGのsourceタスクがちょうど一つであることを確認する。"""
-    status, data = runtime.http("/connectors/" + CONNECTOR + "/status")
+    status, data = runtime.http(
+        "/connectors/" + active_namespace(runtime).connector_name + "/status"
+    )
     if status in {0, 404, 409, 503}:
         return False
     insist(
         status == 200
         and isinstance(data, dict)
-        and data.get("name") == CONNECTOR
+        and data.get("name") == active_namespace(runtime).connector_name
         and data.get("type") == "source"
         and isinstance(data.get("connector"), dict)
         and isinstance(data.get("tasks"), list),
@@ -1230,12 +1393,19 @@ def register(runtime, *, create, selection=None, discover_schema=False):
         runtime.verify_topic_creation_mode(CONNECT, ident)
     wait_until(lambda: connect_ready(runtime), "CONNECT_NOT_READY")
     expected = connector_contract(
-        runtime.values, selection, discover_schema=discover_schema
+        runtime.values,
+        selection,
+        discover_schema=discover_schema,
+        namespace=active_namespace(runtime),
     )
     if not registered_config(runtime, expected, ordered=selection is None):
         insist(create, "CONNECTOR_MISSING")
         status, _ = runtime.http(
-            "/connectors", post={"name": CONNECTOR, "config": expected}
+            "/connectors",
+            post={
+                "name": active_namespace(runtime).connector_name,
+                "config": expected,
+            },
         )
         insist(status in {201, 409}, "CONNECTOR_CREATE_FAILED")
         insist(
@@ -1250,23 +1420,43 @@ def register(runtime, *, create, selection=None, discover_schema=False):
     return observed
 
 
-def proof_topics(values, selection=None):
+def proof_topics(values, selection=None, namespace=LEGACY_NAMESPACE):
     """厳密な復旧照合では選択した全topic IDを引き続き必要とする。"""
     if selection is None:
         return tuple(topic_contract(values["SQL_DATABASE"]))
-    layout = configured_topic_layout(selection)
+    layout = configured_topic_layout(selection, namespace)
     return (*layout.infrastructure, *layout.data)
 
 
-def validate_state(data, values, selection=None):
+def state_namespace_binding(selection, namespace):
+    """名前変更や別の表集合に古い証跡を使わない。"""
+    if namespace.sha256 is None:
+        return {}
+    insist(selection is not None, "CDC_STATE_TABLE_SELECTION_REQUIRED")
+    shape = json.dumps(
+        [selection.database, *selection.enabled_tables],
+        separators=(",", ":"),
+        ensure_ascii=True,
+    ).encode("ascii")
+    return {
+        "version": 2,
+        "effective_namespace_sha256": namespace.effective_sha256,
+        "table_selection_sha256": hashlib.sha256(shape).hexdigest(),
+    }
+
+
+def validate_state(data, values, selection=None, namespace=LEGACY_NAMESPACE):
     """状態証跡の宛先・全topic ID・LSN・履歴終端が不足なら拒否する。"""
+    binding = state_namespace_binding(selection, namespace)
+    common = {"cluster", "topics", "commit_lsn", "history_end", "broker_state"}
     insist(
         type(data) is dict
-        and set(data)
-        == {"cluster", "topics", "commit_lsn", "history_end", "broker_state"}
+        and set(data) == common.union(binding)
+        and all(data[key] == val for key, val in binding.items())
         and data["cluster"] == values["CLUSTER_ID"]
         and type(data["topics"]) is dict
-        and data["topics"].keys() == set(proof_topics(values, selection))
+        and data["topics"].keys()
+        == set(proof_topics(values, selection, namespace))
         and all(
             type(value) is str and re.fullmatch(r"[A-Za-z0-9_-]{22}", value)
             for value in data["topics"].values()
@@ -1289,12 +1479,13 @@ def validate_state(data, values, selection=None):
 def broker_state(runtime, selection=None):
     """Connectを起動せず、brokerだけで状態実体の指紋を確認できる。"""
     identities = selected_topic_ids(
-        runtime, proof_topics(runtime.values, selection)
+        runtime,
+        proof_topics(runtime.values, selection, active_namespace(runtime)),
     )
     evidence = {}
     for name, topic in (
-        ("history", HISTORY),
-        ("offset", PREFIX + "-connect-offset"),
+        ("history", active_namespace(runtime).history_topic),
+        ("offset", active_namespace(runtime).offset_topic),
     ):
         code, output, _ = runtime.broker(
             "get-offsets", ["--topic", topic, "--time", "latest"]
@@ -1357,13 +1548,18 @@ def runtime_state(runtime, selection=None):
     """起動後には別途RESTで確定SQL位置とソースpartitionを確認する。"""
     values = runtime.values
     identities, durable = broker_state(runtime, selection)
-    code, content = runtime.http("/connectors/" + CONNECTOR + "/offsets")
+    code, content = runtime.http(
+        "/connectors/" + active_namespace(runtime).connector_name + "/offsets"
+    )
     insist(code == 200 and type(content) is dict, "OFFSET_STATE_UNVERIFIED")
     offsets = content.get("offsets")
     insist(
         type(offsets) is list and len(offsets) == 1, "OFFSET_STATE_UNVERIFIED"
     )
-    expected_partition = {"server": PREFIX, "database": values["SQL_DATABASE"]}
+    expected_partition = {
+        "server": active_namespace(runtime).data_prefix,
+        "database": values["SQL_DATABASE"],
+    }
     item = offsets[0]
     insist(
         type(item) is dict
@@ -1378,6 +1574,7 @@ def runtime_state(runtime, selection=None):
     )
     return validate_state(
         {
+            **state_namespace_binding(selection, active_namespace(runtime)),
             "cluster": values["CLUSTER_ID"],
             "topics": identities,
             "commit_lsn": commit.lower(),
@@ -1386,6 +1583,7 @@ def runtime_state(runtime, selection=None):
         },
         values,
         selection,
+        active_namespace(runtime),
     )
 
 
@@ -1401,30 +1599,31 @@ def compare_state(baseline, current):
     )
 
 
-def output_state(path, document):
+def output_state(path, document, *, max_bytes=None):
     """既存receiptを上書きせず、所有者だけの記録を新規作成する。"""
     path = path.absolute()
     insist(path.parent.resolve() == path.parent, "PRIVATE_STATE_PATH_REQUIRED")
+    body = json.dumps(document, indent=2) + "\n"
+    insist(
+        max_bytes is None or len(body.encode("utf-8")) <= max_bytes,
+        "STATE_RECEIPT_TOO_LARGE",
+    )
     with os.fdopen(
         os.open(
             path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
         ),
         "w",
     ) as stream:
-        json.dump(document, stream, indent=2)
-        stream.write("\n")
+        stream.write(body)
         stream.flush()
         os.fsync(stream.fileno())
 
 
-def configured_topic_layout(selection):
+def configured_topic_layout(selection, namespace=LEGACY_NAMESPACE):
     """Kafka 側の四役をデータトピックとは別に解決する。"""
-    internal = tuple(
-        PREFIX + "-connect-" + role for role in ("config", "offset", "status")
-    )
     return topic_layout(
-        infrastructure=(*internal, HISTORY),
-        prefix=PREFIX,
+        infrastructure=namespace.infrastructure_topics,
+        prefix=namespace.data_prefix,
         database=selection.database,
         enabled_tables=selection.enabled_tables,
     )
@@ -1437,19 +1636,28 @@ def describe_selected_topics(runtime):
     return set(output.splitlines())
 
 
-def selected_topic_policies(layout):
+def data_topic_policy(namespace):
+    """データの保持期間だけを名前空間の設定に従って変える。"""
+    return CDC_SETTINGS | {"retention.ms": str(namespace.data_retention_ms)}
+
+
+def selected_topic_policies(layout, namespace=LEGACY_NAMESPACE):
     """現行の基盤契約を維持し、選択されたデータ用を分ける。"""
     foundation = {
         name: HISTORY_SETTINGS if name == layout.history else COMPACT
         for name in layout.infrastructure
     }
-    return foundation, {name: CDC_SETTINGS for name in layout.data}
+    return foundation, {
+        name: data_topic_policy(namespace) for name in layout.data
+    }
 
 
 def ensure_selected_topics(runtime, selection, *, initialize):
     """専用クラスタで同名の既存資源を検査し、不足分だけを作る。"""
-    layout = configured_topic_layout(selection)
-    foundation, data = selected_topic_policies(layout)
+    layout = configured_topic_layout(selection, active_namespace(runtime))
+    foundation, data = selected_topic_policies(
+        layout, active_namespace(runtime)
+    )
     policy = foundation | data
     auto = insists_auto_topic_setting(runtime.values)
     ident = runtime.container(BROKER, "KAFKA_IMAGE", {"broker"})
@@ -1463,7 +1671,10 @@ def ensure_selected_topics(runtime, selection, *, initialize):
         # 旧データの世代を新しい内部ログで上書きすることも拒否する。
         insist(
             missing_foundation == foundation.keys()
-            and not any(name.startswith(PREFIX + ".") for name in before)
+            and not any(
+                name.startswith(active_namespace(runtime).data_prefix + ".")
+                for name in before
+            )
             and initialize,
             "TOPICS_INCOMPLETE_NO_REPAIR",
         )
@@ -1555,13 +1766,18 @@ def existing_selection_ids(runtime, selection, observed):
     runtime.check_private_sql(ident)
     wait_until(lambda: connect_ready(runtime), "CONNECT_NOT_READY")
     insist(require_own_connector(runtime), "CDC_PREVIOUS_SELECTION_UNVERIFIED")
-    status, config = runtime.http("/connectors/" + CONNECTOR + "/config")
+    status, config = runtime.http(
+        "/connectors/" + active_namespace(runtime).connector_name + "/config"
+    )
     insist(
         status == 200 and type(config) is dict,
         "CDC_PREVIOUS_SELECTION_UNVERIFIED",
     )
     expected = connector_contract(
-        runtime.values, selection, discover_schema=True
+        runtime.values,
+        selection,
+        discover_schema=True,
+        namespace=active_namespace(runtime),
     )
     delta = summarize_connector_delta(config, expected)
     insist(
@@ -1573,12 +1789,15 @@ def existing_selection_ids(runtime, selection, observed):
     )
     current = literal_table_filters(config.get("table.include.list"))
     existing = {
-        f"{PREFIX}.{selection.database}." + item.replace(r"\.", ".")
+        f"{active_namespace(runtime).data_prefix}.{selection.database}."
+        + item.replace(r"\.", ".")
         for item in current
     }
     insist(existing <= observed, "CDC_EXISTING_DATA_TOPIC_MISSING")
     names = (
-        *configured_topic_layout(selection).infrastructure,
+        *configured_topic_layout(
+            selection, active_namespace(runtime)
+        ).infrastructure,
         *sorted(existing),
     )
     return selected_topic_ids(runtime, names)
@@ -1607,7 +1826,9 @@ def selected_topic_ids(runtime, names):
 
 def selected_commit_lsn(runtime, database):
     """登録済みConnectorの確定位置とソースpartitionだけを検査する。"""
-    status, evidence = runtime.http("/connectors/" + CONNECTOR + "/offsets")
+    status, evidence = runtime.http(
+        "/connectors/" + active_namespace(runtime).connector_name + "/offsets"
+    )
     offsets = evidence.get("offsets") if isinstance(evidence, dict) else None
     insist(
         status == 200 and type(offsets) is list and len(offsets) == 1,
@@ -1616,7 +1837,11 @@ def selected_commit_lsn(runtime, database):
     offset = offsets[0]
     insist(
         type(offset) is dict
-        and offset.get("partition") == {"server": PREFIX, "database": database}
+        and offset.get("partition")
+        == {
+            "server": active_namespace(runtime).data_prefix,
+            "database": database,
+        }
         and type(offset.get("offset")) is dict,
         "OFFSET_STATE_UNVERIFIED",
     )
@@ -1667,15 +1892,16 @@ def history_contains_tables(raw, count, selection):
 
 def require_selected_history(runtime, selection, *, prior=None):
     """確定位置から再開する前に対象表の履歴が揃うことを確認する。"""
+    topic = active_namespace(runtime).history_topic
     code, output, _ = runtime.broker(
-        "get-offsets", ["--topic", HISTORY, "--time", "latest"]
+        "get-offsets", ["--topic", topic, "--time", "latest"]
     )
-    high = re.fullmatch(re.escape(HISTORY) + r":0:([0-9]+)\s*", output)
+    high = re.fullmatch(re.escape(topic) + r":0:([0-9]+)\s*", output)
     insist(code == 0 and high, "CDC_SCHEMA_HISTORY_UNVERIFIED")
     count = int(high[1])
     insist(1 <= count <= LIMIT, "CDC_SCHEMA_HISTORY_UNVERIFIED")
     code, raw, _ = runtime.broker(
-        "console-consumer", read_arguments(HISTORY, 0, count), raw=True
+        "console-consumer", read_arguments(topic, 0, count), raw=True
     )
     insist(
         code == 0 and history_contains_tables(raw, count, selection),
@@ -1710,9 +1936,12 @@ def update_selected_connector(runtime, selection):
         "CDC_UPDATE_REQUIRES_PRECREATED_TOPICS",
     )
     expected = connector_contract(
-        runtime.values, selection, discover_schema=True
+        runtime.values,
+        selection,
+        discover_schema=True,
+        namespace=active_namespace(runtime),
     )
-    layout = configured_topic_layout(selection)
+    layout = configured_topic_layout(selection, active_namespace(runtime))
     observed = ensure_selected_topics(runtime, selection, initialize=False)
     ident = runtime.container(
         CONNECT, "CONNECT_IMAGE", {"broker", "sql_egress"}
@@ -1720,7 +1949,9 @@ def update_selected_connector(runtime, selection):
     runtime.check_private_sql(ident)
     wait_until(lambda: connect_ready(runtime), "CONNECT_NOT_READY")
     insist(require_own_connector(runtime), "CONNECTOR_MISSING")
-    endpoint = "/connectors/" + CONNECTOR + "/config"
+    endpoint = (
+        "/connectors/" + active_namespace(runtime).connector_name + "/config"
+    )
     status, actual = runtime.http(endpoint)
     insist(status == 200 and type(actual) is dict, "CONNECT_CONFIG_INVALID")
     delta = summarize_connector_delta(actual, expected)
@@ -1768,13 +1999,18 @@ def update_selected_connector(runtime, selection):
 def observe_selected_cdc(runtime, selection, *, discover_schema=False):
     """分離境界を検証し、データ作成前の未生成と異常を区別する。"""
     expected = connector_contract(
-        runtime.values, selection, discover_schema=discover_schema
+        runtime.values,
+        selection,
+        discover_schema=discover_schema,
+        namespace=active_namespace(runtime),
     )
-    layout = configured_topic_layout(selection)
+    layout = configured_topic_layout(selection, active_namespace(runtime))
     runtime.container(BROKER, "KAFKA_IMAGE", {"broker"})
     wait_until(lambda: broker_ready(runtime), "BROKER_NOT_READY")
     observed = describe_selected_topics(runtime)
-    infrastructure, _ = selected_topic_policies(layout)
+    infrastructure, _ = selected_topic_policies(
+        layout, active_namespace(runtime)
+    )
     missing = sorted(infrastructure.keys() - observed)
     for name, policy in infrastructure.items():
         if name in observed:
@@ -1790,7 +2026,11 @@ def observe_selected_cdc(runtime, selection, *, discover_schema=False):
     matching = None
     summary = None
     if require_own_connector(runtime):
-        status, actual = runtime.http("/connectors/" + CONNECTOR + "/config")
+        status, actual = runtime.http(
+            "/connectors/"
+            + active_namespace(runtime).connector_name
+            + "/config"
+        )
         insist(
             status == 200 and type(actual) is dict, "CONNECT_CONFIG_INVALID"
         )
@@ -1817,9 +2057,9 @@ def observe_selected_cdc(runtime, selection, *, discover_schema=False):
     }
 
 
-def describe_table_selection(path, selection):
+def describe_table_selection(path, selection, namespace=LEGACY_NAMESPACE):
     """秘密設定を読まず、テーブル選択が導く期待値だけを返す。"""
-    expected = configured_topic_layout(selection)
+    expected = configured_topic_layout(selection, namespace)
     return {
         "table_config_version": 1,
         "table_config_path": str(path),
@@ -1829,8 +2069,8 @@ def describe_table_selection(path, selection):
         "enabled_tables": selection.enabled_tables,
         "expected_data_topics": expected.data,
         "infrastructure_topics": expected.infrastructure,
-        "connector_name": CONNECTOR,
-        "topic_prefix": PREFIX,
+        "connector_name": namespace.connector_name,
+        "topic_prefix": namespace.data_prefix,
         "table.include.list": selection.table_include_list,
     }
 
@@ -1839,6 +2079,11 @@ def main():
     """成功メッセージのみを表示し、診断に非公開値を埋め込まない。"""
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--env-file", type=Path)
+    parser.add_argument(
+        "--config-root",
+        type=Path,
+        help="config.json を置いた設定ルート。絶対パスで指定します",
+    )
     parser.add_argument("--table-config", type=Path)
     parser.add_argument("--legacy-demo", action="store_true")
     parser.add_argument("--discover-isolated-db-schema", action="store_true")
@@ -1865,6 +2110,63 @@ def main():
     )
     args = parser.parse_args()
     try:
+        namespace = None
+        operator = None
+        project_root = args.config_root or os.environ.get(
+            "FOUNDATION_R_CDC_CONFIG_HOME"
+        )
+        use_default_config = (
+            args.operation in {"plan", "check", "diff"}
+            and args.env_file is None
+            and args.table_config is None
+            and not args.legacy_demo
+        )
+        if project_root or use_default_config:
+            layout = resolve_layout(
+                home=Path.home(),
+                uid=os.getuid(),
+                environment=os.environ,
+                config_root=args.config_root,
+            )
+            insist(
+                args.operation
+                in {
+                    "plan",
+                    "check",
+                    "diff",
+                    "capture-state",
+                    "check-broker",
+                    "topics",
+                    "register",
+                }
+                and not args.local_poc
+                and not args.legacy_demo,
+                "CDC_CONFIG_ROOT_OPERATION_UNSUPPORTED",
+            )
+            if args.state_receipt is not None:
+                receipt = args.state_receipt
+                insist(
+                    receipt.is_absolute()
+                    and ".." not in receipt.parts
+                    and receipt != layout.receipts
+                    and receipt.is_relative_to(layout.receipts),
+                    "CDC_CONFIG_ROOT_RECEIPT_OUTSIDE_DATA",
+                )
+            insist(
+                all(
+                    candidate is None or candidate.is_absolute()
+                    for candidate in (args.env_file, args.table_config)
+                ),
+                "CDC_PLACEMENT_ABSOLUTE_OVERRIDE_REQUIRED",
+            )
+            operator = load_operator_config(layout)
+            namespace = load_namespace_config(
+                operator.namespace_config, private_root=layout.config
+            )
+            if args.env_file is None:
+                args.env_file = operator.env_file
+            if args.table_config is None:
+                args.table_config = operator.table_config
         discover_schema = args.discover_isolated_db_schema
         insist(
             not args.update_existing
@@ -1938,18 +2240,65 @@ def main():
                 "CDC_TABLE_CONFIG_OPTIONS_UNSUPPORTED",
             )
             path = args.table_config.absolute()
-            selection = load_table_config(path)
+            if operator is None:
+                selection = load_table_config(path)
+            else:
+                table_root = (
+                    layout.config
+                    if path.is_relative_to(layout.config)
+                    else path.parent
+                )
+                selection = load_table_config(path, private_root=table_root)
         insist(
             args.operation != "diff" or selection is not None,
             "CDC_DIFF_REQUIRES_TABLE_CONFIG",
         )
-        values = read_settings(args.env_file)
+        if operator is None:
+            values = read_settings(args.env_file)
+        else:
+            env_root = (
+                layout.config
+                if args.env_file.is_relative_to(layout.config)
+                else args.env_file.parent
+            )
+            values = read_settings(args.env_file, private_root=env_root)
         if discover_schema:
             insist(
                 not args.local_poc
                 and hosted_fixture(os.environ)
                 and values["SQL_HOST"] == "cdc-infrastructure-sql",
                 "CDC_SCHEMA_DISCOVERY_HOSTED_FIXTURE_ONLY",
+            )
+        if namespace is not None:
+            if namespace.effective_sha256 != LEGACY_NAMESPACE.effective_sha256:
+                insist(
+                    namespace.compose_project
+                    not in {
+                        LEGACY_NAMESPACE.compose_project,
+                        LEGACY_NAMESPACE.resource_prefix,
+                    }
+                    and namespace.resource_prefix
+                    not in {
+                        LEGACY_NAMESPACE.compose_project,
+                        LEGACY_NAMESPACE.resource_prefix,
+                    },
+                    "CDC_NAMESPACE_REQUIRES_SEPARATE_RESOURCES",
+                )
+            for key in ("SQL_PROPERTIES_FILE", "TRUSTSTORE_FILE"):
+                if key not in values:
+                    continue
+                secret = Path(values[key])
+                insist(
+                    secret.is_absolute()
+                    and ".." not in secret.parts
+                    and secret != layout.secrets
+                    and secret.is_relative_to(layout.secrets),
+                    "CDC_CONFIG_ROOT_SECRET_OUTSIDE_STANDARD_ROOT",
+                )
+            insist(
+                values["SQL_HOST"].casefold().rstrip(".")
+                != namespace.broker_alias.casefold(),
+                "CDC_NAMESPACE_SQL_ALIAS_CONFLICT",
             )
         if selection is not None:
             insist(
@@ -1968,9 +2317,10 @@ def main():
                 re.fullmatch(REFERENCE, values[key]) for key in IMAGE_KEYS
             )
         )
-        runtime = Runtime(
-            args.env_file, values, offline=offline, local_poc=local_poc
-        )
+        runtime_options = {"offline": offline, "local_poc": local_poc}
+        if namespace is not None:
+            runtime_options["namespace"] = namespace
+        runtime = Runtime(args.env_file, values, **runtime_options)
         if discover_schema:
             # 検証済みOCIと、この専用CIの両イメージ証跡だけを受理する。
             insist(
@@ -2010,9 +2360,12 @@ def main():
         ):
             result = {
                 "cdc_infra_operation": args.operation,
-                **describe_table_selection(path, selection),
+                **describe_table_selection(
+                    path, selection, active_namespace(runtime)
+                ),
                 "isolated_database_schema_discovery": discover_schema,
-                "compose_project": PROJECT,
+                "compose_project": active_namespace(runtime).compose_project,
+                "kafka_bootstrap": active_namespace(runtime).bootstrap,
                 "data_topic_creation": (
                     "connect"
                     if insists_auto_topic_setting(values)
@@ -2022,6 +2375,32 @@ def main():
                     "poc" if trust_server_certificate(values) else "verified"
                 ),
             }
+            if namespace is not None:
+                selection_pairs = tuple(
+                    (table.schema, table.table)
+                    for table in selection.tables
+                    if table.enabled
+                )
+                internal_topics = namespace.infrastructure_topics
+                identity = namespace.effective_sha256
+                result.update(
+                    {
+                        "compose_start_performed": False,
+                        "operator_config_sha256": operator.sha256,
+                        "namespace_config_sha256": namespace.sha256,
+                        "effective_namespace_sha256": identity,
+                        "compose_project": namespace.compose_project,
+                        "compose_non_secret_variables": namespace_environment(
+                            namespace
+                        ),
+                        "connector_name": namespace.connector_name,
+                        "topic_prefix": namespace.data_prefix,
+                        "infrastructure_topics": internal_topics,
+                        "expected_data_topics": namespace.expected_data_topics(
+                            selection.database, selection_pairs
+                        ),
+                    }
+                )
             exit_code = 0
             if args.operation == "topics":
                 if offline is not None:
@@ -2073,16 +2452,18 @@ def main():
                 not args.initialize and args.state_receipt is not None,
                 "CONTINUITY_RECEIPT_REQUIRED",
             )
+            receipt_cap = (512 if selection is not None else 16) * 1024
             if args.operation != "capture-state":
                 path = args.state_receipt.absolute()
                 private_file(path, "PRIVATE_STATE_RECEIPT_REQUIRED")
                 with path.open("rb") as stream:
-                    raw = stream.read(16 * 1024 + 1)
-                insist(len(raw) <= 16 * 1024, "STATE_RECEIPT_TOO_LARGE")
+                    raw = stream.read(receipt_cap + 1)
+                insist(len(raw) <= receipt_cap, "STATE_RECEIPT_TOO_LARGE")
                 saved = validate_state(
                     json.loads(raw, object_pairs_hook=unique_json),
                     values,
                     selection,
+                    active_namespace(runtime),
                 )
             if args.operation == "check-broker":
                 require_safe_broker_restore(runtime, saved, selection)
@@ -2097,7 +2478,9 @@ def main():
                 if args.operation == "check":
                     compare_state(saved, current)
                 else:
-                    output_state(args.state_receipt, current)
+                    output_state(
+                        args.state_receipt, current, max_bytes=receipt_cap
+                    )
         elif args.initialize or args.state_receipt is not None:
             raise StageError("UNEXPECTED_INITIALIZATION_OR_STATE_OPTION")
         elif args.operation == "verify-local":
@@ -2119,9 +2502,15 @@ def main():
                     **(
                         {"table_profile": "legacy-demo"}
                         if selection is None
-                        else describe_table_selection(path, selection)
+                        else describe_table_selection(
+                            path, selection, active_namespace(runtime)
+                        )
                     ),
-                    "topic_count": len(proof_topics(values, selection)),
+                    "topic_count": len(
+                        proof_topics(
+                            values, selection, active_namespace(runtime)
+                        )
+                    ),
                 }
             )
         )
@@ -2130,6 +2519,9 @@ def main():
         local_images.LocalImageError,
         TableConfigError,
         TopicLayoutError,
+        PathLayoutError,
+        OperatorConfigError,
+        NamespaceConfigError,
     ) as error:
         print(str(error), file=sys.stderr)
         return 1

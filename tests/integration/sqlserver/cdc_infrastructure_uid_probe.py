@@ -15,6 +15,10 @@ SYNTHETIC = b"synthetic-unreadable-probe\n"
 SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 PROBE_FILES = (
     "scripts/cdc_infrastructure.py",
+    "scripts/cdc_config_layout.py",
+    "scripts/cdc_config_placement.py",
+    "scripts/cdc_namespace_config.py",
+    "scripts/cdc_operator_config.py",
     "scripts/cdc_infrastructure_images.py",
     "scripts/cdc_infrastructure_local.py",
     "scripts/cdc_infrastructure_records.py",
@@ -25,6 +29,8 @@ PROBE_FILES = (
     "compose.cdc.infrastructure.verified-tls.yaml",
     "medallion/sources.json",
     "infra/cdc-infrastructure/config/examples/cdc-legacy-demo-map.json",
+    "infra/cdc-infrastructure/config/examples/cdc-namespace-example.json",
+    "infra/cdc-infrastructure/config/examples/cdc-namespace-existing.json",
     "infra/cdc-infrastructure/private-sql-check.sh",
 )
 FIXED_FAILURES = frozenset(

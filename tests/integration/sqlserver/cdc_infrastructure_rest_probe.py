@@ -28,24 +28,39 @@ FIELDS = (
 METHODS = ("GET", "POST")
 
 
-def rest_route(args, service, connector, data):
+def rest_route(
+    args,
+    service,
+    connector,
+    data,
+    *,
+    listener="http://127.0.0.1:8083",
+    container=None,
+    allow_put=False,
+):
     """実CLIの固定サービス・ループバック・Connector経路だけ認識する。"""
-    base = "http://127.0.0.1:8083"
     path = next(
         (
-            item.removeprefix(base)
+            item.removeprefix(listener)
             for item in args
-            if isinstance(item, str) and item.startswith(base)
+            if isinstance(item, str) and item.startswith(listener + "/")
         ),
         None,
     )
     if path is None:
+        if "curl" in args:
+            raise SyntheticSecretFound("SYNTHETIC_REST_UNEXPECTED_LISTENER")
         return None
     if args.count("curl") != 1:
         raise SyntheticSecretFound("SYNTHETIC_REST_UNEXPECTED_COMMAND")
     curl = args.index("curl")
-    triple = curl - 3
-    if args[triple:curl] != ["exec", "-T", service]:
+    invocation = (
+        ["exec", "-T", service]
+        if container is None
+        else ["exec", *(["-i"] if data is not None else []), container]
+    )
+    start = curl - len(invocation)
+    if args[start:curl] != invocation:
         raise SyntheticSecretFound("SYNTHETIC_REST_UNEXPECTED_SERVICE")
     if path in {"/", "/connector-plugins"} and data is None:
         return None
@@ -66,19 +81,37 @@ def rest_route(args, service, connector, data):
     ]
     if post and path == "/connectors" and isinstance(data, str) and data:
         return "POST"
+    if (
+        allow_put
+        and path == f"/connectors/{connector}/config"
+        and args[-6:]
+        == [
+            "-X",
+            "PUT",
+            "-H",
+            "Content-Type: application/json",
+            "--data-binary",
+            "@-",
+        ]
+        and isinstance(data, str)
+        and data
+    ):
+        return "PUT"
     if not post and data is None and "-X" not in args:
         return "GET"
     raise SyntheticSecretFound("SYNTHETIC_REST_UNEXPECTED_METHOD")
 
 
-def observe_call(call, audit, counts, service, connector):
+def observe_call(call, audit, counts, service, connector, **route_options):
     """本体の call と実際の副作用・応答を維持し、比較だけ追加する。"""
 
     def checked(args, environment, *, data=None, raw=False):
         """応答の解析・親への出力より前に比較する。"""
         audit.inspect("subprocess_argument_match", args, "connect")
         audit.inspect("environment_match", environment, "connect")
-        method = rest_route(list(args), service, connector, data)
+        method = rest_route(
+            list(args), service, connector, data, **route_options
+        )
         if method:
             audit.inspect("rest_request_match", args, "connect")
             audit.inspect("rest_request_match", data or b"", "connect")
@@ -97,17 +130,29 @@ def observe_call(call, audit, counts, service, connector):
     return checked
 
 
-def main():
+def main(*, allow_put=False):
     """固定診断と合成観測値の数だけを親ハーネスへ返す。"""
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
     import cdc_infrastructure as production  # noqa: PLC0415
 
     if not production.hosted_fixture(production.os.environ):
         return 2
-    counts = {verb: {"request": 0, "response": 0} for verb in METHODS}
+    methods = (*METHODS, "PUT") if allow_put else METHODS
+    counts = {verb: {"request": 0, "response": 0} for verb in methods}
     try:
         data = json.loads(sys.stdin.buffer.read(1024))
         audit = SecretAudit(data["reader"], data["writer"], data["trust"])
+        connector = data.get("connector", production.CONNECTOR)
+        listener = data.get(
+            "listener", production.LEGACY_NAMESPACE.connect_listener
+        )
+        container = data.get("connect_container")
+        if (
+            not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", connector)
+            or not re.fullmatch(r"http://127[.]0[.]0[.]1:[0-9]{1,5}", listener)
+            or (container and not re.fullmatch(r"[a-f0-9]{64}", container))
+        ):
+            return 2
     except (ValueError, KeyError, TypeError):
         return 2
     production.call = observe_call(
@@ -115,7 +160,10 @@ def main():
         audit,
         counts,
         production.CONNECT,
-        production.CONNECTOR,
+        connector,
+        listener=listener,
+        container=container,
+        allow_put=allow_put,
     )
     status = 2
     try:

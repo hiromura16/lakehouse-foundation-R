@@ -85,3 +85,80 @@ Debeziumはスキーマ履歴を使って変更イベントを解釈します。
 初回履歴に含める実験を明示指定できます。DB内に対象外の機密テーブルが
 存在しないことが前提です。ローカルの既存環境ではこの指定を拒否します。
 [固定版Debezium SQL Serverの説明](https://raw.githubusercontent.com/debezium/debezium/v3.7.1.Final/documentation/modules/ROOT/pages/connectors/sqlserver.adoc)
+
+## 初期導入で使う設定
+
+### 初めて読む人へ
+
+CDCは、データベースで行が追加・変更・削除されたことをKafkaへ届ける仕組みです。
+設定フォルダーには「どのデータベースや表を読むか」と「変更をどこへ届けるか」を記録します。
+パスワードは専用フォルダーに保管します。接続したい表と接続先を管理者に確認してから、
+下の初期設定を作ってください。すでにCDCが動いている場合は、先に配置監査を使います。
+
+### 構築担当者向け
+
+設定ルートは `--config-root`、`FOUNDATION_R_CDC_CONFIG_HOME`、
+`$XDG_CONFIG_HOME/foundation-r/cdc`、`$HOME/.config/foundation-r/cdc` の順で解決します。
+各設定パスは絶対パスで指定します。現在の作業ディレクトリから設定を探索しません。
+[XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)
+
+**Bash / Zsh共通**
+
+```sh
+python3 scripts/cdc_setup.py --help
+python3 scripts/cdc_setup.py init
+python3 scripts/cdc_setup.py audit --help
+```
+
+`init` は所有者専用の設定フォルダーと対象表サンプルを作ります。
+`audit` は指定したファイルの所有者・権限・推奨先を調べます。
+既存ファイルの上書き、資格情報の生成、稼働サービスの操作は行いません。
+設定ルート直下に、[正本の例](../infra/cdc-infrastructure/config/examples/cdc-operator-example.json)を
+参考に `config.json` を配置します。正本から参照する設定ファイルは、設定ルートを基準とする相対パスです。
+
+| 設定・ファイル | 入れる内容 |
+| --- | --- |
+| `config.json` | 環境設定ファイル、対象表JSON、Kafka名前空間JSONへの参照 |
+| 環境設定ファイル | SQL Serverのホスト、ポート、DB、TLS設定、資格情報ファイルへのパス、イメージ参照、KRaftクラスタID |
+| 対象表JSON | キャプチャ対象のDB、スキーマ、表 |
+| [Kafka名前空間JSON](../infra/cdc-infrastructure/config/examples/cdc-namespace-example.json) | Composeプロジェクトと資源名の接頭辞、Broker別名とポート、KRaftポートとノードID、Connectループバックポート、Connector名とグループ、基盤トピック名、データトピックの接頭辞と保持期間 |
+| `secrets/` | SQL Serverの資格情報と、証明書照合を使うときのトラストストア |
+| `$XDG_DATA_HOME/foundation-r/cdc/receipts/` | CDC状態の証跡。XDG変数が空のときは `$HOME/.local/share` が基点 |
+| XDG状態・キャッシュ・runtime領域 | ログや一時ファイルの配置監査で使う分類 |
+
+CDCで使う
+SQLの資格情報ファイルとトラストストアは `secrets/` 配下の絶対パスで指定します。
+設定は所有者専用のディレクトリに置き、他の利用者が変更できない権限にします。
+
+## 日常運用で使う確認
+
+### 初めて読む人へ
+
+`plan` では、読む予定の表とKafkaの行き先を確認できます。`check` では、接続と
+トピックの状態を確認できます。結果を変更前の記録と比べれば、予期しない接続先や
+名前の変更に気づけます。初期導入のコマンドを日常的に繰り返す必要はありません。
+
+### 運用担当者向け
+
+**Bash / Zsh共通**
+
+```sh
+python3 scripts/cdc_infrastructure.py plan
+python3 scripts/cdc_infrastructure.py check
+python3 scripts/cdc_infrastructure.py diff
+```
+
+`plan` は検証した接続先と `compose_non_secret_variables` を返します。新規環境の
+Composeへは、環境設定ファイルに加えてこの非秘密変数を渡します。基盤を起動する前に、
+いずれも対象の専用プロジェクト用であることを確認してください。
+`check` と `diff` は稼働中の名前空間と設定を照合します。ConnectのRESTは
+コンテナ内のループバックに限定し、Kafkaの内部ネットワークは公開しません。
+Kafkaのパーティション数、レプリカ数、基盤トピックの保持方式は単一ノードPoCの契約です。
+[Apache Kafka 4.3のBroker設定](https://kafka.apache.org/43/configuration/broker-configs/)
+
+既存環境の同じ資源を引き続き使う場合は
+[既存の名前空間例](../infra/cdc-infrastructure/config/examples/cdc-namespace-existing.json)と
+実際の構成を照合します。名前空間を変更する場合は、新規の専用プロジェクトと
+ボリュームを用意します。既存のConnector、履歴、offset、保存済み証跡の移し替えは
+別途手順を定めて実施してください。証跡に結び付いた設定やトピックIDが合わない場合、
+復元検査は停止します。
