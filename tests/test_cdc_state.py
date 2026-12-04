@@ -321,7 +321,7 @@ class CdcSafetyTests(unittest.TestCase):
     def test_fixed_dml_rejects_unowned_or_company_database(self):
         """会社側の名前と接頭辞だけで書込を許可することはない。"""
         specification = importlib.util.spec_from_file_location(
-            "cdc_demo", ROOT / "scripts/cdc-demo.py"
+            "cdc_demo", ROOT / "poc/cdc-demo.py"
         )
         demo = importlib.util.module_from_spec(specification)
         specification.loader.exec_module(demo)

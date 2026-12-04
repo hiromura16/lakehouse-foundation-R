@@ -24,7 +24,7 @@ Coreの連結・実サイトの配置はここでは扱いません。以下は�
 | --- | --- | --- |
 | [CDC Compose](../../deploy/sources/compose.cdc.yaml)、[Native CDC入口](../../native/cdc.py) | 既存ブローカーにつなぐConsumerをCoreに追加する | ブローカー、Connect、SQL Serverの配備 |
 | [CDC CI](../../.github/workflows/cdc.yml)、[合成イベント準備](../../tests/integration/native/prepare_cdc.py) | 隔離ブローカーと合成イベントを使う現行の受入経路 | 実SQLと実Debeziumの接続、限定readerの権限 |
-| [SQL Server CI](../../.github/workflows/sqlserver.yml)、[既存SQLデモ](../../scripts/sqlserver_demo.py) | SQL側入力や抽出の別試験。既存の安全拒否は維持する | 1環境でSQLから非空Goldまで届くこと |
+| [SQL Server CI](../../.github/workflows/sqlserver.yml)、[既存SQLデモ](../../poc/sqlserver/sqlserver_demo.py) | SQL側入力や抽出の別試験。既存の安全拒否は維持する | 1環境でSQLから非空Goldまで届くこと |
 
 継続性、失敗後の再開、毒イベントの隔離といった既存CDC回帰は基準にしますが、新経路の連結合格に数えません。既存のConnector補助の環境参照・比較は再利用を検討し、既存の接続値・登録先・登録処理は持ち込みません。型付きアダプターは明示的に選んだ内包モードだけの入力境界です。従来モードの設定、既存入力の解釈、確定・再開の挙動に波及させません。
 

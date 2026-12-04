@@ -31,7 +31,7 @@ def load(name, relative):
     return result
 
 
-DEMO = load("fixed_sql_unit", "scripts/sqlserver_demo.py")
+DEMO = load("fixed_sql_unit", "poc/sqlserver/sqlserver_demo.py")
 GENERATOR = load("fixed_sql_generator", "samples/generate-demo.py")
 RUN = "0123456789ab"
 VALUES = {
@@ -1187,7 +1187,7 @@ class PermissionTests(unittest.TestCase):
 
     def test_writer_requires_exact_dbo_delegation_checker_and_single_bit(self):
         definition = (
-            (ROOT / "setup/sqlserver/writer_legacy_delegation.sql")
+            (ROOT / "poc/sqlserver/writer_legacy_delegation.sql")
             .read_text(encoding="utf-8")
             .rstrip("\n")
         )

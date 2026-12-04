@@ -22,9 +22,9 @@ EXTRA_COLUMNS = ("original_values", "run_id", "created_at")
 @lru_cache(maxsize=1)
 def source_adapter():
     """共通の所有権と読取権限の確認を、別のドライバーを使わずに読み込む。"""
-    scripts = str(ROOT / "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
+    demo = str(ROOT / "poc/sqlserver")
+    if demo not in sys.path:
+        sys.path.insert(0, demo)
     return importlib.import_module("sqlserver_demo")
 
 

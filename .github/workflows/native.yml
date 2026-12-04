@@ -14,6 +14,7 @@ on:  # yamllint disable-line rule:truthy
       - contracts/native/**
       - medallion/**
       - poc/compose.yaml
+      - poc/__init__.py
       - poc/verification.py
       - poc/checks/**
       - poc/expected-demo.json
@@ -284,6 +285,10 @@ jobs:
             docker compose -p native-ci --env-file "$site" \
               -f compose.yaml logs --no-log-prefix lakehouse \
               | grep -F '"event": "native.operation_failed"' || true
+            docker compose -p native-ci --env-file "$site" \
+              -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml \
+              -f poc/compose.diagnostics.yaml logs --no-log-prefix ops-proxy \
+              | grep -F '[emerg]' || true
           fi
       - name: 試験プロジェクトと合成データを破棄
         if: always()

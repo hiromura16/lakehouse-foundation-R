@@ -22,6 +22,7 @@ PoCは、架空の原本が取り込まれて集計・監視で見えるまで�
 | --- | --- |
 | 合成データから日次集計まで | この文書の `poc/compose.yaml` と [合成入力の種類](../samples/README.md) |
 | LakekeeperとPrometheusの診断画面 | `poc/compose.diagnostics.yaml`。既定は同じVMの18504と18505 |
+| SQL Serverに固定の合成入力を書く | [書込前検査](#固定合成sqlの書込前検査) |
 | 専用Kafka・Connectで自己署名SQL Serverに接続 | [CDC基盤のPoC TLS](../docs/reviews/cdc-infrastructure.md) |
 | Kafkaのトピック・offset・lagを画面で見る | [Kafbat UIのPoC](../docs/testing/CDC-UI.md) |
 | DuckDB UI、追加の処理エンジンと障害試験 | [DuckDB UI](../docs/testing/DUCKDB-OFFICIAL-UI.md) · [比較試験](../docs/testing/EVALUATION.md) · [CI](../docs/testing/CI.md) |
@@ -101,6 +102,44 @@ python -m native.api gold factory_daily_production --limit 5
 [会社VMでの合否記録](../docs/testing/ACCEPTANCE.md)
 
 Lakekeeperの診断入口は、閲覧と読み取り用の統計取得を受け付けます。名前空間やテーブルを変更する操作は入口で拒否します。画面の通信先は同じオリジンに制限されます。[Lakekeeperの管理API](https://docs.lakekeeper.io/docs/latest/api/management/)
+
+## 固定合成SQLの書込前検査
+
+固定合成SQLのDMLでは、設置情報と `lh_demo_writer` の所属、固定6表と実行記録に必要な実効権限、DBA設置済みの安全確認手続きの一致を確認します。管理対象外に実行できる書込・アクセス権限や、DB全体の強い権限があれば拒否します。別のオブジェクトやプリンシパルの名前がメタデータに見えるだけなら、データへのアクセス権があるとはみなしません。DBAの全件監査は別の厳格な検査です。
+
+writerからCDCのキャプチャ情報を読めないときは `capture_instance` が `null` になることがあります。これはキャプチャの有無を断定せず、固定DMLにCDCの読取権限を付ける必要もありません。キャプチャの確認はCDC readerまたはDBAの権限で別に行ってください。
+
+### 別のPoCとwriterを共有する場合（既定では無効）
+
+通常は固定6表・実行記録以外のDML権限があれば拒否します。既存PoCと
+ログインを分けられない場合に限り、DBAが別途審査して例外を登録できます。
+[ポリシー表DDL](sqlserver/writer_legacy_policy.sql)と
+[読取専用の委任確認手続き](sqlserver/writer_legacy_delegation.sql)は
+自動実行しません。CLI、環境設定や画面から許可対象を追加する機能はありません。
+別ログインで各用途を使える場合、この追加構成は不要です。
+
+DBAは、dbo所有の既存制御スキーマで、対象インストールと現在のSQLログインに
+対応するDBユーザーSIDとプリンシパルID、既存の通常表のオブジェクト・スキーマID、正確な名前、
+表の作成日時、および事前承認した操作を1行ずつ登録します。対象は固定3スキーマ
+以外の通常表で、操作は表全体への SELECT、INSERT、UPDATE、DELETE のいずれかです。
+テンポラル表・メモリ最適化表・外部表には対応しません。
+同じ表に表全体の権限があっても、別に明示した列の権限は許可しません。
+列だけに付いたSELECTやUPDATE、許可対象外のSELECT、ビュー、シノニム、スキーマ全体の権限、
+付与オプションや管理権限は例外にできません。上限は64行で、別ユーザー・別設置・
+古い表の識別情報・重複・不明な権限があれば拒否します。
+
+条件を満たす場合に限って、DBAは当該writerにポリシー表のSELECTと所定手続き
+だけのEXECUTE・VIEW DEFINITIONを付与します。手続きはDBAの権限で委任可否を
+確認し、安全か否かのみを返します。ポリシーを変更できる固定ロールや明示的な
+DML・DDL権限が他の非DBAにある構成では使えません。DBAは導入前と権限変更時に
+所有権チェーンや dbo の権限で動作する既存モジュールに、ポリシーを変更できる
+経路がないことを別に確認します。本検査は任意モジュールの意味までは証明しません。
+設定を解除する場合は、
+DBAが既存PoCの付与を見直してから追加の読取・実行権限を取り消してください。
+ポリシーなしに戻すだけでは、許可範囲外に残る実効DMLは拒否されます。
+
+固定書込の対象・run ID・同意の条件は変わりません。例外表へのDMLをこの機能は
+実行せず、通常の全件監査、読取元・制御用の検査も変更しません。
 
 ## PoCに限る残存リスクの扱い
 

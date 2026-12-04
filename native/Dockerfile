@@ -50,9 +50,13 @@ CMD ["python", "-m", "native.api", "serve"]
 
 # PoCでは実行イメージに合成入力・期待値と照合処理を足す。
 FROM service AS poc
+USER 0:0
 COPY --chmod=644 samples/generate-demo.py samples/source_scenarios.py ./samples/
-COPY --chmod=644 poc/verification.py poc/expected-demo.json ./poc/
+COPY --chmod=644 poc/__init__.py poc/verification.py poc/expected-demo.json ./poc/
 COPY --chmod=644 poc/checks/*.sql ./poc/checks/
+# checkoutのumaskにかかわらず、非rootの実行ユーザーに読取経路を与える。
+RUN --network=none chmod 755 /opt/lakehouse/poc /opt/lakehouse/poc/checks /opt/lakehouse/samples
+USER 10001:10001
 ENV FOUNDATION_R_SYNTHETIC_VERIFY=1
 
 # ターゲットを指定しないビルドは本運用用になる。

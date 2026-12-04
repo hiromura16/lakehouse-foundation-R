@@ -24,7 +24,7 @@ from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_VERSION = 1
 SAFETY_CHECKER = "lh_demo_ctl.check_write_safety_v1"
 WRITER_POLICY = "lh_demo_ctl.writer_legacy_policy_v2"
@@ -488,7 +488,7 @@ def source_permissions_safe(cursor):
 
 def writer_delegation_checker(cursor):
     """権限を委任できないことをdboの完全なカタログから確認する。"""
-    reference = ROOT / "setup/sqlserver/writer_legacy_delegation.sql"
+    reference = Path(__file__).with_name("writer_legacy_delegation.sql")
     definition = reference.read_text(encoding="utf-8").rstrip("\n")
     cursor.execute(
         "SELECT o.object_id,m.definition FROM sys.sql_modules m "

@@ -8,6 +8,7 @@ on:  # yamllint disable-line rule:truthy
       - tests/compose/compose.storage.rustfs.yaml
       - native/**
       - poc/compose.yaml
+      - poc/__init__.py
       - poc/verification.py
       - poc/checks/**
       - poc/expected-demo.json

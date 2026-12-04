@@ -135,7 +135,7 @@ jobs:
     - name: 業務SQLの静的検査
       run: sqlfluff lint --dialect duckdb medallion poc/checks
     - name: SQL Server用の読取前検査の構文
-      run: sqlfluff parse --dialect tsql scripts/sqlserver_safety.sql
+      run: sqlfluff parse --dialect tsql poc/sqlserver/sqlserver_safety.sql
     - name: 各Compose構成の設定を検証
       shell: bash
       run: |

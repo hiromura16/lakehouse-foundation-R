@@ -252,7 +252,7 @@ def extract_tables(
             import pymssql
         except ImportError:
             raise RuntimeError(
-                "Install optional requirements-demo.txt."
+                "Install optional setup/sqlserver/requirements.txt."
             ) from None
         connection = pymssql.connect(
             server="lh_source_target",

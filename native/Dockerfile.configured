@@ -67,6 +67,7 @@ COPY --chmod=644 native/gui/nginx.conf native/gui/lakehouse-proxy.conf /etc/ngin
 
 FROM ops-proxy AS poc-ops-proxy
 COPY --chmod=644 poc/diagnostic-servers.conf /etc/nginx/poc.d/
+RUN --network=none chmod 755 /etc/nginx/poc.d
 
 FROM docker.io/library/nginx:stable-alpine@sha256:8eb2b5540eae779603cc3db84b3986a15ecb5308b54303146eee9837c137b51a AS read-api
 COPY --chmod=644 native/network/read-api.conf /etc/nginx/nginx.conf

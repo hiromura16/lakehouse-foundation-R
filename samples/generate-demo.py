@@ -358,7 +358,7 @@ def write_sql(data, values, allow_insecure_test=False):
                 import pymssql
             except ImportError:
                 raise RuntimeError(
-                    "SQL demo needs requirements-demo.txt "
+                    "SQL demo needs setup/sqlserver/requirements.txt "
                     "in a virtual environment."
                 ) from None
             connection = pymssql.connect(

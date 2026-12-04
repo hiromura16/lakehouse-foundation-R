@@ -9,7 +9,7 @@ from secrets import token_hex
 
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = spec_from_file_location(
-    "sqlserver_fixed_writer", ROOT / "scripts/sqlserver_demo.py"
+    "sqlserver_fixed_writer", ROOT / "poc/sqlserver/sqlserver_demo.py"
 )
 WRITER = module_from_spec(SPEC)
 SPEC.loader.exec_module(WRITER)
@@ -162,7 +162,7 @@ def install_policy(connect, admin, author):
     with connect(admin) as cursor:
         for name in ("policy", "delegation"):
             cursor.execute(
-                (ROOT / "setup/sqlserver" / f"writer_legacy_{name}.sql")
+                (ROOT / "poc/sqlserver" / f"writer_legacy_{name}.sql")
                 .read_text(encoding="utf-8")
                 .rstrip("\n")
             )
