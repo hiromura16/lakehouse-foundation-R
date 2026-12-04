@@ -95,11 +95,15 @@ def contract(
     else:
         select_operator_table(runtime.config_root, config)
         settings = ("--config-root", str(runtime.config_root))
-        container = (
-            runtime.started(base.CONNECT)[0]
-            if action not in {"plan", "topics"} and not expected_error
-            else None
-        )
+        container = None
+        if action != "plan" and expected_error is None:
+            # topics は初回には Broker だけで足りる。表追加時は稼働中の
+            # Connector を読むため、同じ project の実コンテナを観測する。
+            running = (
+                runtime.compose("ps", "-q", base.CONNECT).decode().strip()
+            )
+            base.check(not running or re.fullmatch(r"[a-f0-9]{64}", running))
+            container = running or None
     result = base.captured_run(
         (
             sys.executable,
@@ -147,7 +151,11 @@ def contract(
             r"(?:ERROR: )?([A-Z][A-Z_]{2,65})", "\n".join(lines).strip()
         )
         if diagnostic:
-            print("CDC_SELECTION_CONTRACT_ERROR=" + diagnostic[1], flush=True)
+            print(
+                f"CDC_SELECTION_CONTRACT_ERROR={diagnostic[1]}"
+                f" ACTION={action}",
+                flush=True,
+            )
         raise base.FixtureError("CDC_SELECTION_CONTRACT_FAILED")
     return json.loads(result.stdout)
 
