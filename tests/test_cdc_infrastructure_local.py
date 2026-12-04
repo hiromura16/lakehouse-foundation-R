@@ -377,6 +377,7 @@ class LocalCliTest(unittest.TestCase):
         self.assertEqual(exit_code.exception.code, 2)
         settings.assert_not_called()
 
+    @patch.dict(os.environ, {}, clear=True)
     def test_exec_never_reselects_local_compose_service(self):
         """未照合のコンテナには実行せず、照合後は常にフルIDで実行する。"""
         runtime = stage.Runtime(self.env, values(), local_poc=True)
@@ -405,6 +406,7 @@ class LocalCliTest(unittest.TestCase):
                 ],
             )
 
+    @patch.dict(os.environ, {}, clear=True)
     def test_existing_container_must_use_approved_id(self):
         """正しい環境名やタグだけでは稼働イメージの不一致を許可しない。"""
         runtime = stage.Runtime(self.env, values(), local_poc=True)
