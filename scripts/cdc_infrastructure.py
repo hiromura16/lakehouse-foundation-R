@@ -997,6 +997,10 @@ class Runtime:
                 "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false",
                 "KAFKA_DELETE_TOPIC_ENABLE": "false",
             }
+        kind = "connect" if service == CONNECT else "broker"
+        heap_min = getattr(names, kind + "_heap_min_mib")
+        heap_max = getattr(names, kind + "_heap_max_mib")
+        expected["KAFKA_HEAP_OPTS"] = f"-Xms{heap_min}m -Xmx{heap_max}m"
         template = ""
         for key, value in expected.items():
             prefix = key + "="
@@ -1018,6 +1022,28 @@ class Runtime:
         insist(
             code == 0 and result.strip() == "Y|" * len(expected),
             "CDC_NAMESPACE_EFFECTIVE_SETTINGS_MISMATCH",
+        )
+
+        # Dockerの実効値を確認し、Compose展開後の上書きも拒否する。
+        limits = (
+            "{{.HostConfig.NanoCpus}}\n{{.HostConfig.Memory}}\n"
+            '{{index .HostConfig.LogConfig.Config "max-size"}}\n'
+            '{{index .HostConfig.LogConfig.Config "max-file"}}'
+        )
+        code, result, _ = call(
+            [*self.docker, "inspect", "--format", limits, ident],
+            self.environment,
+        )
+        insist(
+            code == 0
+            and result.splitlines()
+            == [
+                str(getattr(names, kind + "_cpu_millis") * 1_000_000),
+                str(getattr(names, kind + "_memory_mib") * 1024**2),
+                f"{names.log_size_mib}m",
+                str(names.log_files),
+            ],
+            "CDC_NAMESPACE_EFFECTIVE_LIMITS_MISMATCH",
         )
 
     def verify_topic_creation_mode(self, service, ident):
@@ -1638,7 +1664,10 @@ def describe_selected_topics(runtime):
 
 def data_topic_policy(namespace):
     """データの保持期間だけを名前空間の設定に従って変える。"""
-    return CDC_SETTINGS | {"retention.ms": str(namespace.data_retention_ms)}
+    return CDC_SETTINGS | {
+        "retention.ms": str(namespace.data_retention_ms),
+        "retention.bytes": str(namespace.data_retention_bytes),
+    }
 
 
 def selected_topic_policies(layout, namespace=LEGACY_NAMESPACE):

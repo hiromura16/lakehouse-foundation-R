@@ -51,12 +51,27 @@ CONFIG_EXAMPLES = (
 _DEFAULT_VALUES = json.loads(
     (CONFIG_EXAMPLES / "cdc-namespace-example.json").read_bytes()
 )
+# Docker が受け取る単位へ投影する前の資源枠です。
+TUNING_KEYS = (
+    "broker_cpu_millis",
+    "broker_memory_mib",
+    "broker_heap_min_mib",
+    "broker_heap_max_mib",
+    "connect_cpu_millis",
+    "connect_memory_mib",
+    "connect_heap_min_mib",
+    "connect_heap_max_mib",
+    "log_size_mib",
+    "log_files",
+)
 INTEGER_RANGES = {
     "broker_port": (1, 65535),
     "controller_port": (1, 65535),
     "connect_rest_port": (1, 65535),
     "node_id": (0, 2147483647),
     "data_retention_ms": (1, 9223372036854775807),
+    "data_retention_bytes": (-1, 9223372036854775807),
+    **dict.fromkeys(TUNING_KEYS, (1, 2147483647)),
 }
 OPTIONAL_KEYS = frozenset({"broker_alias", "resource_prefix", *INTEGER_RANGES})
 
@@ -108,6 +123,17 @@ class NamespaceConfig:
     connect_rest_port: int
     node_id: int
     data_retention_ms: int
+    data_retention_bytes: int
+    broker_cpu_millis: int
+    broker_memory_mib: int
+    broker_heap_min_mib: int
+    broker_heap_max_mib: int
+    connect_cpu_millis: int
+    connect_memory_mib: int
+    connect_heap_min_mib: int
+    connect_heap_max_mib: int
+    log_size_mib: int
+    log_files: int
     sha256: str | None = None
 
     @property
@@ -128,12 +154,20 @@ class NamespaceConfig:
     @property
     def effective_sha256(self) -> str:
         """ファイル順序・整形差に依存しない実効的な名前空間証跡。"""
+        # CPU、メモリ、ログの上限は同じ資源に適用できる運用設定です。
+        # これらの変更で既存のCDC履歴やoffsetの証跡を失効させません。
         identity = {
-            **namespace_environment(self),
+            "compose_project": self.compose_project,
+            "resource_prefix": self.resource_prefix,
+            "bootstrap": self.bootstrap,
+            "quorum_voter": self.quorum_voter,
+            "connect_listener": self.connect_listener,
+            "connect_group": self.connect_group,
             "connector_name": self.connector_name,
-            "history_topic": self.history_topic,
+            "infrastructure_topics": self.infrastructure_topics,
             "data_prefix": self.data_prefix,
             "data_retention_ms": self.data_retention_ms,
+            "data_retention_bytes": self.data_retention_bytes,
         }
         normalized = json.dumps(
             identity, sort_keys=True, separators=(",", ":"), ensure_ascii=True
@@ -192,6 +226,13 @@ def namespace_environment(namespace: NamespaceConfig) -> dict[str, str]:
         "CDC_INFRA_CONFIG_TOPIC": namespace.config_topic,
         "CDC_INFRA_OFFSET_TOPIC": namespace.offset_topic,
         "CDC_INFRA_STATUS_TOPIC": namespace.status_topic,
+        "CDC_INFRA_BROKER_CPUS": f"{namespace.broker_cpu_millis / 1000:g}",
+        "CDC_INFRA_CONNECT_CPUS": f"{namespace.connect_cpu_millis / 1000:g}",
+        **{
+            "CDC_INFRA_" + key.upper(): str(getattr(namespace, key))
+            for key in TUNING_KEYS
+            if not key.endswith("_cpu_millis")
+        },
     }
 
 
@@ -241,6 +282,15 @@ def parse_namespace_config(data: bytes) -> NamespaceConfig:
         if type(value) is not int or not minimum <= value <= maximum:
             raise NamespaceConfigError("CDC_NAMESPACE_INTEGER_OUT_OF_RANGE")
         integers[key] = value
+    if integers["data_retention_bytes"] == 0:
+        raise NamespaceConfigError("CDC_NAMESPACE_INTEGER_OUT_OF_RANGE")
+    for kind in ("broker", "connect"):
+        if not (
+            integers[kind + "_heap_min_mib"]
+            <= integers[kind + "_heap_max_mib"]
+            < integers[kind + "_memory_mib"]
+        ):
+            raise NamespaceConfigError("CDC_NAMESPACE_HEAP_OUTSIDE_MEMORY")
     if integers["broker_port"] == integers["controller_port"]:
         raise NamespaceConfigError("CDC_NAMESPACE_BROKER_PORT_COLLISION")
     config = NamespaceConfig(

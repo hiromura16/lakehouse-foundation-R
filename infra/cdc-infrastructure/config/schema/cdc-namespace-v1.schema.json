@@ -89,6 +89,79 @@
       "minimum": 1,
       "maximum": 9223372036854775807,
       "default": 259200000
+    },
+    "data_retention_bytes": {
+      "type": "integer",
+      "default": -1,
+      "anyOf": [
+        {
+          "const": -1
+        },
+        {
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        }
+      ]
+    },
+    "broker_cpu_millis": {
+      "type": "integer",
+      "default": 2000,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "broker_memory_mib": {
+      "type": "integer",
+      "default": 2048,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "broker_heap_min_mib": {
+      "type": "integer",
+      "default": 512,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "broker_heap_max_mib": {
+      "type": "integer",
+      "default": 1024,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "connect_cpu_millis": {
+      "type": "integer",
+      "default": 2000,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "connect_memory_mib": {
+      "type": "integer",
+      "default": 2048,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "connect_heap_min_mib": {
+      "type": "integer",
+      "default": 512,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "connect_heap_max_mib": {
+      "type": "integer",
+      "default": 1024,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "log_size_mib": {
+      "type": "integer",
+      "default": 10,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "log_files": {
+      "type": "integer",
+      "default": 3,
+      "minimum": 1,
+      "maximum": 2147483647
     }
   },
   "$defs": {

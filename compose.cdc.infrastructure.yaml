@@ -9,8 +9,8 @@ services:
     restart: "no"
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    cpus: 2
-    mem_limit: 2g
+    cpus: "${CDC_INFRA_BROKER_CPUS:-2}"
+    mem_limit: "${CDC_INFRA_BROKER_MEMORY_MIB:-2048}m"
     environment:
       CLUSTER_ID: "${CDC_INFRA_CLUSTER_ID:?set a dedicated CDC Infrastructure KRaft UUID}"
       KAFKA_NODE_ID: "${CDC_INFRA_NODE_ID:-31}"
@@ -28,7 +28,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1'
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1'
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
-      KAFKA_HEAP_OPTS: -Xms512m -Xmx1024m
+      KAFKA_HEAP_OPTS: -Xms${CDC_INFRA_BROKER_HEAP_MIN_MIB:-512}m -Xmx${CDC_INFRA_BROKER_HEAP_MAX_MIB:-1024}m
     volumes:
       - broker_log:/var/lib/kafka/data
       - broker_secrets:/etc/kafka/secrets
@@ -39,7 +39,7 @@ services:
         aliases: ["${CDC_INFRA_BROKER_ALIAS:-stage3-broker}"]
     logging:
       driver: json-file
-      options: {max-size: 10m, max-file: '3'}
+      options: {max-size: "${CDC_INFRA_LOG_SIZE_MIB:-10}m", max-file: "${CDC_INFRA_LOG_FILES:-3}"}
   cdc-infrastructure-connect:
     profiles: [cdc-infrastructure]
     image: "${CDC_INFRA_CONNECT_IMAGE:?select the verified CDC Infrastructure Connect image}"
@@ -48,8 +48,8 @@ services:
     restart: "no"
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    cpus: 2
-    mem_limit: 2g
+    cpus: "${CDC_INFRA_CONNECT_CPUS:-2}"
+    mem_limit: "${CDC_INFRA_CONNECT_MEMORY_MIB:-2048}m"
     depends_on: [cdc-infrastructure-broker]
     environment:
       BOOTSTRAP_SERVERS: ${CDC_INFRA_BROKER_ALIAS:-stage3-broker}:${CDC_INFRA_BROKER_PORT:-9092}
@@ -68,7 +68,7 @@ services:
       CONNECT_CONFIG_PROVIDERS_FILE_CLASS: org.apache.kafka.common.config.provider.FileConfigProvider
       CONNECT_CONFIG_PROVIDERS_FILE_PARAM_ALLOWED_PATHS: /run/stage3
       CONNECT_TOPIC_CREATION_ENABLE: ${CDC_INFRA_CONNECT_TOPIC_CREATION_ENABLE:-false}
-      KAFKA_HEAP_OPTS: -Xms512m -Xmx1024m
+      KAFKA_HEAP_OPTS: -Xms${CDC_INFRA_CONNECT_HEAP_MIN_MIB:-512}m -Xmx${CDC_INFRA_CONNECT_HEAP_MAX_MIB:-1024}m
     volumes:
       - connect_data:/kafka/data
       - connect_logs:/kafka/logs
@@ -82,7 +82,7 @@ services:
     networks: [broker, sql_egress]
     logging:
       driver: json-file
-      options: {max-size: 10m, max-file: '3'}
+      options: {max-size: "${CDC_INFRA_LOG_SIZE_MIB:-10}m", max-file: "${CDC_INFRA_LOG_FILES:-3}"}
 volumes:
   broker_log:
     name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc-stage3}_broker_log

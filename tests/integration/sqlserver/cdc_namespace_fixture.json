@@ -14,5 +14,16 @@
   "controller_port": 19093,
   "connect_rest_port": 18083,
   "node_id": 47,
-  "data_retention_ms": 172800000
+  "data_retention_ms": 172800000,
+  "data_retention_bytes": 134217728,
+  "broker_cpu_millis": 1750,
+  "broker_memory_mib": 2304,
+  "broker_heap_min_mib": 448,
+  "broker_heap_max_mib": 960,
+  "connect_cpu_millis": 1500,
+  "connect_memory_mib": 2176,
+  "connect_heap_min_mib": 448,
+  "connect_heap_max_mib": 960,
+  "log_size_mib": 12,
+  "log_files": 4
 }

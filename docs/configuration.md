@@ -121,7 +121,7 @@ python3 scripts/cdc_setup.py audit --help
 | `config.json` | 環境設定ファイル、対象表JSON、Kafka名前空間JSONへの参照 |
 | 環境設定ファイル | SQL Serverのホスト、ポート、DB、TLS設定、資格情報ファイルへのパス、イメージ参照、KRaftクラスタID |
 | 対象表JSON | キャプチャ対象のDB、スキーマ、表 |
-| [Kafka名前空間JSON](../infra/cdc-infrastructure/config/examples/cdc-namespace-example.json) | Composeプロジェクトと資源名の接頭辞、Broker別名とポート、KRaftポートとノードID、Connectループバックポート、Connector名とグループ、基盤トピック名、データトピックの接頭辞と保持期間 |
+| [Kafka名前空間JSON](../infra/cdc-infrastructure/config/examples/cdc-namespace-example.json) | Composeプロジェクトと資源名の接頭辞、Broker別名とポート、KRaftポートとノードID、Connectループバックポート、Connector名とグループ、基盤トピック名、データトピックの接頭辞、保持期間と容量、CPU、メモリ、JVMヒープ、ログ保持量 |
 | `secrets/` | SQL Serverの資格情報と、証明書照合を使うときのトラストストア |
 | `$XDG_DATA_HOME/foundation-r/cdc/receipts/` | CDC状態の証跡。XDG変数が空のときは `$HOME/.local/share` が基点 |
 | XDG状態・キャッシュ・runtime領域 | ログや一時ファイルの配置監査で使う分類 |
@@ -153,6 +153,9 @@ Composeへは、環境設定ファイルに加えてこの非秘密変数を渡�
 いずれも対象の専用プロジェクト用であることを確認してください。
 `check` と `diff` は稼働中の名前空間と設定を照合します。ConnectのRESTは
 コンテナ内のループバックに限定し、Kafkaの内部ネットワークは公開しません。
+CPU・メモリ、JVMヒープ、ログのローテーションは配備先の容量に応じて変更します。
+ヒープの下限と上限を順に指定し、上限はコンテナのメモリ上限より小さく設定します。
+データトピックの容量上限はバイト単位です。`-1` はサイズによる期限を設けない設定です。
 Kafkaのパーティション数、レプリカ数、基盤トピックの保持方式は単一ノードPoCの契約です。
 [Apache Kafka 4.3のBroker設定](https://kafka.apache.org/43/configuration/broker-configs/)
 

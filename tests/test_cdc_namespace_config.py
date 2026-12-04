@@ -206,6 +206,22 @@ class NamespaceConfigTests(unittest.TestCase):
             b" " * (MAX_NAMESPACE_BYTES + 1),
         )
 
+    def test_capacity_changes_do_not_rebind_existing_state(self):
+        """配備先の容量に合わせても、同じ名前空間の証跡を維持する。"""
+        baseline = parse_namespace_config(settings())
+        configured = parse_namespace_config(
+            settings(broker_cpu_millis=1500, log_files=4)
+        )
+        self.assertEqual(
+            configured.effective_sha256, baseline.effective_sha256
+        )
+        self.assertEqual(configured.broker_cpu_millis, 1500)
+        self.assert_config_error(
+            "CDC_NAMESPACE_HEAP_OUTSIDE_MEMORY",
+            parse_namespace_config,
+            settings(connect_memory_mib=512),
+        )
+
     def test_load_rejects_links_and_path_shape(self):
         """共有 reader がリンク・FIFO・不正な経路を拒否する。"""
         with tempfile.TemporaryDirectory() as tmp:
