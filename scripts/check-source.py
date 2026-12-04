@@ -587,7 +587,7 @@ def cdc_infra_jvm_ip_text(name, text, *, history=False):
 
 
 def cdc_infra_fedora_rpm_ip_text(name, text):
-    """公式Koji URLと4件の固定表で、Java RPM版だけをIPv4対象外にする。"""
+    """公式Koji URLと版台帳で、Java RPM版だけをIPv4対象外にする。"""
     previous = r"25\.0\.5\.0\.8"
     patched = r"25\.0\.5\.1\.2"
     rpm_name = r"java-25-openjdk(?:-crypto-adapter|-headless)?"
@@ -598,7 +598,10 @@ def cdc_infra_fedora_rpm_ip_text(name, text):
             rf"({patched})/1\.1\.fc44/data/signed/6d9f90a6/x86_64/"
             rf"{rpm_name}-({patched})-1\.1\.fc44\.x86_64\.rpm /rpms/$"
         )
-    elif name == "infra/cdc-infrastructure/verify-fedora-rpms.sh":
+    elif name in (
+        "infra/cdc-infrastructure/fedora-rpms.lock",
+        "infra/cdc-infrastructure/verify-fedora-rpms.sh",
+    ):
         pattern = (
             rf"^{rpm_name}\|1\|({previous})-3\.1\.fc44"
             rf"\|({patched})-1\.1\.fc44$"

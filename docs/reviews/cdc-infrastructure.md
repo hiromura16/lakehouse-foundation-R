@@ -69,16 +69,21 @@ Fedoraの版を確認します。TrivyのDBは更新上限（脆弱性48時間�
 非Fedora RPM、修正が未公開の問題、低い深刻度、実行時の到達性は、この補完の
 範囲外です。Fedora OS全体を評価した、脆弱性がない、とは扱いません。
 
-ConnectのFedora 44側は、公式アドバイザリ [FEDORA-2026-31641a5394][fedora-java25] と
-[FEDORA-2026-24d28067b1][fedora-krb5] に基づき、Java 25の配布RPM 3件と
-`krb5-libs` 1件を更新します。取得するKoji RPMはSHA-256で固定し、Fedora 44の
-一次鍵だけを入れた一時鍵DBで署名を検証します。更新はネットワークなしで実行し、
-対象4件のいずれも、承認済みの旧版か修正版であることを照合します。
+ConnectのFedora 44側は、Java 25の配布RPM、`krb5-libs`、`gpgme`、`gpgmepp` を
+公式アドバイザリに基づき更新します。
+[Java 25][fedora-java25] · [Kerberos][fedora-krb5] · [GPGME][fedora-gpgme]
+
+取得するKoji RPMはDockerfileでSHA-256を固定し、Fedora 44の一次鍵だけを入れた
+一時鍵DBで署名を検証します。ネットワークを無効にして更新し、
+[版台帳](../../infra/cdc-infrastructure/fedora-rpms.lock)に記載した各RPMについて、
+承認済みの旧版か修正版であることを照合します。
 上流イメージに修正版が入っている場合も、署名を検証した同一版を適用します。
 適用後はRPM全体の一覧を照合します。Connectは引き続き別配布のTemurin 21を非rootで実行します。
 
 [fedora-java25]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394
 [fedora-krb5]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1
+[fedora-gpgme]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-8c43d2932a
+
 汎用イメージ検査の判定や除外規則は変更しません。
 
 ## 分離と容量

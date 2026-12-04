@@ -67,7 +67,7 @@ class PublicationChecks(unittest.TestCase):
         unrelated_ip = ".".join(("198", "51", "100", "99"))
         for path in (
             "infra/cdc-infrastructure/connect.Dockerfile",
-            "infra/cdc-infrastructure/verify-fedora-rpms.sh",
+            "infra/cdc-infrastructure/fedora-rpms.lock",
         ):
             source = (ROOT / path).read_text(encoding="utf-8")
             approved = next(
