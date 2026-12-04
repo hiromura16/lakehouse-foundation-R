@@ -10,7 +10,15 @@ esac
 mode=$1
 test "$(uname -m)" = x86_64
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+stage=prepare
+report_and_clean() {
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    printf 'CDC_INFRA_RPM_STAGE=%s\n' "$stage" >&2
+  fi
+  rm -rf "$work"
+}
+trap report_and_clean EXIT
 fmt='%{NAME}|%{EPOCHNUM}|%{VERSION}-%{RELEASE}|%{ARCH}\n'
 
 cat > "$work/packages" <<'PACKAGES'
@@ -21,6 +29,7 @@ krb5-libs|0|1.22.2-4.fc44|1.22.3-1.fc44
 PACKAGES
 
 if [ "$mode" = apply ]; then
+  stage='signing-key'
   test "$(id -u)" = 0
   input=$2
   key=/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-44-primary
@@ -41,7 +50,14 @@ while IFS='|' read -r name epoch previous next; do
   new="$name|$epoch|$next|x86_64"
   case "$mode" in
     apply)
-      test "$(rpm -q --queryformat "$fmt" "$name")" = "$old"
+      stage='installed-version'
+      installed=$(rpm -q --queryformat "$fmt" "$name")
+      if [ "$installed" != "$old" ]; then
+        # 対象は公開イメージの既知パッケージ。失敗後の照合にRPMの版を使う。
+        printf 'CDC_INFRA_RPM_INSTALLED=%s\n' "$installed" >&2
+        exit 1
+      fi
+      stage='package-signature'
       rpmfile="$input/$name-$next.x86_64.rpm"
       test "$(rpm -qp --queryformat "$fmt" "$rpmfile")" = "$new"
       rpmkeys --dbpath "$work/keyring" --checksig --verbose "$rpmfile" > "$work/signature"
@@ -51,6 +67,7 @@ while IFS='|' read -r name epoch previous next; do
       set -- "$@" "$rpmfile"
       ;;
     check)
+      stage='final-version'
       test "$(rpm -q --queryformat "$fmt" "$name")" = "$new"
       ;;
   esac
@@ -58,9 +75,11 @@ done < "$work/packages"
 
 if [ "$mode" = apply ]; then
   test "$#" = 4
+  stage='transaction'
   rpm -U --test "$@"
   rpm -U "$@"
   # 旧4件を新4件で置き換える以外のRPM差分は不許可。
+  stage='transaction-result'
   grep -Fvx -f "$work/old" "$work/before" > "$work/expected-unsorted"
   cat "$work/new" >> "$work/expected-unsorted"
   sort "$work/expected-unsorted" > "$work/expected"

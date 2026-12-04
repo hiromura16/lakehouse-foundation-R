@@ -26,6 +26,12 @@ report_build_failure() {
       sub(/^.*:/, "", $0)
       print "CDC_INFRA_BUILD_DOCKERFILE_LINE=" $0
     }
+    match($0, /CDC_INFRA_RPM_STAGE=(prepare|signing-key|installed-version|package-signature|final-version|transaction|transaction-result)$/) {
+      print substr($0, RSTART, RLENGTH)
+    }
+    match($0, /CDC_INFRA_RPM_INSTALLED=(java-25-openjdk(-headless|-crypto-adapter)?|krb5-libs)[|][0-9]+[|][0-9.]+-[0-9.]+fc[0-9]+[|]x86_64$/) {
+      print substr($0, RSTART, RLENGTH)
+    }
     {
       message = tolower($0)
       if (message ~ /checksum mismatch|unexpected checksum|invalid checksum/) causes["checksum"] = 1
