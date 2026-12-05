@@ -51,7 +51,7 @@ jobs:
           stage="$RUNNER_TEMP/sqlite"
           landing="$stage/landing"
           site="$stage/site.env"
-          python3 native/setup.py --output "$site" --landing "$landing"
+          python3 setup/initialize_platform.py --output "$site" --landing "$landing"
           python3 tests/integration/sqlite/check_source.py "$stage" "$landing"
           docker compose -p native-sqlite-ci --env-file "$site"             up -d --build --wait --wait-timeout 180 lakehouse
           docker compose -p native-sqlite-ci --env-file "$site"             exec -T lakehouse python - < tests/integration/sqlite/check_apply.py

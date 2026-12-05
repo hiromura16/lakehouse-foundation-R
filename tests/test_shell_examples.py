@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "scripts/shell_examples.py"
+SCRIPT = ROOT / "tools/docs/shell_examples.py"
 SPEC = importlib.util.spec_from_file_location("shell_examples", SCRIPT)
 SHELL = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SHELL)

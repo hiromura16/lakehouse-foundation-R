@@ -22,7 +22,7 @@ from scripts.cdc_infrastructure_images import (
 )
 
 HERE = Path(__file__).resolve().parent
-UI = cdc_ui.REPOSITORY / "compose.cdc.ui.yaml"
+UI = cdc_ui.REPOSITORY / "poc/compose.cdc.ui.yaml"
 UI_MANIFEST = cdc_ui_scan.IMAGE.split("@", 1)[1]
 UI_REF = "ghcr.io/kafbat/kafka-ui@" + UI_MANIFEST
 INGRESS_SERVICE = "cdc-ui-ingress"

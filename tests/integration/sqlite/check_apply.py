@@ -15,7 +15,7 @@ ORIGIN = "http://127.0.0.1:8080"
 
 
 def apply(job):
-    """DokployのTerminalで使えるCLIを動かし、確定IDを読む。"""
+    """Composeのコンテナで使えるCLIを動かし、確定IDを読む。"""
     child = subprocess.run(
         [
             sys.executable,

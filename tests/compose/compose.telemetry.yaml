@@ -1,0 +1,65 @@
+# 独立した合成MQTT試験。tests/compose/compose.evaluation.yamlと合わせて使う。
+x-telemetry: &telemetry
+  profiles: [telemetry]
+  security_opt: [no-new-privileges:true]
+  labels:
+    traefik.enable: 'false'
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: '2'}
+
+services:
+  mosquitto:
+    <<: *telemetry
+    image: docker.io/library/eclipse-mosquitto:2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
+    configs:
+      - source: mqtt-settings
+        target: /mosquitto/config/mosquitto.conf
+      - source: mqtt-acl
+        target: /etc/foundation/mqtt.acl
+    secrets: [mqtt-passwords]
+    volumes: [mqtt-state:/mosquitto/data]
+    mem_limit: 128m
+
+  telegraf:
+    <<: *telemetry
+    image: docker.io/library/telegraf:1.40.4@sha256:ed12bf60e0d634c48d403ed02ae8b67fb3f885cbd939c4d4ba7ea05c05a4741a
+    # この収集経路はICMPと特権ポートを使わない。権限追加を行う上流ラッパーを経由しない。
+    entrypoint: [/usr/bin/telegraf]
+    command: ["--config", /etc/telegraf/telegraf.conf]
+    user: telegraf
+    cap_drop: [ALL]
+    depends_on: [mosquitto, broker]
+    configs:
+      - source: telegraf-settings
+        target: /etc/telegraf/telegraf.conf
+    environment:
+      GOMAXPROCS: "1"
+      MQTT_COLLECTOR_PASSWORD: ${MQTT_COLLECTOR_PASSWORD:?隔離ブローカー用のパスワードが必要です}
+    mem_limit: 384m
+    cpus: 1.0
+
+  vector:
+    <<: *telemetry
+    image: docker.io/timberio/vector:0.62.0-debian@sha256:6266b1d35c844918ff1c48ea2ec4f57c2b0664c46f3e17fc2418d5dda1692068
+    depends_on: [broker, greptime]
+    command: ["--config", /etc/vector/vector.toml]
+    configs:
+      - source: vector-settings
+        target: /etc/vector/vector.toml
+    volumes: [vector-sensor-state:/var/lib/vector]
+    mem_limit: 384m
+
+configs:
+  mqtt-settings: {file: ./evaluation/telemetry/mosquitto.conf}
+  mqtt-acl: {file: ./evaluation/telemetry/mqtt.acl}
+  telegraf-settings: {file: ./evaluation/telemetry/telegraf.toml}
+  vector-settings: {file: ./evaluation/telemetry/vector.toml}
+
+secrets:
+  mqtt-passwords:
+    file: ${MQTT_PASSWORD_HASH_FILE:?隔離ブローカー用の秘密ファイルが必要です}
+
+volumes:
+  mqtt-state:
+  vector-sensor-state:

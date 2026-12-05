@@ -1,9 +1,10 @@
 name: 品質 / Validate public source
 
 on:  # yamllint disable-line rule:truthy
+  # PRが開いた後は同期イベントが同じコミットを検査する。
   push:
-  pull_request:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 # 検査には読取権限だけを使い、デプロイトークンや会社の秘密情報は使わない。
@@ -76,7 +77,7 @@ jobs:
         printf '%s\n' "$tools" "$tools/shellcheck-v0.11.0" >> "$GITHUB_PATH"
     - name: Check every YAML, JSON and shell source including hidden directories
       run: |
-        python scripts/check_ci_sources.py
+        python tools/quality/check_ci_sources.py
         python - <<'PY'
         import json
         import os
@@ -116,53 +117,57 @@ jobs:
         gitleaks git --redact=100 --no-banner --log-opts=HEAD .
         gitleaks dir --redact=100 --no-banner .
     - name: Check publishable source and history
-      run: python scripts/check-source.py --history
+      run: python tools/quality/check-source.py --history
     - name: Check Python imports and formatting
       run: |
         ruff check .
         ruff format --check .
-        pycodestyle --max-line-length=79 native scripts tests infra
+        pycodestyle --max-line-length=79 native scripts tests infra setup operations monitoring samples tools evaluation
     - name: Pythonの構文とユニットテスト
       run: |
-        python -m compileall -q native scripts infra tests
+        python -m compileall -q native scripts infra tests setup operations monitoring samples tools evaluation
         python -m unittest discover -s tests
     - name: 入力契約とドキュメント
       run: |
         python native/check_contracts.py
-        python scripts/documentation.py --check
-        python scripts/shell_examples.py --check
+        python tools/docs/documentation.py --check
+        python tools/docs/shell_examples.py --check
     - name: 業務SQLの静的検査
-      run: sqlfluff lint --dialect duckdb medallion
+      run: sqlfluff lint --dialect duckdb medallion poc/checks
     - name: SQL Server用の読取前検査の構文
-      run: sqlfluff parse --dialect tsql scripts/sqlserver_safety.sql
+      run: sqlfluff parse --dialect tsql poc/sqlserver/sqlserver_safety.sql
     - name: 各Compose構成の設定を検証
       shell: bash
       run: |
         set -Eeuo pipefail
         site="$RUNNER_TEMP/foundation-r/site.env"
         tools="$RUNNER_TEMP/foundation-r/tools"
-        python native/setup.py --output "$site" --landing "$RUNNER_TEMP/foundation-r-landing"
-        python native/tools/setup.py --directory "$tools"
+        python setup/initialize_platform.py --output "$site" --landing "$RUNNER_TEMP/foundation-r-landing"
+        python setup/initialize_tools.py --directory "$tools"
         docker compose --env-file "$site" config --quiet
+        FOUNDATION_R_POC_LANDING_DIR="$RUNNER_TEMP/foundation-r-landing" \
+          docker compose --env-file "$site" \
+          -f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml \
+          -f poc/compose.diagnostics.yaml config --quiet
         cdc_ui="$RUNNER_TEMP/foundation-r/cdc-ui"
         python scripts/cdc_ui.py init --directory "$cdc_ui"
         python scripts/cdc_ui.py check --directory "$cdc_ui"
         LAKEHOUSE_BIND_IP=0.0.0.0 \
           python scripts/cdc_ui.py check --directory "$cdc_ui"
         docker compose --env-file "$site" \
-          -f compose.yaml -f compose.alerting.yaml config --quiet
+          -f compose.yaml -f deploy/monitoring/compose.alerting.yaml config --quiet
         CDC_STATE_DIR="$tools" CDC_SETTINGS_FILE="$tools/settings.json" \
           CDC_TABLE_MAP_FILE="$tools/table-map.json" COMPOSE_PROJECT_NAME=lakehouse-r \
-          docker compose --env-file "$site" -f compose.yaml -f compose.cdc.yaml config --quiet
+          docker compose --env-file "$site" -f compose.yaml -f deploy/sources/compose.cdc.yaml config --quiet
         docker compose --env-file "$site" --env-file "$tools/tools.env" \
-          --profile tools-metrics -f compose.yaml -f compose.gui.yaml \
-          -f compose.tools.yaml config --quiet
+          --profile tools-metrics -f compose.yaml -f deploy/operations/compose.gui.yaml \
+          -f deploy/operations/compose.tools.yaml config --quiet
         docker compose --env-file "$site" \
-          -f compose.yaml -f compose.observability.yaml config --quiet
+          -f compose.yaml -f tests/compose/compose.observability.yaml config --quiet
         HOST_METRICS_CONFIG_DIR="$tools" docker compose --env-file "$site" \
           --env-file "$tools/tools.env" --profile tools-metrics -f compose.yaml \
-          -f compose.gui.yaml -f compose.tools.yaml -f compose.alerting.yaml \
-          -f compose.host-metrics.yaml config --quiet
+          -f deploy/operations/compose.gui.yaml -f deploy/operations/compose.tools.yaml -f deploy/monitoring/compose.alerting.yaml \
+          -f deploy/monitoring/compose.host-metrics.yaml config --quiet
         # ここでは構成解決だけ。実OCIや非公開設定は隔離受入側が検証する。
         export CDC_INFRA_KAFKA_IMAGE=static-ci-kafka:fixture
         export CDC_INFRA_CONNECT_IMAGE=static-ci-connect:fixture

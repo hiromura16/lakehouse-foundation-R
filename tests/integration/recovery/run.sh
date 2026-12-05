@@ -16,8 +16,8 @@ target_site="$stage/target.env"
 source_dc=(docker compose -p "$project" --env-file "$site" -f compose.yaml -f "$fixture")
 target_dc=(docker compose -p "$target" --env-file "$target_site"
   -f compose.yaml -f "$fixture" -f "$output/compose.restore.yaml")
-helper=$(PYTHONPATH=scripts python3 -c \
-  'import runpy; print(runpy.run_path("scripts/backup-native.py", run_name="constants")["PYTHON"])')
+helper=$(PYTHONPATH=operations/backup python3 -c \
+  'import runpy; print(runpy.run_path("operations/backup/backup-native.py", run_name="constants")["PYTHON"])')
 
 cleanup() {
   # 試験専用ラベルの資源だけを削除し、原本や資格情報を成果物へ送らない。
@@ -37,8 +37,8 @@ trap cleanup EXIT
 
 postgres_ref() {
   # 検証する版の公開Digestはバックアップ実装と同じ固定値から取る。
-  PYTHONPATH=scripts python3 -c \
-    'import runpy,sys; print(runpy.run_path("scripts/backup-native.py", run_name="constants")[sys.argv[1]])' "$1"
+  PYTHONPATH=operations/backup python3 -c \
+    'import runpy,sys; print(runpy.run_path("operations/backup/backup-native.py", run_name="constants")[sys.argv[1]])' "$1"
 }
 
 variant="${RECOVERY_POSTGRES_VARIANT:-current}"
@@ -48,12 +48,12 @@ case "$variant" in
   previous)
     source_pg=$(postgres_ref LEGACY_POSTGRES)
     # 更新前に取得した台帳に相当する旧カタログ・旧S3も使う。
-    PYTHONPATH=scripts python3 - "$source_pg" > "$stage/source-previous.yaml" <<'PYCODE'
+    PYTHONPATH=operations/backup python3 - "$source_pg" > "$stage/source-previous.yaml" <<'PYCODE'
 import json
 import runpy
 import sys
 
-constants = runpy.run_path("scripts/backup-native.py", run_name="constants")
+constants = runpy.run_path("operations/backup/backup-native.py", run_name="constants")
 images = {**constants["LEGACY_CORE_IMAGES"], "catalog-db": sys.argv[1]}
 images["catalog-migrate"] = images["catalog"]
 json.dump({"services": {role: {"image": ref} for role, ref in images.items()}}, sys.stdout)
@@ -64,7 +64,7 @@ PYCODE
 esac
 
 
-python3 native/setup.py --output "$site" --landing "$stage/source-landing"
+python3 setup/initialize_platform.py --output "$site" --landing "$stage/source-landing"
 mkdir -m 0750 "$stage/target-landing"
 sed "s|^LANDING_DIR=.*$|LANDING_DIR='$stage/target-landing'|" "$site" > "$target_site"
 "${source_dc[@]}" config --quiet
@@ -72,7 +72,7 @@ sed "s|^LANDING_DIR=.*$|LANDING_DIR='$stage/target-landing'|" "$site" > "$target
 docker pull "$helper"
 "${source_dc[@]}" build lakehouse
 "${source_dc[@]}" up -d --no-build --pull never --wait --wait-timeout 160 lakehouse
-python3 scripts/generate-demo.py --output "$stage/source-landing" --seed 42 --orders 20 --days 7 --scenario edge
+python3 samples/generate-demo.py --output "$stage/source-landing" --seed 42 --orders 20 --days 7 --scenario edge
 "${source_dc[@]}" exec -T lakehouse python -m native.api medallion
 "${source_dc[@]}" exec -T lakehouse python - --physical \
   < tests/integration/native/snapshot_evidence.py > "$stage/before.json"
@@ -81,16 +81,16 @@ python3 scripts/generate-demo.py --output "$stage/source-landing" --seed 42 --or
 "${source_dc[@]}" stop --timeout 30 lakehouse catalog
 "${source_dc[@]}" stop --timeout 30 storage catalog-db
 printf '%s\n' '採取先を読み取り、同じ停止点の2領域を記録します。'
-python3 scripts/backup-native.py capture --project "$project" "$archive" > "$stage/capture.json"
+python3 operations/backup/backup-native.py capture --project "$project" "$archive" > "$stage/capture.json"
 manifest_hash=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["manifest_sha256"])' < "$stage/capture.json")
-if python3 scripts/backup-native.py restore --project "$project" \
+if python3 operations/backup/backup-native.py restore --project "$project" \
   --output "$stage/rejected" --expected-manifest-sha256 "$manifest_hash" "$archive"; then
   echo "採取側と同じApp Nameを拒否できませんでした。" >&2
   exit 1
 fi
 test ! -e "$stage/rejected"
 printf '%s\n' '別のApp Nameと新規ボリュームに復元します。'
-restore=(python3 scripts/backup-native.py restore --project "$target"
+restore=(python3 operations/backup/backup-native.py restore --project "$target"
   --output "$output" --expected-manifest-sha256 "$manifest_hash" "$archive")
 "${restore[@]}"
 python3 - "$source_pg" "$archive/manifest.json" "$output/compose.restore.yaml" <<'PYCODE'
@@ -118,7 +118,7 @@ fi
 "${target_dc[@]}" run -T --rm --no-deps --pull never --entrypoint python lakehouse - --physical \
   < tests/integration/native/snapshot_evidence.py > "$stage/after.json"
 cmp -s "$stage/before.json" "$stage/after.json"
-python3 scripts/backup-native.py verify "$archive" --expected-manifest-sha256 "$manifest_hash"
+python3 operations/backup/backup-native.py verify "$archive" --expected-manifest-sha256 "$manifest_hash"
 cat "$stage/after.json"
 
 if [[ "$variant" == previous ]]; then
@@ -146,6 +146,6 @@ if [[ "$variant" == previous ]]; then
   "${upgraded_dc[@]}" run -T --rm --no-deps --pull never --entrypoint python lakehouse - --physical \
     < tests/integration/native/snapshot_evidence.py > "$stage/upgraded.json"
   cmp -s "$stage/before.json" "$stage/upgraded.json"
-  python3 scripts/backup-native.py verify "$archive" --expected-manifest-sha256 "$manifest_hash"
+  python3 operations/backup/backup-native.py verify "$archive" --expected-manifest-sha256 "$manifest_hash"
   printf '%s\n' '18.6から18.7へ更新した隔離復元先で、照合順序・Raw・Goldが一致しました。'
 fi

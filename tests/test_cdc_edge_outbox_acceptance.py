@@ -10,8 +10,8 @@ from unittest.mock import Mock, patch
 # 公開ソース用のSDK無し環境でも既存テストの例外形状を使う。
 from test_edge_outbox import outbox
 
-from scripts import cdc_edge_outbox_acceptance as scenario
-from scripts.influx_local_acceptance import AcceptanceError
+from tests.integration.factory import cdc_edge_outbox_acceptance as scenario
+from tests.integration.factory.influx_local_acceptance import AcceptanceError
 
 
 class CombinedOracleTest(unittest.TestCase):

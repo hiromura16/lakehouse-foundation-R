@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import check_ci_sources as checker
+from tools.quality import check_ci_sources as checker
 
 
 class SourceChecks(unittest.TestCase):
@@ -111,8 +111,12 @@ class SourceChecks(unittest.TestCase):
         self.assertIn("--redact=100 --no-banner --log-opts=HEAD", workflow)
         self.assertNotIn("--report-path", workflow)
         self.assertNotIn("pull_request_target", workflow)
-        for overlay in ("cdc", "gui", "tools"):
-            self.assertIn(f"-f compose.{overlay}.yaml", workflow)
+        for overlay in (
+            "deploy/sources/compose.cdc.yaml",
+            "deploy/operations/compose.gui.yaml",
+            "deploy/operations/compose.tools.yaml",
+        ):
+            self.assertIn(f"-f {overlay}", workflow)
         self.assertIn("-f compose.yaml", workflow)
         self.assertIn("config --quiet", workflow)
 

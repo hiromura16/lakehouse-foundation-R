@@ -9,7 +9,7 @@
 >
 > **前提となる資料:** [日次生産Goldをmarimoで再現する](<../marimo/README.md>)
 >
-> **次に読む資料:** [データ閲覧と管理画面を追加する](<../../docs/native/GUI.md>)
+> **次に読む資料:** [データ閲覧と管理画面を追加する](<../../docs/operations/GUI.md>)
 >
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../../docs/DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->

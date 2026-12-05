@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from scripts import influx_local_acceptance as acceptance
+from tests.integration.factory import influx_local_acceptance as acceptance
 
 PROJECT = "foundation-r-influx-local-ci-0123456789abcdef"
 SECRET = Path("/synthetic/new-fixture.json")
@@ -122,7 +122,7 @@ class BoundaryTest(unittest.TestCase):
     def test_non_hosted_main_does_not_enter_runtime(self):
         with (
             patch.dict("os.environ", {}, clear=True),
-            patch("scripts.influx_local_acceptance.exercise") as run,
+            patch.object(acceptance, "exercise") as run,
             patch("builtins.print"),
         ):
             self.assertEqual(acceptance.main(), 1)
@@ -134,14 +134,16 @@ class BoundaryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             # Dockerの動作はすべて偽の代入に限定する。
             with (
-                patch(
-                    "scripts.influx_local_acceptance.secrets.token_hex",
+                patch.object(
+                    acceptance.secrets,
+                    "token_hex",
                     return_value="0123456789abcdef",
                 ),
-                patch("scripts.influx_local_acceptance.initialize"),
-                patch("scripts.influx_local_acceptance.config_boundary"),
-                patch(
-                    "scripts.influx_local_acceptance.run",
+                patch.object(acceptance, "initialize"),
+                patch.object(acceptance, "config_boundary"),
+                patch.object(
+                    acceptance,
+                    "run",
                     side_effect=[json.dumps(model()), "existing"],
                 ),
                 patch("builtins.print"),
@@ -169,11 +171,12 @@ class PrometheusFreshnessTest(unittest.TestCase):
             ]
         )
         with (
-            patch(
-                "scripts.influx_local_acceptance.time.monotonic",
+            patch.object(
+                acceptance.time,
+                "monotonic",
                 return_value=0,
             ),
-            patch("scripts.influx_local_acceptance.time.sleep") as sleep,
+            patch.object(acceptance.time, "sleep") as sleep,
         ):
             acceptance.check_probe(compose, Decimal("100"))
         self.assertEqual(sleep.call_count, 2)
@@ -186,11 +189,12 @@ class PrometheusFreshnessTest(unittest.TestCase):
     def test_recent_evaluation_time_cannot_rescue_stale_success(self):
         compose = Mock(side_effect=["", self.response("99.9")])
         with (
-            patch(
-                "scripts.influx_local_acceptance.time.monotonic",
+            patch.object(
+                acceptance.time,
+                "monotonic",
                 side_effect=[0, 0, 90],
             ),
-            patch("scripts.influx_local_acceptance.time.sleep"),
+            patch.object(acceptance.time, "sleep"),
             self.assertRaises(acceptance.AcceptanceError),
         ):
             acceptance.check_probe(compose, Decimal("100"))
