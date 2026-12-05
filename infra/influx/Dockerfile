@@ -1,5 +1,5 @@
 # 固定した公式イメージを使い、空のデータvolumeの所有者を設定する。
-FROM docker.io/library/influxdb:3-core@sha256:f8cd424eff20b584ce41b1ee72959261c4d1b700d2a97c0d21ff1b173b9b1b81
+FROM docker.io/library/influxdb:3.12.3-core
 ARG TOOLS_UID=1000
 ARG TOOLS_GID=1000
 USER root

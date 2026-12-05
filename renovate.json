@@ -48,6 +48,23 @@
       "pinDigests": true
     },
     {
+      "description": "InfluxDB 3 Coreの公式パッチ版タグを指定し、3-coreの付け替えを追跡しない。",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchFileNames": [
+        "infra/influx/Dockerfile"
+      ],
+      "matchPackageNames": [
+        "docker.io/library/influxdb"
+      ],
+      "allowedVersions": "/^3\\.\\d+\\.\\d+-core$/",
+      "pinDigests": false
+    },
+    {
       "description": "ハッシュ付きロックや生成元のPython依存は既存の手順で再生成する。",
       "matchManagers": [
         "pip_requirements"
