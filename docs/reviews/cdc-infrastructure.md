@@ -67,14 +67,15 @@ Fedoraの版を確認します。TrivyのDBは更新上限（脆弱性48時間�
 非Fedora RPM、修正が未公開の問題、低い深刻度、実行時の到達性は、この補完の
 範囲外です。Fedora OS全体を評価した、脆弱性がない、とは扱いません。
 
-ConnectのFedora 44側は、Java 25、`krb5-libs`、`gpgme`、`gpgmepp` の
+ConnectのFedora 44側は、Java 25、`krb5-libs`、`gpgme`、`gpgmepp`、`curl`、`libcurl` の
 公式更新を適用します。取得したRPMはSHA-256とFedoraの署名を確認し、
 [版台帳](../../infra/cdc-infrastructure/fedora-rpms.lock)に列挙した
-RPM 6件だけをネットワークなしで更新します。更新後はRPM全件の一覧を照合し、
+RPMだけをネットワークなしで更新します。更新後はRPM全件の一覧を照合し、
 ConnectはTemurin 21で非rootとして実行します。
 [Java 25](https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394) ·
 [Kerberos](https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1) ·
-[GPGME](https://bodhi.fedoraproject.org/updates/FEDORA-2026-8c43d2932a)
+[GPGME](https://bodhi.fedoraproject.org/updates/FEDORA-2026-8c43d2932a) ·
+[curl](https://bodhi.fedoraproject.org/updates/FEDORA-2026-cbf92635f9)
 
 汎用イメージ検査の判定や除外規則は変更しません。
 
