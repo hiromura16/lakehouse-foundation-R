@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECKER = ROOT / "scripts/check-source.py"
+CHECKER = ROOT / "tools/quality/check-source.py"
 SPEC = importlib.util.spec_from_file_location("source_checker", CHECKER)
 MODULE = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = MODULE
@@ -67,7 +67,7 @@ class PublicationChecks(unittest.TestCase):
         unrelated_ip = ".".join(("198", "51", "100", "99"))
         for path in (
             "infra/cdc-infrastructure/connect.Dockerfile",
-            "infra/cdc-infrastructure/verify-fedora-rpms.sh",
+            "infra/cdc-infrastructure/fedora-rpms.lock",
         ):
             source = (ROOT / path).read_text(encoding="utf-8")
             approved = next(

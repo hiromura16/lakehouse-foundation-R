@@ -17,7 +17,7 @@
 この構成はApache Kafka 4.3.2のJVM版 (KRaft) とDebezium SQL Server
 3.7.1.FinalのKafka Connect workerを評価するものです。既定のCore、既設CDC、
 従来のRedpanda受入、実データの取り込み先、配備設定は変更しません。
-本手順では社内サーバー、既設のDokploy App、registry、SQL Serverへ接続しません。
+本手順では社内サーバー、既設のComposeプロジェクト、registry、SQL Serverへ接続しません。
 
 ## 起動前に止める条件
 
@@ -67,20 +67,20 @@ Fedoraの版を確認します。TrivyのDBは更新上限（脆弱性48時間�
 非Fedora RPM、修正が未公開の問題、低い深刻度、実行時の到達性は、この補完の
 範囲外です。Fedora OS全体を評価した、脆弱性がない、とは扱いません。
 
-ConnectのFedora 44側は、公式アドバイザリ [FEDORA-2026-31641a5394][fedora-java25] と
-[FEDORA-2026-24d28067b1][fedora-krb5] に基づき、Java 25の配布RPM 3件と
-`krb5-libs` 1件を更新します。取得するKoji RPMはSHA-256で固定し、Fedora 44の
-一次鍵だけを入れた一時鍵DBで署名を検証します。更新はネットワークなしで実行し、
-正確な旧版4件から修正版4件へ置き換わる以外のRPM差分は拒否します。Connectが
-実際に使用する別配布のTemurin 21と非root実行は変更しません。
+ConnectのFedora 44側は、Java 25、`krb5-libs`、`gpgme`、`gpgmepp` の
+公式更新を適用します。取得したRPMはSHA-256とFedoraの署名を確認し、
+[版台帳](../../infra/cdc-infrastructure/fedora-rpms.lock)に列挙した
+RPM 6件だけをネットワークなしで更新します。更新後はRPM全件の一覧を照合し、
+ConnectはTemurin 21で非rootとして実行します。
+[Java 25](https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394) ·
+[Kerberos](https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1) ·
+[GPGME](https://bodhi.fedoraproject.org/updates/FEDORA-2026-8c43d2932a)
 
-[fedora-java25]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394
-[fedora-krb5]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1
 汎用イメージ検査の判定や除外規則は変更しません。
 
 ## 分離と容量
 
-Dokployの構成候補は専用の共通Composeと証明書照合用の追加Composeを、Coreとは異なる
+配備する場合は専用の共通Composeと証明書照合用の追加Composeを、Coreとは異なる
 `foundation-r-cdc-poc` プロジェクト／専用Appで評価します。
 `cdc-infrastructure` プロファイルを意図して選んだ場合のみ対象となります。
 既設のComposeファイルとは重ねず、通常のCore Appには追加しません。

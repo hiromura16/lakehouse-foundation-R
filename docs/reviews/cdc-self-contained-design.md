@@ -22,9 +22,9 @@ Coreの連結・実サイトの配置はここでは扱いません。以下は�
 
 | 追跡箇所 | 何が確認できるか | 何を証明しないか |
 | --- | --- | --- |
-| [CDC Compose](../../compose.cdc.yaml)、[Native CDC入口](../../native/cdc.py) | 既存ブローカーにつなぐConsumerをCoreに追加する | ブローカー、Connect、SQL Serverの配備 |
+| [CDC Compose](../../deploy/sources/compose.cdc.yaml)、[Native CDC入口](../../native/cdc.py) | 既存ブローカーにつなぐConsumerをCoreに追加する | ブローカー、Connect、SQL Serverの配備 |
 | [CDC CI](../../.github/workflows/cdc.yml)、[合成イベント準備](../../tests/integration/native/prepare_cdc.py) | 隔離ブローカーと合成イベントを使う現行の受入経路 | 実SQLと実Debeziumの接続、限定readerの権限 |
-| [SQL Server CI](../../.github/workflows/sqlserver.yml)、[既存SQLデモ](../../scripts/sqlserver_demo.py) | SQL側入力や抽出の別試験。既存の安全拒否は維持する | 1環境でSQLから非空Goldまで届くこと |
+| [SQL Server CI](../../.github/workflows/sqlserver.yml)、[既存SQLデモ](../../poc/sqlserver/sqlserver_demo.py) | SQL側入力や抽出の別試験。既存の安全拒否は維持する | 1環境でSQLから非空Goldまで届くこと |
 
 継続性、失敗後の再開、毒イベントの隔離といった既存CDC回帰は基準にしますが、新経路の連結合格に数えません。既存のConnector補助の環境参照・比較は再利用を検討し、既存の接続値・登録先・登録処理は持ち込みません。型付きアダプターは明示的に選んだ内包モードだけの入力境界です。従来モードの設定、既存入力の解釈、確定・再開の挙動に波及させません。
 
@@ -113,6 +113,6 @@ Connectには専用コネクター名 `foundation-r-sqlserver-cdc` と専用work
 
 分離配置ではCDCインフラAppとCore Appは別に管理し、所有が確認済みの専用ブリッジでCoreからBrokerだけへ接続します。Connectから承認済みSQL Serverへの経路だけを許可し、管理REST、SQL、ホストポートは既定で公開しません。ローカル複合ではComposeの定義を重ねず、合成結果を静的に確認します。将来の配備プランは `cdc-infrastructure`、`cdc-full-local`、`standard-with-cdc` を区別します。
 
-DokployのApp間起動順に頼らず、DB前提、Brokerとtopic契約、Connect worker、同一設定での登録、Connectorとtask双方のRUNNING、合成イベントの観測、Core確定の順に期限付きで確認します。実効デフォルトを含めて設定を照合し、機密項目は参照同士だけを比較します。一致なら再実行は無変更、差分なら停止。RESTの設定取得内容、差分値、traceを出力せず、上書き・削除・自動offset resetをしません。
+別プロジェクト間の暗黙の起動順に頼らず、DB前提、Brokerとtopic契約、Connect worker、同一設定での登録、Connectorとtask双方のRUNNING、合成イベントの観測、Core確定の順に期限付きで確認します。実効デフォルトを含めて設定を照合し、機密項目は参照同士だけを比較します。一致なら再実行は無変更、差分なら停止。RESTの設定取得内容、差分値、traceを出力せず、上書き・削除・自動offset resetをしません。
 
-参考: [候補版のSQL Serverイベント試験](https://github.com/debezium/debezium/blob/v3.7.1.Final/debezium-connector-sqlserver/src/test/java/io/debezium/connector/sqlserver/SqlServerConnectorIT.java#L1044-L1056) / [Debeziumのtopic要件](https://debezium.io/documentation/reference/3.7/install-kafka-connect.html#_configuring_debezium_topics) / [Dokploy Composeの機能](https://docs.dokploy.com/docs/core/docker-compose/utilities)
+参考: [候補版のSQL Serverイベント試験](https://github.com/debezium/debezium/blob/v3.7.1.Final/debezium-connector-sqlserver/src/test/java/io/debezium/connector/sqlserver/SqlServerConnectorIT.java#L1044-L1056) / [Debeziumのtopic要件](https://debezium.io/documentation/reference/3.7/install-kafka-connect.html#_configuring_debezium_topics) / [Composeの起動順序](https://docs.docker.com/compose/how-tos/startup-order/)

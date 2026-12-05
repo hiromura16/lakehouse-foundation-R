@@ -3,7 +3,7 @@ name: 入力・接続 / Cloudflare連携の認証境界
 on:  # yamllint disable-line rule:truthy
   push:
     branches: [main]
-    paths: &acceptance_paths ['compose.yaml', 'compose.cloudflare.yaml', 'native/edge/**', 'tests/integration/edge/**', '.github/workflows/edge.yml', '.github/actions/setup-pinned-uv/action.yml']
+    paths: &acceptance_paths ['compose.yaml', 'deploy/network/compose.cloudflare.yaml', 'native/edge/**', 'tests/integration/edge/**', '.github/workflows/edge.yml', '.github/actions/setup-pinned-uv/action.yml']
   pull_request:
     branches: [main]
     paths: *acceptance_paths
@@ -43,13 +43,13 @@ jobs:
             --require-hashes native/edge/requirements.lock
           "$RUNNER_TEMP/edge-check/bin/python" -m unittest discover \
             -s tests/integration/edge -p acceptance.py
-          python3 native/setup.py --output "$RUNNER_TEMP/edge-site.env" \
+          python3 setup/initialize_platform.py --output "$RUNNER_TEMP/edge-site.env" \
             --landing "$RUNNER_TEMP/edge-landing"
           CF_TUNNEL_TOKEN_FILE="$RUNNER_TEMP/synthetic-tunnel" \
             CF_EDGE_POLICY_FILE="$PWD/native/edge/policy.example.json" \
             CF_EDGE_READER_FILE="$RUNNER_TEMP/synthetic-reader" \
             docker compose --env-file "$RUNNER_TEMP/edge-site.env" \
-              -f compose.yaml -f compose.cloudflare.yaml config --quiet
+              -f compose.yaml -f deploy/network/compose.cloudflare.yaml config --quiet
 
       - name: 実Icebergと合成TLSで、世代固定・鍵取得停止・復旧を検査
         shell: bash

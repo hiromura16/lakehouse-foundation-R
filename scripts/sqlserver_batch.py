@@ -43,9 +43,9 @@ class BatchError(ValueError):
 @lru_cache(maxsize=1)
 def source_adapter():
     """固定ソース書込元のプロセス内FreeTDSロックとモジュールを再利用する。"""
-    scripts = str(ROOT / "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
+    demo = str(ROOT / "poc/sqlserver")
+    if demo not in sys.path:
+        sys.path.insert(0, demo)
     return importlib.import_module("sqlserver_demo")
 
 

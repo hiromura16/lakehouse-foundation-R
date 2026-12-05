@@ -20,7 +20,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
-    "documentation", ROOT / "scripts/documentation.py"
+    "documentation", ROOT / "tools/docs/documentation.py"
 )
 DOCUMENTATION = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DOCUMENTATION)
@@ -81,9 +81,9 @@ class DocumentationTests(unittest.TestCase):
     def test_export_uses_one_committed_snapshot_and_preserves_outputs(self):
         """未追跡や作業中の内容は除外し、上書きには明示指定を使う。"""
         for name in ("documentation.py", "export-docs.py"):
-            target = self.root / "scripts" / name
-            target.parent.mkdir(exist_ok=True)
-            shutil.copyfile(ROOT / "scripts" / name, target)
+            target = self.root / "tools/docs" / name
+            target.parent.mkdir(exist_ok=True, parents=True)
+            shutil.copyfile(ROOT / "tools/docs" / name, target)
         self.write("docs/presentation/index.html", "<h1>Slide text</h1>\n")
         self.write(
             "docs/native/images/foundation-r-overview.html",
@@ -117,7 +117,7 @@ class DocumentationTests(unittest.TestCase):
         output = self.root / "bundle.md"
         command = [
             sys.executable,
-            str(self.root / "scripts/export-docs.py"),
+            str(self.root / "tools/docs/export-docs.py"),
             "--output",
             str(output),
         ]
@@ -485,7 +485,7 @@ class DocumentationTests(unittest.TestCase):
         """実際の起動方法で、対象チェックアウトの外からも実行できる。"""
         command = [
             sys.executable,
-            str(ROOT / "scripts/documentation.py"),
+            str(ROOT / "tools/docs/documentation.py"),
             "--root",
             str(self.root),
         ]
@@ -531,7 +531,7 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn("### Guides", rendered)
         self.assertIn("### Reader", rendered)
         self.assertIn("[Guide](<guide.md>)", rendered)
-        self.assertIn("scripts/documentation.py --check", rendered)
+        self.assertIn("tools/docs/documentation.py --check", rendered)
         self.generate()
         self.assertEqual(
             DOCUMENTATION.check_documents(self.root, self.index),

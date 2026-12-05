@@ -98,7 +98,7 @@ class PrivateCredentialsTest(unittest.TestCase):
         )
         command = run.call_args.args[0]
         self.assertIn("foundation-r-cdc-ui", command)
-        self.assertTrue(command[-2].endswith("/compose.cdc.ui.yaml"))
+        self.assertTrue(command[-2].endswith("/poc/compose.cdc.ui.yaml"))
         self.assertEqual(command[-1], "down")
 
 
@@ -246,7 +246,7 @@ class OverlayTest(unittest.TestCase):
 
     def test_overlay_only_contains_ui(self):
         """KafkaまたはConnectを管理対象として定義しない。"""
-        file = cdc_ui.REPOSITORY / "compose.cdc.ui.yaml"
+        file = cdc_ui.REPOSITORY / "poc/compose.cdc.ui.yaml"
         configured = yaml.safe_load(file.read_text(encoding="utf-8"))
         self.assertEqual(
             set(configured["services"]), {"cdc-ui", "cdc-ui-ingress"}
@@ -322,7 +322,7 @@ class OverlayTest(unittest.TestCase):
 
     def test_healthcheck_source_argv(self):
         """YAMLパーサーで全引数が文字列8個になる。"""
-        path = cdc_ui.REPOSITORY / "compose.cdc.ui.yaml"
+        path = cdc_ui.REPOSITORY / "poc/compose.cdc.ui.yaml"
         self.assert_healthcheck_argv(yaml.safe_load(path.read_text("utf-8")))
 
     @unittest.skipUnless(shutil.which("docker"), "Docker CLIがない")
@@ -341,7 +341,7 @@ class OverlayTest(unittest.TestCase):
                     "--env-file",
                     "/dev/null",
                     "-f",
-                    str(cdc_ui.REPOSITORY / "compose.cdc.ui.yaml"),
+                    str(cdc_ui.REPOSITORY / "poc/compose.cdc.ui.yaml"),
                     "config",
                     "--format",
                     "json",

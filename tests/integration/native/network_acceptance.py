@@ -82,9 +82,9 @@ def main():
         "-f",
         "compose.yaml",
         "-f",
-        "compose.gui.yaml",
+        "deploy/operations/compose.gui.yaml",
         "-f",
-        "compose.tools.yaml",
+        "deploy/operations/compose.tools.yaml",
     ]
     if args.ipam is not None:
         compose.extend(("-f", str(args.ipam)))

@@ -5,8 +5,8 @@ on:  # yamllint disable-line rule:truthy
     branches: [main]
     paths: &acceptance_paths
       - native/requirements.lock
-      - native/evaluation/risingwave.toml
-      - native/evaluation/telemetry-wire.sql
+      - evaluation/risingwave.toml
+      - evaluation/telemetry-wire.sql
       - tests/integration/iceberg/**
       - tests/integration/compose_images.py
       - .github/workflows/iceberg-interoperability.yml

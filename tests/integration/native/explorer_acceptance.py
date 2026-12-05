@@ -16,7 +16,7 @@ from urllib.request import (
     build_opener,
 )
 
-from native.tools.demo import NoRedirect
+from native.http_client import NoRedirect
 
 ORIGIN = "http://127.0.0.1:18509"
 CORE = "http://influxdb3:8181"

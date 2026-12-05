@@ -15,7 +15,7 @@ site="$stage/site.env"
 landing="$stage/landing"
 fixture="$stage/keys"
 suite=("${docker_cmd[@]}" compose -p "$project" --env-file "$site"
-  -f compose.yaml -f compose.cloudflare.yaml
+  -f compose.yaml -f deploy/network/compose.cloudflare.yaml
   -f tests/integration/edge/compose.fixture.yaml)
 
 cleanup() {
@@ -60,7 +60,7 @@ openssl x509 -req -in "$stage/server.csr" -CA "$stage/ca.pem" \
   2>"$stage/sign.log"
 cp tests/integration/edge/jwks_fixture.py "$fixture/jwks_fixture.py"
 
-python3 native/setup.py --output "$site" --landing "$landing"
+python3 setup/initialize_platform.py --output "$site" --landing "$landing"
 sed -n 's/^READER_TOKEN=//p' "$site" > "$stage/edge-reader"
 # トンネルの設定展開だけに使う空ファイル。cloudflaredは起動対象外。
 : > "$stage/synthetic-tunnel"
@@ -79,7 +79,7 @@ build_images() {
 "${suite[@]}" config --quiet
 build_images lakehouse
 "${suite[@]}" up -d --no-build --pull missing --wait --wait-timeout 180 lakehouse
-python3 scripts/generate-demo.py --output "$landing" --seed 42 --orders 20 --days 7 --scenario edge
+python3 samples/generate-demo.py --output "$landing" --seed 42 --orders 20 --days 7 --scenario edge
 "${suite[@]}" exec -T lakehouse python -m native.api medallion
 "${suite[@]}" exec -T lakehouse python -m native.api gold factory_daily_production --limit 20 > "$fixture/gold.json"
 "$check_python" tests/integration/edge/live_acceptance.py "$fixture" --prepare

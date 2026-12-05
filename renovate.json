@@ -55,12 +55,12 @@
       "enabled": false
     },
     {
-      "description": "単独でインストールする合成SQLデータ用の依存を更新する。",
+      "description": "SQL Serverの読取抽出と合成試験で使うドライバーを更新する。",
       "matchManagers": [
         "pip_requirements"
       ],
       "matchFileNames": [
-        "requirements-demo.txt"
+        "setup/sqlserver/requirements.txt"
       ],
       "enabled": true
     },
@@ -174,7 +174,7 @@
         "dockerfile"
       ],
       "matchFileNames": [
-        "native/evaluation/comet.Dockerfile"
+        "evaluation/comet.Dockerfile"
       ],
       "matchPackageNames": [
         "docker.io/apache/spark",

@@ -267,7 +267,7 @@ def main(argv=None):
         "--env-file",
         "/dev/null",
         "-f",
-        str(REPOSITORY / "compose.cdc.ui.yaml"),
+        str(REPOSITORY / "poc/compose.cdc.ui.yaml"),
     ]
     if options.action == "up":
         try:
