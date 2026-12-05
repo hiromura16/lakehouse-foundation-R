@@ -35,8 +35,8 @@ Linux x86-64、Docker Engine、Compose 2.23.1以上、Git、Python 3.12以上を
 **Bash / Zsh共通**
 
 ```bash
-git clone https://github.com/hiromura16/lakehouse-foundation-R.git
-cd lakehouse-foundation-R
+git clone https://github.com/hiromura16/lakehouse-foundation-R.git &&
+cd lakehouse-foundation-R &&
 python3 setup/initialize_platform.py
 ```
 
@@ -51,10 +51,10 @@ python3 setup/initialize_platform.py
 ```bash
 site="$HOME/.config/lakehouse-foundation-r/site.env"
 project="lakehouse-r"
-python3 setup/preflight.py --env-file "$site" -p "$project" -f compose.yaml
+python3 setup/preflight.py --env-file "$site" -p "$project" -f compose.yaml &&
 docker compose --env-file "$site" -p "$project" -f compose.yaml \
-  up -d --build --wait --wait-timeout 180
-docker compose --env-file "$site" -p "$project" -f compose.yaml ps -a
+  up -d --build --wait --wait-timeout 180 &&
+docker compose --env-file "$site" -p "$project" -f compose.yaml ps -a &&
 docker compose --env-file "$site" -p "$project" -f compose.yaml \
   exec -T lakehouse python -m native.api health
 ```

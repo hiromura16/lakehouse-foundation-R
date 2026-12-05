@@ -109,8 +109,8 @@ WantedBy=timers.target
 **Bash / Zsh共通**
 
 ```bash
-systemctl --user daemon-reload
-systemctl --user start foundation-r-ingest.service
+systemctl --user daemon-reload &&
+systemctl --user start foundation-r-ingest.service &&
 systemctl --user enable --now foundation-r-ingest.timer
 systemctl --user list-timers foundation-r-ingest.timer
 journalctl --user -u foundation-r-ingest.service -n 30
@@ -233,7 +233,7 @@ CVE-2025-68121も両方で検出されました。このCVEはTLSセッション
 追加サービスをDockerのプロジェクトラベルから見つけ、アタッチされていた
 名前付き・匿名ボリュームを読み取り専用で採取します。PostgreSQL 18の
 `pg_controldata` が正常停止を示すこと、稼働中のコンテナが同じvolumeを
-使っていないことを先に確認します。収集中は他の管理者やAutoDeployに
+使っていないことを先に確認します。収集中は他の管理者や自動更新に
 起動されないよう運用を調整します。
 
 例では標準構成の起動時と同じ `site` と `project` を使い、新規のバックアップ

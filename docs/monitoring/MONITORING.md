@@ -118,7 +118,7 @@ Go製で、[Apache-2.0](https://github.com/prometheus/alertmanager/blob/v0.35.1/
    `-f compose.yaml` の後ろ、`up` の前に `-f deploy/monitoring/compose.alerting.yaml` を追加します。
    閲覧や運用ツールを有効にしているときは、使っている追加ファイルも残します。
 2. 同じComposeを再配備し、`prometheus` と `alertmanager` がhealthyになることを
-   **Docker → Containers** から確認します。標準構成の他サービスは同じComposeに残ります。
+   `docker compose ps` から確認します。標準構成の他サービスは同じComposeに残ります。
 3. Grafanaの「プロセス監視」にAlertmanagerが表示されることを確認します。
    **Explore** では `up{job="alertmanager"}` が1であることを確認できます。
    `prometheus_notifications_errors_total` はPrometheusからAlertmanagerへの

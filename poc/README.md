@@ -54,7 +54,7 @@ PoC用の配備先のcheckout直下で実行します。同じVMに本運用が�
 ```bash
 project="lakehouse-r-poc"
 poc_files=(-f compose.yaml -f poc/compose.yaml -f deploy/operations/compose.gui.yaml -f poc/compose.diagnostics.yaml)
-python3 setup/preflight.py --env-file "$site" -p "$project" "${poc_files[@]}"
+python3 setup/preflight.py --env-file "$site" -p "$project" "${poc_files[@]}" &&
 docker compose --env-file "$site" -p "$project" "${poc_files[@]}"   up -d --build --wait --wait-timeout 180
 docker compose --env-file "$site" -p "$project" "${poc_files[@]}" ps -a
 ```
@@ -103,7 +103,7 @@ docker compose --env-file "$site" -p "$project" "${poc_files[@]}" \
 | `http://127.0.0.1:18504/ui/` | 診断オーバーレイで追加したLakekeeper UI |
 | `http://127.0.0.1:18505/targets` | 診断オーバーレイで追加したPrometheusの収集先 |
 
-ポートを変更するときは `LAKEHOUSE_GRAFANA_PORT`、`LAKEHOUSE_API_PORT`、`LAKEHOUSE_BROWSER_PORT`、`LAKEHOUSE_CATALOG_PORT`、`LAKEHOUSE_PROMETHEUS_PORT` をPoCサービスのEnvironmentに登録します。Lakekeeperのポートを変えた場合はブラウザーから見た `LAKEHOUSE_CATALOG_URL` も併せて設定します。
+ポートを変更するときは `LAKEHOUSE_GRAFANA_PORT`、`LAKEHOUSE_API_PORT`、`LAKEHOUSE_BROWSER_PORT`、`LAKEHOUSE_CATALOG_PORT`、`LAKEHOUSE_PROMETHEUS_PORT` をPoCの非公開 `site.env`に登録します。Lakekeeperのポートを変えた場合はブラウザーから見た `LAKEHOUSE_CATALOG_URL` も併せて設定します。
 
 [会社VMでの合否記録](../docs/testing/ACCEPTANCE.md)
 

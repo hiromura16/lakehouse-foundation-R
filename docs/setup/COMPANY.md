@@ -259,7 +259,7 @@ TCPの待受と、待受中のUDPソケットを比較します。この診断�
 site="$HOME/.config/lakehouse-foundation-r/site.env"
 project="lakehouse-r"
 compose_files=(-f compose.yaml -f deploy/operations/compose.gui.yaml)
-python3 setup/preflight.py --env-file "$site" -p "$project" "${compose_files[@]}"
+python3 setup/preflight.py --env-file "$site" -p "$project" "${compose_files[@]}" &&
 docker compose --env-file "$site" -p "$project" "${compose_files[@]}"   up -d --build --wait --wait-timeout 180
 ```
 
@@ -285,7 +285,7 @@ Gitの更新後も、名前付きデータvolumeおよびcheckout外のlanding�
 
 標準のPostgreSQLは `catalog-db` です。
 通常の全体Deployを始める前に、配備時と同じ **Composeプロジェクト名**、環境ファイル、
-Composeファイルとプロファイルの順序を控えます。関連するAutoDeploy・
+Composeファイルとプロファイルの順序を控えます。関連する自動更新・
 定期実行を一時停止し、メンテナンスの対象と再開責任者を共有します。
 [PostgreSQL 18.7の更新と索引の再構築](https://www.postgresql.org/docs/18/release-18-7.html)
 
