@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Foundation R CDC 名前空間 v1",
+  "description": "基盤 topic 同士およびデータ topic の名前空間との衝突は実行時にも検証する。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "compose_project",
+    "connector_name",
+    "connect_group",
+    "config_topic",
+    "offset_topic",
+    "status_topic",
+    "history_topic",
+    "data_prefix"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "compose_project": {
+      "$ref": "#/$defs/project"
+    },
+    "connector_name": {
+      "$ref": "#/$defs/connectName"
+    },
+    "connect_group": {
+      "$ref": "#/$defs/kafkaName"
+    },
+    "config_topic": {
+      "$ref": "#/$defs/topic"
+    },
+    "offset_topic": {
+      "$ref": "#/$defs/topic"
+    },
+    "status_topic": {
+      "$ref": "#/$defs/topic"
+    },
+    "history_topic": {
+      "$ref": "#/$defs/topic"
+    },
+    "data_prefix": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/connectName"
+        },
+        {
+          "not": {
+            "pattern": "^__"
+          }
+        }
+      ]
+    },
+    "broker_alias": {
+      "$ref": "#/$defs/brokerAlias",
+      "default": "cdc-broker"
+    },
+    "resource_prefix": {
+      "$ref": "#/$defs/project"
+    },
+    "broker_port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 9092
+    },
+    "controller_port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 9093
+    },
+    "connect_rest_port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 8083
+    },
+    "node_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 31
+    },
+    "data_retention_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807,
+      "default": 259200000
+    },
+    "data_retention_bytes": {
+      "type": "integer",
+      "default": -1,
+      "anyOf": [
+        {
+          "const": -1
+        },
+        {
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        }
+      ]
+    },
+    "broker_cpu_millis": {
+      "type": "integer",
+      "default": 2000,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "broker_memory_mib": {
+      "type": "integer",
+      "default": 2048,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "broker_heap_min_mib": {
+      "type": "integer",
+      "default": 512,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "broker_heap_max_mib": {
+      "type": "integer",
+      "default": 1024,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "connect_cpu_millis": {
+      "type": "integer",
+      "default": 2000,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "connect_memory_mib": {
+      "type": "integer",
+      "default": 2048,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "connect_heap_min_mib": {
+      "type": "integer",
+      "default": 512,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "connect_heap_max_mib": {
+      "type": "integer",
+      "default": 1024,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "log_size_mib": {
+      "type": "integer",
+      "default": 10,
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "log_files": {
+      "type": "integer",
+      "default": 3,
+      "minimum": 1,
+      "maximum": 2147483647
+    }
+  },
+  "$defs": {
+    "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]",
+      "not": {
+        "pattern": "[^a-z0-9_-]"
+      }
+    },
+    "connectName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_]",
+      "not": {
+        "pattern": "[^A-Za-z0-9._-]"
+      }
+    },
+    "kafkaName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 249,
+      "not": {
+        "anyOf": [
+          {
+            "enum": [
+              ".",
+              ".."
+            ]
+          },
+          {
+            "pattern": "[^A-Za-z0-9._-]"
+          }
+        ]
+      }
+    },
+    "topic": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/kafkaName"
+        },
+        {
+          "not": {
+            "pattern": "^__"
+          }
+        }
+      ]
+    },
+    "brokerAlias": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[a-z]",
+      "not": {
+        "anyOf": [
+          {
+            "enum": [
+              "localhost",
+              "localdomain",
+              "cdc-infrastructure-connect",
+              "cdc-infrastructure-broker",
+              "cdc-infrastructure-sql"
+            ]
+          },
+          {
+            "pattern": "[^a-z0-9-]|-$"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,179 @@
+# CDC対象テーブルの設定と初期化
+
+<!-- doc-purpose:start -->
+> **役割:** CDC対象表、名前空間、環境別設定の保存先を決める。
+>
+> **対象読者:** 基盤構築担当 / 運用担当
+>
+> **読むタイミング:** 専用CDCのPoCを準備し、設定や稼働資源を照合するとき。
+>
+> **前提となる資料:** [Foundation R CDC Infrastructure](<../reviews/cdc-infrastructure.md>)
+>
+> **次に読む資料:** [GitHub Actionsの検査一覧と使い方](<../testing/CI.md>)
+>
+> **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
+<!-- doc-purpose:end -->
+
+SQL Serverでどの表をCDCの対象にするかは、バージョン付きの
+JSONで指定します。例は `infra/cdc-infrastructure/config/examples/cdc-tables-minimal.json`
+と `infra/cdc-infrastructure/config/examples/cdc-tables-multiple.json`、形式は
+`infra/cdc-infrastructure/config/schema/cdc-tables-v1.schema.json` にあります。
+このファイルは対象表の一覧であり、データ投入アプリの設定や、
+下流の整形・配置先を指定する既存のマッピングではありません。
+
+## コードと変更可能な設定の境界
+
+対象データベース、スキーマ、表の選択は外部設定で管理します。指定した表の全列を取得するため、取り込み先への公開が認められた表を選びます。データトピック名は選んだ表とトピック接頭辞から導出します。値を変えるたびに実装や実行時の期待テーブル数を更新する必要はありません。合成試験の表と期待値は試験用の入力として扱います。
+
+## 変更前に対象とトピック名を確認する
+
+**Bash / Zsh共通**
+
+```sh
+python3 scripts/cdc_infrastructure.py \
+  --table-config infra/cdc-infrastructure/config/examples/cdc-tables-minimal.json \
+  validate-config
+```
+
+`validate-config` は設定ファイルだけを読みます。DockerやSQL Serverには
+接続せず、資格情報も必要ありません。無効にした表を含む設定一覧と、
+実際に選ぶ表、期待するトピック名を区別して表示します。
+設定に含まれる識別子が機密に当たる環境では、出力を共有しないでください。
+
+既存Linuxホストで従来のenvを使う間は、`--env-file` と
+`--table-config` を両方指定します。`plan` で名前と対象、
+TLS方式を確認してから使用してください。未設定の場合に全表を購読する
+動作はありません。通常の登録経路はSQL ServerのDDLやCDC有効化を
+実行しません。表の準備は権限のある担当者が別途行います。
+
+既存の公開デモを以前と同じ契約で検証する用途に限り、
+`--legacy-demo` を明示できます。従来の下流マッピングを保持する
+互換経路で、通常のテーブル選択の既定値ではありません。
+どちらの指定もない実行と、両方を同時に指定した実行は拒否されます。
+
+## トピックとConnectorの役割
+
+Connectの設定・offset・statusとDebeziumのスキーマ履歴は基盤用です。
+対象表のCDCイベントは別トピックに入り、その期待名は表一覧から求めます。
+基盤トピックの一部が欠けた状態は初期化で修復しません。初回に
+`topics` を明示初期化するときは、既存の対象を照合したうえで
+不足分だけ作成します。`register` は未登録時に限り、明示初期化で
+登録します。既存Connectorの違いを見つけても自動更新しません。
+
+対象表トピックの事前作成が既定です。Connectによる作成を選ぶ場合は
+対象表JSONを明示したうえで、Composeに渡す非秘密のenvに
+`CDC_INFRA_CONNECT_TOPIC_CREATION_ENABLE=true` を設定します。
+Broker自身の包括的な自動作成は禁止のままです。実行中のBrokerと
+Connectの設定が一致しなければ、登録を拒否します。
+隔離試験の明示テーブル追加では、事前作成モードを使います。
+Connect自動作成は新規データ向けです。トピック喪失の検知・復旧の証明ではありません。履歴付きの厳密な検査では従来どおり、保存したTopic IDを照合してください。
+
+`check` のテーブル選択つき経路は読み取り専用です。
+Connector未登録・停止、基盤トピック欠損、選択したデータトピックが
+まだ存在しない場合を分けて記録します。事前作成モードでデータトピックが
+欠ける場合、`check` は終了コード1を返します。Connectによる作成モードでは
+初回イベントを待つ未生成の状態を許容します。トピックの存在はメッセージの
+到着やSQL Server CDCの準備完了を証明しません。
+既存の状態証跡付き `check`、`check-broker` による復元検査は別です。
+
+## 新しい表を追加するときの履歴
+
+Debeziumはスキーマ履歴を使って変更イベントを解釈します。以前の登録で
+対象表だけのDDLを保存していた場合、設定に表を足しただけでは
+その表を扱えない場合があります。稼働中のConnectorで履歴方式を
+切り替えたり、トピックやoffsetを自動削除したりしないでください。
+
+この段階では、専用CIの新規合成DBだけで、将来対象にする表のスキーマを
+初回履歴に含める実験を明示指定できます。DB内に対象外の機密テーブルが
+存在しないことが前提です。ローカルの既存環境ではこの指定を拒否します。隔離受入では追加後の変更イベントを確認します。追加前から存在する行が必要な場合は、別途スナップショットの手順を用意してください。
+[固定版Debezium SQL Serverの説明](https://raw.githubusercontent.com/debezium/debezium/v3.7.1.Final/documentation/modules/ROOT/pages/connectors/sqlserver.adoc)
+
+## 初期導入で使う設定
+
+### 初めて読む人へ
+
+CDCは、データベースで行が追加・変更・削除されたことをKafkaへ届ける仕組みです。
+設定フォルダーには「どのデータベースや表を読むか」と「変更をどこへ届けるか」を記録します。
+パスワードは専用フォルダーに保管します。接続したい表と接続先を管理者に確認してから、
+下の初期設定を作ってください。すでにCDCが動いている場合は、先に配置監査を使います。
+
+### 構築担当者向け
+
+設定ルートは `--config-root`、`FOUNDATION_R_CDC_CONFIG_HOME`、
+`$XDG_CONFIG_HOME/foundation-r/cdc`、`$HOME/.config/foundation-r/cdc` の順で解決します。
+各設定パスは絶対パスで指定します。現在の作業ディレクトリから設定を探索しません。
+[XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)
+
+**Bash / Zsh共通**
+
+```sh
+python3 -m setup.cdc_setup --help
+python3 -m setup.cdc_setup init
+python3 -m setup.cdc_setup audit --help
+```
+
+`init` は所有者専用の設定フォルダーと対象表サンプルを作ります。
+`audit` は指定したファイルの所有者・権限・推奨先を調べます。
+既存ファイルの上書き、資格情報の生成、稼働サービスの操作は行いません。
+設定ルート直下に、[正本の例](../../infra/cdc-infrastructure/config/examples/cdc-operator-example.json)を
+参考に `config.json` を配置します。正本から参照する設定ファイルは、設定ルートを基準とする相対パスです。
+
+| 設定・ファイル | 入れる内容 |
+| --- | --- |
+| `config.json` | 環境設定ファイル、対象表JSON、Kafka名前空間JSONへの参照 |
+| 環境設定ファイル | SQL Serverのホスト、ポート、DB、TLS設定、資格情報ファイルへのパス、イメージ参照、KRaftクラスタID |
+| 対象表JSON | キャプチャ対象のDB、スキーマ、表 |
+| [Kafka名前空間JSON](../../infra/cdc-infrastructure/config/examples/cdc-namespace-example.json) | Composeプロジェクトと資源名の接頭辞、Broker別名とポート、KRaftポートとノードID、Connectループバックポート、Connector名とグループ、基盤トピック名、データトピックの接頭辞、保持期間と容量、CPU、メモリ、JVMヒープ、ログ保持量 |
+| `secrets/` | SQL Serverの資格情報と、証明書照合を使うときのトラストストア |
+| `$XDG_DATA_HOME/foundation-r/cdc/receipts/` | CDC状態の証跡。XDG変数が空のときは `$HOME/.local/share` が基点 |
+| XDG状態・キャッシュ・runtime領域 | ログや一時ファイルの配置監査で使う分類 |
+
+CDCで使う
+SQLの資格情報ファイルとトラストストアは `secrets/` 配下の絶対パスで指定します。
+設定は所有者専用のディレクトリに置き、他の利用者が変更できない権限にします。
+
+## 日常運用で使う確認
+
+### 初めて読む人へ
+
+`plan` では、読む予定の表とKafkaの行き先を確認できます。`check` では、接続と
+トピックの状態を確認できます。結果を変更前の記録と比べれば、予期しない接続先や
+名前の変更に気づけます。初期導入のコマンドを日常的に繰り返す必要はありません。
+
+### 運用担当者向け
+
+**Bash / Zsh共通**
+
+```sh
+python3 scripts/cdc_infrastructure.py plan
+python3 scripts/cdc_infrastructure.py check
+python3 scripts/cdc_infrastructure.py diff
+```
+
+`plan` は検証した接続先と `compose_non_secret_variables` を返します。新規環境の
+Composeへは、環境設定ファイルにこの非秘密変数を `キー=値` の形式で追記して渡します。既にあるキーは置き換え、同じキーを複数行に書かないでください。証明書照合を使うときは Compose に `-f compose.cdc.infrastructure.verified-tls.yaml` を追加します。
+基盤の起動前に、対象の専用環境設定ファイルを `site` に指定して構成を照合します。
+
+**Bash / Zsh共通**
+
+```sh
+site="$HOME/.config/foundation-r/cdc/compose.env"
+docker compose --env-file "$site" -f compose.cdc.infrastructure.yaml \
+  --profile cdc-infrastructure config --quiet
+```
+
+この例のパスは、`config.json` が参照している環境設定ファイルに合わせます。
+`check` と `diff` は稼働中の名前空間と設定を照合します。ConnectのRESTは
+コンテナ内のループバックに限定し、Kafkaの内部ネットワークは公開しません。
+CPU・メモリ、JVMヒープ、ログのローテーションは配備先の容量に応じて変更します。
+ヒープの下限と上限を順に指定し、上限はコンテナのメモリ上限より小さく設定します。
+データトピックの容量上限はバイト単位です。`-1` はサイズによる期限を設けない設定です。
+Kafkaのパーティション数、レプリカ数、基盤トピックの保持方式は単一ノードPoCの契約です。
+[Apache Kafka 4.3のBroker設定](https://kafka.apache.org/43/configuration/broker-configs/)
+
+既存環境の同じ資源を引き続き使う場合は
+[既存の名前空間例](../../infra/cdc-infrastructure/config/examples/cdc-namespace-existing.json)と
+実際の構成を照合します。名前空間を変更する場合は、新規の専用プロジェクトと
+ボリュームを用意します。既存のConnector、履歴、offset、保存済み証跡の移し替えは
+別途手順を定めて実施してください。証跡に結び付いた設定やトピックIDが合わない場合、
+復元検査は停止します。

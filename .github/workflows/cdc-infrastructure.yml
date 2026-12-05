@@ -11,6 +11,20 @@ on:  # yamllint disable-line rule:truthy
       - infra/cdc-infrastructure/**
       - scripts/cdc_infrastructure*.py
       - scripts/cdc_sql_contract.py
+      - scripts/cdc_config_*.py
+      - setup/cdc_setup.py
+      - scripts/cdc_namespace_config.py
+      - scripts/cdc_operator_config.py
+      - scripts/cdc_table_config.py
+      - scripts/cdc_topic_layout.py
+      - tests/test_cdc_config_*.py
+      - tests/test_cdc_namespace_*.py
+      - tests/test_cdc_operator_config.py
+      - tests/test_cdc_table_config.py
+      - tests/test_cdc_topic_layout.py
+      - tests/test_cdc_topic_reconciliation.py
+      - tests/test_cdc_observe_selection.py
+      - tests/test_cdc_selection_update.py
       - tests/test_cdc_infrastructure*.py
       - tests/test_cdc_host_uid_probe.py
       - tests/integration/sqlserver/**
@@ -24,7 +38,7 @@ on:  # yamllint disable-line rule:truthy
       suite:
         description: 検査範囲とTLS方式
         type: choice
-        options: [smoke, full-verified, full-poc]
+        options: [smoke, namespace, full-verified, full-poc]
         default: smoke
 
 permissions:
@@ -44,10 +58,13 @@ jobs:
       (github.event_name != 'pull_request' ||
        github.event.pull_request.head.repo.full_name == github.repository) &&
       (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
-    name: isolated (${{ inputs.suite || 'smoke' }})
+    # PRで表追加を確認するときは、更新前に cdc-namespace ラベルを付ける。
+    name: isolated (${{ inputs.suite || (contains(github.event.pull_request.labels.*.name, 'cdc-namespace') && 'namespace') || 'smoke' }})
     runs-on: ubuntu-26.04
-    # 通常のPoC疎通は短い上限で止め、明示した完全受入には実測に応じた枠を使う。
-    timeout-minutes: ${{ startsWith(inputs.suite, 'full-') && 60 || 15 }}
+    # 自動実行は短いスモークを使い、明示的に選んだ試験にだけ時間を追加する。
+    timeout-minutes: >-
+      ${{ startsWith(inputs.suite, 'full-') && 60 ||
+      (inputs.suite == 'namespace' || contains(github.event.pull_request.labels.*.name, 'cdc-namespace')) && 25 || 15 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -87,14 +104,15 @@ jobs:
       - name: SQL ServerからKafkaまでの受入を実行
         shell: bash
         env:
-          CDC_INFRA_FIXTURE_SUITE: ${{ inputs.suite || 'smoke' }}
+          CDC_INFRA_FIXTURE_SUITE: >-
+            ${{ inputs.suite || (contains(github.event.pull_request.labels.*.name, 'cdc-namespace') && 'namespace') || 'smoke' }}
         run: |
           set -Eeuo pipefail
           umask 077
           suite=${CDC_INFRA_FIXTURE_SUITE:?検査範囲を指定してください}
           # 通常のCIは自己署名の合成TLSで疎通と実変更だけを確かめる。
           case "$suite" in
-            smoke) mode=poc; scope=smoke; alias_phase=before ;;
+            smoke|namespace) mode=poc; scope=$suite; alias_phase=before ;;
             full-poc|full-verified) mode=${suite#full-}; scope=full; alias_phase=after ;;
             *) echo 'CDC_INFRA_BAD_SUITE' >&2; exit 1 ;;
           esac

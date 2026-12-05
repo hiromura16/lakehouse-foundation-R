@@ -67,6 +67,7 @@
 
 | 文書 | 何のために読むか | 読むタイミング | 区分 |
 | --- | --- | --- | --- |
+| [CDC対象テーブルの設定と初期化](<setup/CDC-CONFIGURATION.md>) | CDC対象表、名前空間、環境別設定の保存先を決める。 | 専用CDCのPoCを準備し、設定や稼働資源を照合するとき。 | reference |
 | [オンプレとCloudflareをつなぐ](<setup/CLOUDFLARE.md>) | Cloudflare TunnelとAccessで承認済みGoldを読み取る経路を配備します。 | オンプレの業務集計を拠点外の承認済みアプリへ提供するとき。 | active |
 
 ### 05 運用・検証
@@ -169,6 +170,7 @@
 | [宣言台帳: Compose資源・イメージ・供給元](<reviews/zero-trust-compose-inventory.md>) | 追跡済みComposeの資源、上限と外部供給の前提を確認する。 |
 | [脅威と受入試験の対応表](<reviews/zero-trust-compose-threat-test.md>) | 障害・認証・データ保全上の脅威から合格証拠までを追跡する。 |
 | [WAN断の継続・容量・再送設計](<reviews/zero-trust-compose-wan-recovery.md>) | WAN断中のローカル処理、容量の仮定、復旧時の再送と検証を設計する。 |
+| [CDC対象テーブルの設定と初期化](<setup/CDC-CONFIGURATION.md>) | CDC対象表、名前空間、環境別設定の保存先を決める。 |
 | [オンプレとCloudflareをつなぐ](<setup/CLOUDFLARE.md>) | Cloudflare TunnelとAccessで承認済みGoldを読み取る経路を配備します。 |
 | [Docker Composeと企業ネットワーク](<setup/COMPANY.md>) | Git・Docker・BuildKitの通信を準備し、配備先VMで直接起動します。 |
 | [Compose配備モードの合成プラン](<setup/COMPOSE-MODES.md>) | 既存Composeを合成値だけで展開し、配備モードごとの差を確認する。 |
@@ -214,6 +216,7 @@
 | [宣言台帳: Compose資源・イメージ・供給元](<reviews/zero-trust-compose-inventory.md>) | 追跡済みComposeの資源、上限と外部供給の前提を確認する。 |
 | [脅威と受入試験の対応表](<reviews/zero-trust-compose-threat-test.md>) | 障害・認証・データ保全上の脅威から合格証拠までを追跡する。 |
 | [WAN断の継続・容量・再送設計](<reviews/zero-trust-compose-wan-recovery.md>) | WAN断中のローカル処理、容量の仮定、復旧時の再送と検証を設計する。 |
+| [CDC対象テーブルの設定と初期化](<setup/CDC-CONFIGURATION.md>) | CDC対象表、名前空間、環境別設定の保存先を決める。 |
 | [オンプレとCloudflareをつなぐ](<setup/CLOUDFLARE.md>) | Cloudflare TunnelとAccessで承認済みGoldを読み取る経路を配備します。 |
 | [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。 |
 | [GitHub Actionsの検査一覧と使い方](<testing/CI.md>) | 変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。 |

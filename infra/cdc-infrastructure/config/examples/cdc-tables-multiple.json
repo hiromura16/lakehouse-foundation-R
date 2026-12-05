@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "database": "factory",
+  "tables": [
+    {
+      "schema": "dbo",
+      "table": "sample_records",
+      "enabled": true
+    },
+    {
+      "schema": "dbo",
+      "table": "equipment_events",
+      "enabled": true
+    },
+    {
+      "schema": "staging",
+      "table": "sales_orders",
+      "enabled": false
+    }
+  ]
+}

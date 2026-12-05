@@ -19,6 +19,8 @@
 従来のRedpanda受入、実データの取り込み先、配備設定は変更しません。
 本手順では社内サーバー、既設のComposeプロジェクト、registry、SQL Serverへ接続しません。
 
+対象表と環境ごとのKafka名前空間は [CDC対象テーブルの設定と初期化](../setup/CDC-CONFIGURATION.md) を参照してください。
+
 ## 起動前に止める条件
 
 * 段階2の[専用SQL契約](cdc-self-contained-design.md)を同じDBと設置IDで読み取り
@@ -154,7 +156,7 @@ CIは検証・一時アーカイブ作成まで。管理registryへの登録も�
 ## 検証入口
 
 [空欄の非秘密テンプレート](../../infra/cdc-infrastructure/site.env.example)を参考に、
-実設定はアクセス制限した別ディレクトリの0600ファイルへ写します。
+実設定はアクセス制限した別ディレクトリの0600ファイルへ写します。固定の公開デモ契約で検証するときは、各CLIコマンドに `--legacy-demo` を指定します。
 SQLユーザー・パスワードとtruststoreのパスワードは、テンプレートや環境変数の値
 ではなく、専用UID 1001だけが読める別のpropertiesファイルを参照します。
 
@@ -202,7 +204,7 @@ digestまたはOCI receiptが指定されているときは、`--local-poc` が�
    `foundation-r-cdc-infra-kafka:main-<HEADの先頭12桁>` と
    `foundation-r-cdc-infra-connect:main-<同じ12桁>` を設定します。
    `latest` や `candidate` は認めません。
-2. `scripts/cdc_infrastructure.py --env-file "$site" --local-poc plan` を実行します。
+2. `scripts/cdc_infrastructure.py --env-file "$site" --legacy-demo --local-poc plan` を実行します。
    ローカルUnixソケットのDockerにある両イメージが `linux/amd64` であることを要求します。
    Connectは起動前の静的検査で、SQL Server Connectorクラスが固定JARにあることと、
    プラグイン領域にOracle Connector・Apicurioのクラスがないことを確認します。
@@ -231,7 +233,7 @@ digestまたはOCI receiptが指定されているときは、`--local-poc` が�
    ```
 
 4. `topics`、`register`、`capture-state`、`check-broker`、`check` にも
-   **同じサイト設定と `--local-poc`** を指定します。手順に必要な
+   **同じサイト設定と `--legacy-demo --local-poc`** を指定します。手順に必要な
    `--initialize` や `--state-receipt` は従来どおり別に指定します。
    plan以降にHEADやタグが指すIDが変わった場合、または稼働コンテナが承認IDで
    起動されていない場合は停止します。同じパスのreceiptを更新して継続する運用では

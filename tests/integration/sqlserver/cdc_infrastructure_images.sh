@@ -18,15 +18,43 @@ builder_image=$(python3 scripts/cdc_infrastructure_images.py builder-ref)
 docker --context default buildx create --name "$builder" --driver docker-container \
   --driver-opt "image=$builder_image" >/dev/null
 trap 'docker --context default buildx rm "$builder" >/dev/null' EXIT
+report_build_failure() {
+  local kind="$1" log="$2"
+  # 生ログは公開せず、Dockerfileの行番号と既知の失敗種別だけを出す。
+  awk -v dockerfile="$kind" '
+    match($0, "^" dockerfile "[.]Dockerfile:[0-9]+$") {
+      sub(/^.*:/, "", $0)
+      print "CDC_INFRA_BUILD_DOCKERFILE_LINE=" $0
+    }
+    match($0, /CDC_INFRA_RPM_STAGE=(prepare|signing-key|installed-version|package-signature|final-version|transaction|transaction-result)$/) {
+      print substr($0, RSTART, RLENGTH)
+    }
+    match($0, /CDC_INFRA_RPM_INSTALLED=[a-z0-9][a-z0-9_.+-]*[|][0-9]+[|][0-9.]+-[0-9.]+fc[0-9]+[|]x86_64$/) {
+      print substr($0, RSTART, RLENGTH)
+    }
+    {
+      message = tolower($0)
+      if (message ~ /checksum mismatch|unexpected checksum|invalid checksum/) causes["checksum"] = 1
+      if (message ~ /certificate signed|x509:|tls handshake/) causes["tls"] = 1
+      if (message ~ /unexpected status|failed to fetch|invalid response status/) causes["download"] = 1
+      if (message ~ /connection reset|i\/o timeout|no such host|temporary failure/) causes["network"] = 1
+      if (message ~ /failed dependencies|not an rpm package|public key not installed/) causes["rpm"] = 1
+      if (message ~ /exit code: [0-9]+/) causes["command"] = 1
+      if (message ~ /no space left on device/) causes["disk-space"] = 1
+    }
+    END { for (cause in causes) print "CDC_INFRA_BUILD_CAUSE=" cause }
+  ' "$log" >&2
+}
 for kind in kafka connect; do
   # Dockerfileに記載した公式参照でビルドし、pushやregistry loginは使わない。
   tag=$(python3 scripts/cdc_infrastructure_images.py local-tag "$kind" archive)
   archive="$out/$kind.tar"
   if ! docker --context default buildx build --builder "$builder" --platform linux/amd64 \
-    --provenance=false --sbom=false --no-cache --pull \
+    --progress=plain --provenance=false --sbom=false --no-cache --pull \
     --output "type=oci,compression=gzip,name=$tag,dest=$archive" \
     --file "infra/cdc-infrastructure/$kind.Dockerfile" infra/cdc-infrastructure > "$out/build.log" 2>&1; then
     printf 'CDC_INFRA_BUILD_FAIL=%s\n' "$kind" >&2
+    report_build_failure "$kind" "$out/build.log"
     exit 1
   fi
   rm -- "$out/build.log"

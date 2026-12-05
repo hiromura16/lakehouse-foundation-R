@@ -422,16 +422,15 @@ class TriggerBoundaryTest(unittest.TestCase):
         choices = workflow["on"]["workflow_dispatch"]["inputs"]["suite"]
         self.assertEqual(choices["default"], "smoke")
         self.assertEqual(
-            choices["options"], ["smoke", "full-verified", "full-poc"]
+            choices["options"],
+            ["smoke", "namespace", "full-verified", "full-poc"],
         )
         jobs = workflow["jobs"]
         self.assertEqual(set(jobs), {"isolated"})
         job = jobs["isolated"]
         self.assertIn("github.ref == 'refs/heads/main'", job["if"])
-        self.assertEqual(
-            job["timeout-minutes"],
-            "${{ startsWith(inputs.suite, 'full-') && 60 || 15 }}",
-        )
+        self.assertIn("&& 60", job["timeout-minutes"])
+        self.assertIn("&& 25 || 15", job["timeout-minutes"])
         self.assertNotIn("strategy", job)
         self.assertNotIn("continue-on-error", job)
         steps = [step.get("run", "") for step in job["steps"]]
@@ -449,10 +448,11 @@ class TriggerBoundaryTest(unittest.TestCase):
             for step in job["steps"]
             if "run.sh --cdc-infrastructure" in step.get("run", "")
         )
-        self.assertEqual(
-            acceptance["env"],
-            {"CDC_INFRA_FIXTURE_SUITE": "${{ inputs.suite || 'smoke' }}"},
-        )
+        suite = acceptance["env"]["CDC_INFRA_FIXTURE_SUITE"]
+        self.assertIn("inputs.suite", suite)
+        self.assertIn("github.event.pull_request.labels.*.name", suite)
+        self.assertIn("'cdc-namespace'", suite)
+        self.assertIn("|| 'smoke'", suite)
 
     def test_requested_cdc_scope_rejects_failure_or_residual_state(self):
         """実ワークフローで指定した受入だけが一度動くことを確認する。"""
@@ -464,6 +464,8 @@ class TriggerBoundaryTest(unittest.TestCase):
         )
         for suite, case, expected in (
             ("smoke", "ok", [("poc", "smoke")]),
+            ("namespace", "ok", [("poc", "namespace")]),
+            ("namespace", "failed", [("poc", "namespace")]),
             ("full-verified", "ok", [("verified", "full")]),
             ("full-poc", "ok", [("poc", "full")]),
             ("invalid", "invalid-suite", []),

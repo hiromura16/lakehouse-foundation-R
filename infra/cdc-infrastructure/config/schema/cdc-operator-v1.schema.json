@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Foundation R CDC operator base configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "runtime",
+    "source",
+    "kafka"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "env_file"
+      ],
+      "properties": {
+        "env_file": {
+          "$ref": "#/$defs/path"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "table_config"
+      ],
+      "properties": {
+        "table_config": {
+          "$ref": "#/$defs/path"
+        }
+      }
+    },
+    "kafka": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "namespace_config"
+      ],
+      "properties": {
+        "namespace_config": {
+          "$ref": "#/$defs/path"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,126}(/[A-Za-z0-9][A-Za-z0-9_.-]{0,126}){0,7}$",
+      "maxLength": 1023
+    }
+  }
+}

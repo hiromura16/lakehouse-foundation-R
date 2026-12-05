@@ -237,6 +237,20 @@ def result_counts(records, affected):
     return out
 
 
+def applicable_updates(records, affected, packages):
+    """公開イメージに当てはまる公式更新を、診断用の項目だけに絞る。"""
+    return sorted(
+        {
+            (update_id, severity, *key, packages[key], fix)
+            for (key, fix, severity, update_id, _), applies in zip(
+                records, affected, strict=True
+            )
+            if applies
+            and re.fullmatch(r"FEDORA-[0-9]{4}-[0-9a-f]+", update_id)
+        }
+    )
+
+
 def examine(run, image_id):
     """Compare the exact hosted AMD64 Connect image's Fedora RPM inventory."""
     if not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id):
@@ -324,5 +338,6 @@ def examine(run, image_id):
             "Advisories below Important and non-Fedora RPMs",
             "Non-RPM, JVM or application reachability",
         ],
+        "applicable_updates": applicable_updates(records, affected, packages),
         "counts": result_counts(records, affected),
     }

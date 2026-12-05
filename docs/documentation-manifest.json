@@ -643,6 +643,24 @@
       "status": "reference"
     },
     {
+      "path": "docs/setup/CDC-CONFIGURATION.md",
+      "title": "CDC対象テーブルの設定と初期化",
+      "purpose": "CDC対象表、名前空間、環境別設定の保存先を決める。",
+      "audience": [
+        "基盤構築担当",
+        "運用担当"
+      ],
+      "when_to_use": "専用CDCのPoCを準備し、設定や稼働資源を照合するとき。",
+      "category": "04 配備・接続",
+      "prerequisites": [
+        "docs/reviews/cdc-infrastructure.md"
+      ],
+      "next": [
+        "docs/testing/CI.md"
+      ],
+      "status": "reference"
+    },
+    {
       "path": "docs/reviews/cdc-infrastructure.md",
       "title": "Foundation R CDC Infrastructure",
       "purpose": "Kafka、Connect、実行イメージの検証と復旧の境界を整理する。",

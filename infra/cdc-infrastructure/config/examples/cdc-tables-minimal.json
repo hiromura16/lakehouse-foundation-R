@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "database": "factory",
+  "tables": [
+    {
+      "schema": "dbo",
+      "table": "sample_records",
+      "enabled": true
+    }
+  ]
+}

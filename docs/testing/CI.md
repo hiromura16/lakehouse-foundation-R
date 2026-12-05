@@ -52,7 +52,7 @@
 
 外部CDCと閉域CDCの自動試験は、標準・CDC Compose、Nativeの実装と依存、契約、メダリオンSQL、ビルド補助、合成ブローカーなどの変更が対象です。Cloudflareのoutboxだけを変更した場合は、対応する `edge.yml` のチェックが走ります。閉域CDCとの組み合わせも確認したいときは、手動で `outbox` を選びます。
 
-CDC基盤の通常CIは `smoke` を1回、上限15分で実行します。固定イメージを照合し、PoC TLSでSQL Serverの `products` の初期データと追加1件がKafkaに着くことを確かめます。復元や再起動まで確認したい場合は、**Actions → CDC / CDC基盤 KafkaとConnectの隔離受入 → Run workflow** で `main` を選び、`full-verified` または `full-poc` を指定します。完全受入の各方式は直近の合成試験で約19〜26分かかりました。
+CDC基盤の通常CIは `smoke` を1回、上限15分で実行します。固定イメージを照合し、PoC TLSでSQL Serverの `products` の初期データと追加1件がKafkaに着くことを確かめます。表追加とKafka名前空間を確認する場合は手動で `namespace` を指定します。同じリポジトリのPRでは `cdc-namespace` ラベルを付けてからブランチを更新すると、そのコミットの隔離ジョブで同じ試験を実行します。復元や再起動まで確認したい場合は、**Actions → CDC / CDC基盤 KafkaとConnectの隔離受入 → Run workflow** で `main` を選び、`full-verified` または `full-poc` を指定します。完全受入の各方式は直近の合成試験で約19〜26分かかりました。
 
 同じパスを監視する `push` と `pull_request` はYAMLアンカーを共有します。パスを追加するときは、Dockerfileの `COPY`、Composeがマウントする設定、テストが呼ぶスクリプトまで辿り、共有入力と対象外の例を回帰試験に追加します。GitHubはPRでbaseに対する3点差分を使い、パス判定の対象ファイルは先頭3,000件です。大きな一括変更をレビューするときは、必要なワークフローがChecksに表示されているかを確かめます。[GitHubの起動条件とパス判定](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
