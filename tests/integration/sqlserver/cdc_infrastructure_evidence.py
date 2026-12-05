@@ -7,9 +7,10 @@ from time import monotonic, sleep
 DATABASE = "FixtureStageThree"
 SCHEMA = "foundation_r_demo"
 CDC_CATALOGS = ("change_tables", "captured_columns", "lsn_time_mapping")
+# MCRの2022-CU27-GDR2-ubuntu-22.04（16.0.4315.2）のlinux/amd64。
 SQL_FIXTURE_IMAGE = (
     "mcr.microsoft.com/mssql/server@sha256:"
-    "4525e3efac9f3e241cb003bb2ff2a82818b502f37e12049d788b1a9fa7e13b7f"
+    "11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd"
 )
 SQL_CATALOG_FIXTURE_READER = "fixture_cdc_reader"
 FIXTURE_IDS = (
