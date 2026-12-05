@@ -57,7 +57,7 @@ def job(origin, token):
     """許可済みの書込要求を送り、停止時も完全なJSON応答を受け取る。"""
     request = Request(
         origin + "/run",
-        data=b'{"action":"verify"}',
+        data=b'{"action":"medallion"}',
         headers={"Authorization": f"Bearer {token}"},
     )
     with urlopen(request, timeout=10) as response:

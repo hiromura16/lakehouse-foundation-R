@@ -1,0 +1,66 @@
+[
+  {
+    "id": "openobserve",
+    "title": "OpenObserve",
+    "category": "observe",
+    "role": "Rust製の監視・調査",
+    "description": "PromQLで監視履歴を調べ、サービス状態やジョブ成否のボードを開きます。",
+    "path": "/"
+  },
+  {
+    "id": "explorer",
+    "title": "InfluxDB Explorer",
+    "category": "data",
+    "role": "時系列のSQL閲覧",
+    "description": "InfluxDB 3 Coreの設備測定値をSQLとチャートで確認します。",
+    "path": "/"
+  },
+  {
+    "id": "browser",
+    "title": "集計結果の確認",
+    "category": "data",
+    "role": "業務集計",
+    "description": "日次生産や設備の集計を開き、Iceberg表と公開世代の出所を照合します。",
+    "path": "/"
+  },
+  {
+    "id": "grafana",
+    "title": "Grafana",
+    "category": "observe",
+    "role": "稼働監視",
+    "description": "サービスの現在値、疎通履歴、ジョブの成功と失敗を一覧で見ます。",
+    "path": "/d/lakehouse-r-runtime"
+  },
+  {
+    "id": "prometheus",
+    "title": "Prometheus",
+    "category": "observe",
+    "role": "メトリクス収集",
+    "description": "取得先ごとの疎通を確認し、監視結果やPromQLを調べます。",
+    "path": null
+  },
+  {
+    "id": "lakehouse",
+    "title": "Lakehouse API",
+    "category": "automation",
+    "role": "操作・読取の入口",
+    "description": "ワーカーの準備状況を確認。業務データやジョブには用途別トークンを使います。",
+    "path": "/health"
+  },
+  {
+    "id": "catalog",
+    "title": "Lakekeeper",
+    "category": "data",
+    "role": "テーブルカタログ",
+    "description": "Icebergの名前空間、テーブル、メタデータを参照します。",
+    "path": null
+  },
+  {
+    "id": "influxdb",
+    "title": "InfluxDB 3 Core",
+    "category": "data",
+    "role": "Rust製の時系列ストア",
+    "description": "時刻を持つ測定点を書き込み、認証付きSQLで範囲集計できます。",
+    "path": null
+  }
+]

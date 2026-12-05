@@ -605,9 +605,8 @@ class Runtime:
         """Compose変数をシェル環境から上書きさせない。"""
         self.namespace = namespace
         self.namespace_containers = {}
-        self.managed_namespace = (
-            namespace.effective_sha256 != LEGACY_NAMESPACE.effective_sha256
-        )
+        # 明示設定の資源変更は状態証跡のハッシュを変えず、実効設定を照合する。
+        self.managed_namespace = namespace.sha256 is not None
         self.bootstrap = namespace.bootstrap
         self.values = values
         self.local_poc = local_poc
@@ -1034,11 +1033,15 @@ class Runtime:
             [*self.docker, "inspect", "--format", limits, ident],
             self.environment,
         )
+        actual = result.splitlines()
+        cpu = getattr(names, kind + "_cpu_millis") * 1_000_000
+        # Composeは浮動小数点からNanoCPUsに変換するため、端数1だけを許容する。
         insist(
             code == 0
-            and result.splitlines()
+            and bool(actual)
+            and actual[0] in {str(cpu - 1), str(cpu), str(cpu + 1)}
+            and actual[1:]
             == [
-                str(getattr(names, kind + "_cpu_millis") * 1_000_000),
                 str(getattr(names, kind + "_memory_mib") * 1024**2),
                 f"{names.log_size_mib}m",
                 str(names.log_files),
@@ -2037,11 +2040,12 @@ def observe_selected_cdc(runtime, selection, *, discover_schema=False):
     runtime.container(BROKER, "KAFKA_IMAGE", {"broker"})
     wait_until(lambda: broker_ready(runtime), "BROKER_NOT_READY")
     observed = describe_selected_topics(runtime)
-    infrastructure, _ = selected_topic_policies(
+    infrastructure, data = selected_topic_policies(
         layout, active_namespace(runtime)
     )
     missing = sorted(infrastructure.keys() - observed)
-    for name, policy in infrastructure.items():
+    expected_data = data.keys() - observed
+    for name, policy in (infrastructure | data).items():
         if name in observed:
             check_topic(runtime, name, policy)
 
@@ -2080,6 +2084,11 @@ def observe_selected_cdc(runtime, selection, *, discover_schema=False):
         "connector_matches_selection": matching,
         "connector_diff": summary,
         "infrastructure_topics_missing": missing,
+        "required_data_topics_missing": (
+            []
+            if insists_auto_topic_setting(runtime.values)
+            else sorted(expected_data)
+        ),
         "existing_data_topics": sorted(observed.intersection(layout.data)),
         "data_topics": layout.observe_data(observed),
         "sqlserver_source_readiness": "unobserved",
@@ -2460,6 +2469,7 @@ def main():
                 if args.operation == "check":
                     exit_code = int(
                         bool(observed["infrastructure_topics_missing"])
+                        or bool(observed["required_data_topics_missing"])
                         or observed["connector_state"] != "running"
                         or observed["connector_matches_selection"] is not True
                     )

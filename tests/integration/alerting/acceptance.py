@@ -62,7 +62,7 @@ def prepare(stage):
     execute(
         [
             sys.executable,
-            "native/setup.py",
+            "setup/initialize_platform.py",
             "--output",
             str(site),
             "--landing",
@@ -145,7 +145,7 @@ def verify_delivery(compose, route):
         "/etc/alertmanager/alertmanager.yml",
         capture=True,
     )
-    expected = ROOT / "native" / "monitoring" / "alertmanager.yml"
+    expected = ROOT / "monitoring/core/alertmanager.yml"
     assert base == expected.read_text()
     assert base.split("\nreceivers:\n", 1)[1].strip() == "- name: no-delivery"
     wait("合成プローブの初期成功を確認", lambda: probe("1"))
@@ -238,7 +238,7 @@ def main():
             "-f",
             "compose.yaml",
             "-f",
-            "compose.alerting.yaml",
+            "deploy/monitoring/compose.alerting.yaml",
             "-f",
             str(FIXTURE / "compose.fixture.yaml"),
         ]

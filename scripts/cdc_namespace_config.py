@@ -212,6 +212,12 @@ class NamespaceConfig:
         return topics
 
 
+def _compose_cpus(millis: int) -> str:
+    """ミリCPUを丸めずComposeの小数CPUへ変換する。"""
+    whole, fraction = divmod(millis, 1000)
+    return f"{whole}.{fraction:03d}".rstrip("0").rstrip(".")
+
+
 def namespace_environment(namespace: NamespaceConfig) -> dict[str, str]:
     """検証済みの名前だけをComposeの非秘密入力へ投影する。"""
     return {
@@ -226,8 +232,8 @@ def namespace_environment(namespace: NamespaceConfig) -> dict[str, str]:
         "CDC_INFRA_CONFIG_TOPIC": namespace.config_topic,
         "CDC_INFRA_OFFSET_TOPIC": namespace.offset_topic,
         "CDC_INFRA_STATUS_TOPIC": namespace.status_topic,
-        "CDC_INFRA_BROKER_CPUS": f"{namespace.broker_cpu_millis / 1000:g}",
-        "CDC_INFRA_CONNECT_CPUS": f"{namespace.connect_cpu_millis / 1000:g}",
+        "CDC_INFRA_BROKER_CPUS": _compose_cpus(namespace.broker_cpu_millis),
+        "CDC_INFRA_CONNECT_CPUS": _compose_cpus(namespace.connect_cpu_millis),
         **{
             "CDC_INFRA_" + key.upper(): str(getattr(namespace, key))
             for key in TUNING_KEYS

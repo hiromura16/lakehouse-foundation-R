@@ -11,7 +11,7 @@ from native import api, engine
 
 
 def audit(*args):
-    """Dokploy Terminalで使う監査CLIを動かし、終了値とJSONを返す。"""
+    """Composeコンテナで使う監査CLIを動かし、終了値とJSONを返す。"""
     result = subprocess.run(
         [sys.executable, "-m", "native.catalog_audit", "--objects", *args],
         check=False,

@@ -8,16 +8,22 @@ on:  # yamllint disable-line rule:truthy
       - native/**
       - medallion/**
       - contracts/**
-      - scripts/backup-native.py
-      - scripts/native_restore_tar.py
-      - scripts/generate-demo.py
+      - operations/backup/backup-native.py
+      - operations/backup/native_restore_tar.py
+      - samples/generate-demo.py
       - tests/integration/native/snapshot_evidence.py
       - tests/integration/recovery/**
       - .github/workflows/recovery.yml
   pull_request:
-    branches: [main]
     paths: *acceptance_paths
   workflow_dispatch:
+    inputs:
+      scope:
+        description: 復元するバックアップのPostgreSQL系列
+        type: choice
+        required: true
+        default: current
+        options: [current, previous, all]
 
 permissions:
   contents: read
@@ -39,7 +45,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        archive-postgres: [current, previous]
+        archive-postgres: >-
+          ${{ fromJSON('{
+            "current":["current"],
+            "previous":["previous"],
+            "all":["current","previous"]
+          }')[inputs.scope || 'current'] }}
     env:
       RECOVERY_POSTGRES_VARIANT: ${{ matrix.archive-postgres }}
     steps:

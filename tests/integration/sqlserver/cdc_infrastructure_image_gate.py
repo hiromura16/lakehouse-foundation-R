@@ -14,7 +14,7 @@ from tests.integration.sqlserver import cdc_infrastructure_fedora as fedora
 
 ROOT = Path(__file__).resolve().parents[3]
 IMAGES = ROOT / "scripts/cdc_infrastructure_images.py"
-SCANNER = ROOT / "scripts/image-security-scan.py"
+SCANNER = ROOT / "tools/quality/image-security-scan.py"
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 SLOTS = ("kafka", "connect")
 SEVERITIES = ("CRITICAL", "HIGH")

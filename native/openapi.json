@@ -211,6 +211,16 @@
               }
             }
           },
+          "403": {
+            "description": "合成検証はPoC用イメージで使用できます。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "別のジョブを実行中",
             "content": {
@@ -1098,6 +1108,7 @@
             "properties": {
               "action": {
                 "type": "string",
+                "description": "verifyは隔離PoCの合成検証専用。",
                 "enum": [
                   "verify",
                   "ingest",

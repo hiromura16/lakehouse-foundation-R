@@ -90,8 +90,8 @@ def run(work, use_sudo, *, upsert=False):
     (work / "readback.py").chmod(0o644)
     for source, filename in (
         ("native/requirements.lock", "requirements.lock"),
-        ("native/evaluation/risingwave.toml", "risingwave.toml"),
-        ("native/evaluation/telemetry-wire.sql", "telemetry-wire.sql"),
+        ("evaluation/risingwave.toml", "risingwave.toml"),
+        ("evaluation/telemetry-wire.sql", "telemetry-wire.sql"),
     ):
         shutil.copyfile(REPO / source, work / filename)
     environment = dict(

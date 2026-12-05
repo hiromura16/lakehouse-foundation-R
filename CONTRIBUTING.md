@@ -20,12 +20,15 @@
 | --- | --- |
 | 入力の検査、Goldの公開、API | `native/` と `tests/integration/native/` |
 | 業務ルール、列、集計の期待値 | `medallion/` と `contracts/native/` |
-| 監視するサービス、グラフ | `native/monitoring/` と `docs/native/MONITORING.md` |
-| 運用ポータル、ワークフロー、時系列 | `native/tools/` と `compose.tools.yaml` |
+| 監視するサービス、グラフ | `monitoring/core/` と `docs/monitoring/MONITORING.md` |
+| 運用ポータル、運用確認、バックアップ | `operations/` と `deploy/operations/` |
+| 初期設定と配備前検査 | `setup/` |
+| 監視設定、ダッシュボードと転送 | `monitoring/` |
+| 試験専用の障害再現・合成データ | `tests/integration/`、`tests/compose/`、`samples/` |
 | 発表資料と手順 | `docs/presentation/` と `docs/documentation-manifest.json` |
-| GitHub Actionsの起動条件と試験の分類 | [CIの検査一覧](docs/native/CI.md) |
+| GitHub Actionsの起動条件と試験の分類 | [CIの検査一覧](docs/testing/CI.md) |
 
-[構成と採用理由](docs/native/ARCHITECTURE.md) で変更対象の責務を確認します。準備、取り込み、集計、公開、閲覧の役割ごとに入力と出力を定義します。エラーの処理は、原因を把握できる呼出元の境界で行います。
+[構成と採用理由](docs/architecture/ARCHITECTURE.md) で変更対象の責務を確認します。準備、取り込み、集計、公開、閲覧の役割ごとに入力と出力を定義します。エラーの処理は、原因を把握できる呼出元の境界で行います。
 
 ## 変更可能な値の管理
 
@@ -50,7 +53,7 @@
 | シェル | コマンドの役割、引用、ファイル権限、終了コード、BashとZshの動作を確認できるか | [Efficient Linuxコマンドライン](https://www.oreilly.co.jp/books/9784814400485/) · [入門 モダンLinux](https://www.oreilly.co.jp/books/9784814400218/) · [マスタリングLinuxシェルスクリプト 第2版](https://www.oreilly.co.jp/books/9784814400119/) |
 | SQL | CTEごとの粒度、結合の多重度、NULLの意味、集計の母数を読み取れるか。部分出荷、遅延、訂正を検査できるか | [SQLクックブック 第2版](https://www.oreilly.co.jp/books/9784873119779/) · [初めてのSQL 第3版](https://www.oreilly.co.jp/books/9784873119588/) |
 
-[日次生産のGold SQL](medallion/03_gold.sql) は、指図・実績・停止を工場×日に集計してから結合します。変更時は [結合による数量増加の検査](medallion/checks/04-factory-daily-measures-avoid-join-multiplication.sql) と [部分・遅延出荷の検査](medallion/checks/05-sales-partial-and-late-deliveries.sql) で期待値を照合します。
+[日次生産のGold SQL](medallion/03_gold.sql) は、指図・実績・停止を工場×日に集計してから結合します。変更時は [結合による数量増加の検査](poc/checks/04-factory-daily-measures-avoid-join-multiplication.sql) と [部分・遅延出荷の検査](poc/checks/05-sales-partial-and-late-deliveries.sql) で期待値を照合します。
 
 ## 変更を確認する
 
@@ -64,22 +67,22 @@ uv pip sync --python .venv/bin/python --require-hashes requirements-dev.lock
 export PATH="$PWD/.venv/bin:$PATH"
 ruff check .
 ruff format --check .
-pycodestyle --max-line-length=79 native scripts tests infra
-python scripts/check_ci_sources.py
+pycodestyle --max-line-length=79 native scripts tests infra setup operations monitoring samples tools evaluation
+python tools/quality/check_ci_sources.py
 python -m unittest discover -s tests
 python native/check_contracts.py
-python scripts/documentation.py --check
-python scripts/shell_examples.py --check
-python scripts/check-source.py --history
+python tools/docs/documentation.py --check
+python tools/docs/shell_examples.py --check
+python tools/quality/check-source.py --history
 gitleaks git --redact=100 --no-banner --log-opts=HEAD .
 gitleaks dir --redact=100 --no-banner .
 ```
 
-業務SQLと公開APIは [合成データでの受入手順](docs/native/ACCEPTANCE.md) も実施します。入力契約を変更するときはサンプル、SQL、期待する出力、契約ハッシュを一緒に確認します。障害を修正したときは再現条件と確認結果を記録します。
+業務SQLと公開APIは [合成データでの受入手順](docs/testing/ACCEPTANCE.md) も実施します。入力契約を変更するときはサンプル、SQL、期待する出力、契約ハッシュを一緒に確認します。障害を修正したときは再現条件と確認結果を記録します。
 
 ## Renovateによる依存更新
 
-このリポジトリにインストールした [Mend RenovateのGitHub App](https://github.com/apps/renovate) が、`main` の `renovate.json` を読み取って更新PRを作ります。対象はDocker Compose・Dockerfileの外部イメージ、GitHub Actions、`requirements-demo.txt` です。更新候補は公開日時が確認できてから3日以上経過したものを対象とします。SHAで固定済みの `actions/checkout` と `actions/setup-python` は、GitHub Releasesの公開日時を基準に、CIがすべて合格したパッチ更新PRをRenovateがsquashマージします。その他の更新PRはCIとレビューを経て手動でマージします。
+このリポジトリにインストールした [Mend RenovateのGitHub App](https://github.com/apps/renovate) が、`main` の `renovate.json` を読み取って更新PRを作ります。対象はDocker Compose・Dockerfileの外部イメージ、GitHub Actions、`setup/sqlserver/requirements.txt` です。更新候補は公開日時が確認できてから3日以上経過したものを対象とします。SHAで固定済みの `actions/checkout` と `actions/setup-python` は、GitHub Releasesの公開日時を基準に、CIがすべて合格したパッチ更新PRをRenovateがsquashマージします。その他の更新PRはCIとレビューを経て手動でマージします。
 
 GitHub Actionsの **依存管理 / Renovate** は、設定や検証ワークフローの変更時に、固定イメージに含まれる公式バリデーターを実行します。マージ後は **Actions → 依存管理 / Renovate → Run workflow** から同じ検証を手動で実行できます。
 
@@ -97,4 +100,4 @@ CIは [共通のuvセットアップAction](.github/actions/setup-pinned-uv/acti
 
 ## 文書と図を更新する
 
-Markdownを追加したら `docs/documentation-manifest.json` へ目的と対象読者を登録し、`python3 scripts/documentation.py` で索引を更新します。CLIの例には実行できるシェルを明示します。説明スライドは [HTMLの編集元](docs/presentation/index.html) を開き、各ページと印刷を確認します。製品の仕様は [公式リファレンス](docs/native/REFERENCES.md) を採用版と照合します。
+Markdownを追加したら `docs/documentation-manifest.json` へ目的と対象読者を登録し、`python3 tools/docs/documentation.py` で索引を更新します。CLIの例には実行できるシェルを明示します。説明スライドは [HTMLの編集元](docs/presentation/index.html) を開き、各ページと印刷を確認します。製品の仕様は [公式リファレンス](docs/reference/REFERENCES.md) を採用版と照合します。

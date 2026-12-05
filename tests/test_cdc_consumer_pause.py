@@ -6,8 +6,8 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
-from scripts import cdc_consumer_pause as pause
-from scripts.influx_local_acceptance import AcceptanceError
+from tests.integration.factory import cdc_consumer_pause as pause
+from tests.integration.factory.influx_local_acceptance import AcceptanceError
 
 IDS = {"native-cdc": "consumer", "test-broker": "broker", "storage": "storage"}
 RESOURCES = (IDS, {"writer": "synthetic-network"})

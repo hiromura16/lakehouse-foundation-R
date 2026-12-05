@@ -17,9 +17,9 @@
 この構成はApache Kafka 4.3.2のJVM版 (KRaft) とDebezium SQL Server
 3.7.1.FinalのKafka Connect workerを評価するものです。既定のCore、既設CDC、
 従来のRedpanda受入、実データの取り込み先、配備設定は変更しません。
-本手順では社内サーバー、既設のDokploy App、registry、SQL Serverへ接続しません。
+本手順では社内サーバー、既設のComposeプロジェクト、registry、SQL Serverへ接続しません。
 
-対象表の選択と追加を試す手順は [CDC対象テーブルの設定](../configuration.md) にまとめています。
+対象表と環境ごとのKafka名前空間は [CDC対象テーブルの設定と初期化](../setup/CDC-CONFIGURATION.md) を参照してください。
 
 ## 起動前に止める条件
 
@@ -69,26 +69,20 @@ Fedoraの版を確認します。TrivyのDBは更新上限（脆弱性48時間�
 非Fedora RPM、修正が未公開の問題、低い深刻度、実行時の到達性は、この補完の
 範囲外です。Fedora OS全体を評価した、脆弱性がない、とは扱いません。
 
-ConnectのFedora 44側は、Java 25の配布RPM、`krb5-libs`、`gpgme`、`gpgmepp` を
-公式アドバイザリに基づき更新します。
-[Java 25][fedora-java25] · [Kerberos][fedora-krb5] · [GPGME][fedora-gpgme]
-
-取得するKoji RPMはDockerfileでSHA-256を固定し、Fedora 44の一次鍵だけを入れた
-一時鍵DBで署名を検証します。ネットワークを無効にして更新し、
-[版台帳](../../infra/cdc-infrastructure/fedora-rpms.lock)に記載した各RPMについて、
-承認済みの旧版か修正版であることを照合します。
-上流イメージに修正版が入っている場合も、署名を検証した同一版を適用します。
-適用後はRPM全体の一覧を照合します。Connectは引き続き別配布のTemurin 21を非rootで実行します。
-
-[fedora-java25]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394
-[fedora-krb5]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1
-[fedora-gpgme]: https://bodhi.fedoraproject.org/updates/FEDORA-2026-8c43d2932a
+ConnectのFedora 44側は、Java 25、`krb5-libs`、`gpgme`、`gpgmepp` の
+公式更新を適用します。取得したRPMはSHA-256とFedoraの署名を確認し、
+[版台帳](../../infra/cdc-infrastructure/fedora-rpms.lock)に列挙した
+RPM 6件だけをネットワークなしで更新します。更新後はRPM全件の一覧を照合し、
+ConnectはTemurin 21で非rootとして実行します。
+[Java 25](https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394) ·
+[Kerberos](https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1) ·
+[GPGME](https://bodhi.fedoraproject.org/updates/FEDORA-2026-8c43d2932a)
 
 汎用イメージ検査の判定や除外規則は変更しません。
 
 ## 分離と容量
 
-Dokployの構成候補は専用の共通Composeと証明書照合用の追加Composeを、Coreとは異なる
+配備する場合は専用の共通Composeと証明書照合用の追加Composeを、Coreとは異なる
 `foundation-r-cdc-poc` プロジェクト／専用Appで評価します。
 `cdc-infrastructure` プロファイルを意図して選んだ場合のみ対象となります。
 既設のComposeファイルとは重ねず、通常のCore Appには追加しません。
@@ -161,7 +155,7 @@ CIは検証・一時アーカイブ作成まで。管理registryへの登録も�
 ## 検証入口
 
 [空欄の非秘密テンプレート](../../infra/cdc-infrastructure/site.env.example)を参考に、
-実設定はアクセス制限した別ディレクトリの0600ファイルへ写します。
+実設定はアクセス制限した別ディレクトリの0600ファイルへ写します。固定の公開デモ契約で検証するときは、各CLIコマンドに `--legacy-demo` を指定します。
 SQLユーザー・パスワードとtruststoreのパスワードは、テンプレートや環境変数の値
 ではなく、専用UID 1001だけが読める別のpropertiesファイルを参照します。
 
@@ -238,7 +232,7 @@ digestまたはOCI receiptが指定されているときは、`--local-poc` が�
    ```
 
 4. `topics`、`register`、`capture-state`、`check-broker`、`check` にも
-   **同じサイト設定と `--local-poc`** を指定します。手順に必要な
+   **同じサイト設定と `--legacy-demo --local-poc`** を指定します。手順に必要な
    `--initialize` や `--state-receipt` は従来どおり別に指定します。
    plan以降にHEADやタグが指すIDが変わった場合、または稼働コンテナが承認IDで
    起動されていない場合は停止します。同じパスのreceiptを更新して継続する運用では

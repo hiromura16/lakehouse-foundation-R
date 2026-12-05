@@ -1,0 +1,95 @@
+# 標準構成に重ねて、閲覧画面と管理画面の入口を追加する。
+services:
+  data-browser:
+    networks:
+      gui_apps: {}
+    build:
+      context: .
+      dockerfile: native/gui/Dockerfile
+      args:
+        HTTP_PROXY: ${HTTP_PROXY:-${http_proxy:-}}
+        HTTPS_PROXY: ${HTTPS_PROXY:-${https_proxy:-}}
+        http_proxy: ${http_proxy:-${HTTP_PROXY:-}}
+        https_proxy: ${https_proxy:-${HTTPS_PROXY:-}}
+        CORPORATE_CA_SHA256: ${CORPORATE_CA_SHA256:-}
+      secrets: [corporate-ca, python-index-config, python-index-auth]
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    environment:
+      READER_TOKEN: ${READER_TOKEN:?setup/initialize_platform.pyで設定を生成してください}
+      LAKEHOUSE_BROWSER_HOST: ${LAKEHOUSE_BROWSER_HOST:-localhost}
+    depends_on:
+      lakehouse:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8501/_stcore/health", timeout=2)
+      interval: 10s
+      timeout: 4s
+      retries: 10
+
+  ops-proxy:
+    networks:
+      gui_apps: {}
+    # 公開の経路設定を組み込む。
+    image: ${COMPOSE_PROJECT_NAME:-lakehouse-r}-ops-proxy
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: native/Dockerfile.configured
+      target: ops-proxy
+    restart: unless-stopped
+    entrypoint: [nginx]
+    command: [-g, daemon off;]
+    user: "${LANDING_UID}:${LANDING_GID}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    mem_limit: 96m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    ports:
+      # 読取トークンを画面側で使うため、入口は承認済みのSSH転送などで開く。
+      - "127.0.0.1:${LAKEHOUSE_BROWSER_PORT:-18503}:8501"
+    depends_on:
+      data-browser:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -Y, 'off', -q, -O, /dev/null, "http://127.0.0.1:8501/_proxy-health"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+
+  read-api:
+    networks:
+      gui_apps:
+        aliases: [lakehouse]
+
+  health-relay:
+    networks:
+      gui_apps: {}
+
+  prometheus:
+    build:
+      args:
+        GUI_TARGETS: '1'
+
+networks:
+  gui_apps:

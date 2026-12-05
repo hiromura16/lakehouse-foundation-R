@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,11 +20,67 @@ class ManagedNamespaceGuardTest(unittest.TestCase):
     def setUp(self):
         self.runtime = object.__new__(cdc.Runtime)
         self.runtime.namespace = DEFAULT_NAMESPACE
+        self.runtime.bootstrap = DEFAULT_NAMESPACE.bootstrap
         self.runtime.namespace_containers = {}
         self.runtime.managed_namespace = True
         self.runtime.local_poc = False
         self.runtime.docker = ["docker", "--context", "default"]
         self.runtime.environment = {}
+
+    def test_explicit_tuning_of_existing_namespace_is_checked(self):
+        """CPUだけの変更は既存証跡を維持し、実コンテナを照合する。"""
+        configured = replace(
+            cdc.LEGACY_NAMESPACE,
+            sha256="a" * 64,
+            broker_cpu_millis=1001,
+        )
+        self.assertEqual(
+            configured.effective_sha256, cdc.LEGACY_NAMESPACE.effective_sha256
+        )
+        self.assertEqual(
+            cdc.namespace_environment(configured)["CDC_INFRA_BROKER_CPUS"],
+            "1.001",
+        )
+        with patch.object(cdc, "image_selection", return_value={}):
+            runtime = cdc.Runtime(
+                Path("synthetic.env"), {}, namespace=configured
+            )
+        self.assertTrue(runtime.managed_namespace)
+        self.assertEqual(
+            cdc.namespace_environment(
+                replace(configured, broker_cpu_millis=1_234_567)
+            )["CDC_INFRA_BROKER_CPUS"],
+            "1234.567",
+        )
+
+    def test_cpu_effective_check_allows_only_nano_rounding(self):
+        """Composeの丸め差だけを許容し、実質的な設定差は拒否する。"""
+        names = replace(DEFAULT_NAMESPACE, broker_cpu_millis=1001)
+        self.runtime.namespace = names
+        with patch.object(cdc, "call") as docker:
+            for actual, accepted in ((1000999999, True), (1000999998, False)):
+                with self.subTest(actual=actual):
+                    docker.side_effect = [
+                        (0, "Y|" * 6, ""),
+                        (
+                            0,
+                            f"{actual}\n{names.broker_memory_mib * 1024**2}\n"
+                            f"{names.log_size_mib}m\n{names.log_files}\n",
+                            "",
+                        ),
+                    ]
+                    if accepted:
+                        self.runtime.verify_namespace_settings(
+                            cdc.BROKER, "synthetic"
+                        )
+                    else:
+                        with self.assertRaisesRegex(
+                            cdc.StageError,
+                            "^CDC_NAMESPACE_EFFECTIVE_LIMITS_MISMATCH$",
+                        ):
+                            self.runtime.verify_namespace_settings(
+                                cdc.BROKER, "synthetic"
+                            )
 
     def test_resource_ownership_requires_project_and_role(self):
         payload = json.dumps("wrong-project") + "\n" + json.dumps("broker_log")

@@ -63,11 +63,34 @@ class ObserveSelectionTest(unittest.TestCase):
         self.assertIsNone(report["connector_matches_selection"])
         self.assertEqual(report["existing_data_topics"], [])
         self.assertEqual(
+            report["required_data_topics_missing"], list(self.layout.data)
+        )
+        self.assertEqual(
             report["data_topics"], {self.layout.data[0]: "not-created"}
         )
         self.assertEqual(check_topic.call_count, 4)
         runtime.http.assert_not_called()
         runtime.broker.assert_called_once_with("topics", ["--list"])
+
+    def test_auto_mode_allows_data_topic_to_appear_on_first_event(self):
+        runtime = SimpleNamespace(
+            values=self.values | {cdc.AUTO_TOPIC_KEY: "true"},
+            container=Mock(),
+            check_private_sql=Mock(),
+            broker=Mock(
+                return_value=(0, "\n".join(self.layout.infrastructure), "")
+            ),
+        )
+        with (
+            patch.object(cdc, "wait_until"),
+            patch.object(cdc, "check_topic"),
+            patch.object(cdc, "require_own_connector", return_value=False),
+        ):
+            report = cdc.observe_selected_cdc(runtime, self.selected)
+        self.assertEqual(report["required_data_topics_missing"], [])
+        self.assertEqual(
+            report["data_topics"], {self.layout.data[0]: "not-created"}
+        )
 
     def test_unhealthy_and_drift_do_not_print_config(self):
         runtime = SimpleNamespace(
@@ -98,7 +121,11 @@ class ObserveSelectionTest(unittest.TestCase):
             sorted(self.layout.infrastructure),
             report["infrastructure_topics_missing"],
         )
-        check_topic.assert_not_called()
+        check_topic.assert_called_once_with(
+            runtime,
+            self.layout.data[0],
+            cdc.data_topic_policy(cdc.LEGACY_NAMESPACE),
+        )
         runtime.http.assert_called_once_with(
             "/connectors/" + cdc.CONNECTOR + "/config"
         )

@@ -7,8 +7,8 @@ from datetime import UTC, datetime
 from unittest.mock import Mock
 
 from native import sensor_contract
-from scripts import influx_equipment_fixture as fixture
-from scripts import influx_local_acceptance as acceptance
+from tests.integration.factory import influx_equipment_fixture as fixture
+from tests.integration.factory import influx_local_acceptance as acceptance
 
 PROJECT = "foundation-r-influx-local-ci-0123456789abcdef"
 INFLUX = "1" * 64

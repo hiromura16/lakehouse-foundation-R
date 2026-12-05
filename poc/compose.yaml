@@ -1,0 +1,14 @@
+# ルートのcompose.yamlに重ね、専用の受け渡し先と合成試験入りのイメージを選ぶ。
+name: lakehouse-r-poc
+services:
+  lakehouse:
+    image: ${COMPOSE_PROJECT_NAME:-lakehouse-r-poc}-lakehouse-poc
+    build:
+      target: poc
+    volumes:
+      - type: bind
+        source: ${FOUNDATION_R_POC_LANDING_DIR:?PoC専用の受け渡し先を設定してください}
+        target: /landing
+        read_only: true
+        bind:
+          create_host_path: false

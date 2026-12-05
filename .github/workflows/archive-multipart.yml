@@ -5,14 +5,20 @@ on:  # yamllint disable-line rule:truthy
     branches: [main]
     paths: &acceptance_paths
       - compose.yaml
-      - compose.storage.rustfs.yaml
+      - tests/compose/compose.storage.rustfs.yaml
       - native/**
       - tests/integration/native/*archive*
       - .github/workflows/archive-multipart.yml
   pull_request:
-    branches: [main]
     paths: *acceptance_paths
   workflow_dispatch:
+    inputs:
+      scope:
+        description: 原本保全を確認するオブジェクトストア
+        type: choice
+        required: true
+        default: seaweedfs
+        options: [seaweedfs, rustfs, all]
 
 permissions:
   contents: read
@@ -34,7 +40,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        storage: [seaweedfs, rustfs]
+        storage: >-
+          ${{ fromJSON('{
+            "seaweedfs":["seaweedfs"],
+            "rustfs":["rustfs"],
+            "all":["seaweedfs","rustfs"]
+          }')[inputs.scope || 'seaweedfs'] }}
     env:
       LAKEHOUSE_ARCHIVE_MAX_MIB: '257'
       ARCHIVE_TEST_STORAGE: ${{ matrix.storage }}
@@ -50,12 +61,12 @@ jobs:
           project=native-archive-multipart
           stage="$RUNNER_TEMP/archive-multipart"
           site="$stage/site.env"
-          python3 native/setup.py --output "$site" --landing "$stage/landing"
+          python3 setup/initialize_platform.py --output "$site" --landing "$stage/landing"
           base=(docker compose -p "$project" --env-file "$site" -f compose.yaml)
           "${base[@]}" build lakehouse
           dc=("${base[@]}")
           if [[ "$ARCHIVE_TEST_STORAGE" == rustfs ]]; then
-            dc+=(-f compose.storage.rustfs.yaml)
+            dc+=(-f tests/compose/compose.storage.rustfs.yaml)
           fi
           dc+=(-f tests/integration/native/compose.archive-multipart.yaml)
           "${dc[@]}" config --quiet
@@ -83,7 +94,7 @@ jobs:
           fi
           dc=(docker compose -p native-archive-multipart --env-file "$site" -f compose.yaml)
           if [[ "$ARCHIVE_TEST_STORAGE" == rustfs ]]; then
-            dc+=(-f compose.storage.rustfs.yaml)
+            dc+=(-f tests/compose/compose.storage.rustfs.yaml)
           fi
           dc+=(-f tests/integration/native/compose.archive-multipart.yaml)
           "${dc[@]}" logs --no-log-prefix lakehouse \

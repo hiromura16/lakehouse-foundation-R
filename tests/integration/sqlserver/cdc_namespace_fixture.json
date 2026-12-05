@@ -16,7 +16,7 @@
   "node_id": 47,
   "data_retention_ms": 172800000,
   "data_retention_bytes": 134217728,
-  "broker_cpu_millis": 1750,
+  "broker_cpu_millis": 1001,
   "broker_memory_mib": 2304,
   "broker_heap_min_mib": 448,
   "broker_heap_max_mib": 960,

@@ -15,14 +15,9 @@ import yaml
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 STATIC = "validate"
 CORE = ("native", "cdc-infrastructure")
-CDC_RECOVERY = (
-    "cdc-consumer-pause",
-    "cdc-continuity",
-    "cdc-edge-outbox",
-    "cdc-poison",
-    "cdc-storage-failure",
-)
-PR_ONLY = (*CDC_RECOVERY, "influx-local")
+CDC_RECOVERY = "cdc-recovery"
+PR_ONLY = (CDC_RECOVERY, "influx-local")
+STACKED_PR = ("archive-multipart", "recovery", "telemetry")
 FOCUSED = (
     "alerting",
     "archive-multipart",
@@ -84,26 +79,20 @@ def example_key(workflow, event, ref, run, attempt=1, *, number=None):
 class TriggerBoundaryTest(unittest.TestCase):
     """作業枝で動作検証が立ち上がらず、mainの両方で維持される。"""
 
-    def test_only_static_on_work_branch(self):
-        """作業pushは静的、mainの両イベントでは重い受入を保持。"""
+    def test_source_runs_once_per_pr_revision(self):
+        """作業ブランチのpushとPRで同じソース検査を重ねない。"""
         source = definition(STATIC)
-        self.assertFalse(source["on"]["push"])
+        self.assertEqual(source["on"]["push"], {"branches": ["main"]})
         self.assertEqual(set(source["jobs"]), {"source"})
-        phase_one = "codex/verify-cdc-v3-phase1"
-        self.assertEqual(
-            source["on"]["pull_request"]["branches"], ["main", phase_one]
-        )
+        self.assertFalse(source["on"]["pull_request"])
         for name in CORE:
             events = definition(name)["on"]
             for event in ("push", "pull_request"):
                 with self.subTest(workflow=name, event=event):
-                    branches = ["main"]
-                    if (
-                        name == "cdc-infrastructure"
-                        and event == "pull_request"
-                    ):
-                        branches.append(phase_one)
-                    self.assertEqual(events[event]["branches"], branches)
+                    if name == "native" and event == "pull_request":
+                        self.assertNotIn("branches", events[event])
+                    else:
+                        self.assertEqual(events[event]["branches"], ["main"])
                     self.assertTrue(events[event]["paths"])
             self.assertEqual(
                 events["push"]["paths"], events["pull_request"]["paths"]
@@ -116,9 +105,9 @@ class TriggerBoundaryTest(unittest.TestCase):
         external = definition("cdc")["on"]["pull_request"]["paths"]
         for path in (
             "README.md",
-            "docs/native/OPERATIONS.md",
+            "docs/operations/OPERATIONS.md",
             "docs/reviews/cdc-infrastructure.md",
-            "native/monitoring/MAINTENANCE.md",
+            "monitoring/core/MAINTENANCE.md",
             "tests/integration/sqlserver/README.md",
         ):
             with self.subTest(path=path):
@@ -126,10 +115,13 @@ class TriggerBoundaryTest(unittest.TestCase):
                 self.assertFalse(path_match(cdc, path))
                 self.assertFalse(path_match(external, path))
         for path in (
-            "compose.gui.yaml",
-            "compose.alerting.yaml",
+            "deploy/operations/compose.gui.yaml",
+            "deploy/monitoring/compose.alerting.yaml",
             "native/gui/nginx.conf",
-            "scripts/backup-native.py",
+            "operations/backup/backup-native.py",
+            "poc/compose.yaml",
+            "poc/compose.diagnostics.yaml",
+            "poc/expected-demo.json",
             "infra/openobserve/Dockerfile",
             "examples/ai/requirements-mcp.lock",
             "tests/integration/native/monitoring_acceptance.py",
@@ -156,12 +148,12 @@ class TriggerBoundaryTest(unittest.TestCase):
                 self.assertTrue(path_match(cdc, path))
                 self.assertTrue(path_match(native, path))
                 self.assertTrue(path_match(external, path))
-        self.assertFalse(path_match(cdc, "compose.gui.yaml"))
+        self.assertFalse(path_match(cdc, "deploy/operations/compose.gui.yaml"))
         self.assertTrue(path_match(native, "compose.cdc.infrastructure.yaml"))
         for unrelated in (
             "native/edge/application.py",
-            "native/evaluation/config.toml",
-            "native/telemetry/runtime.py",
+            "evaluation/config.toml",
+            "evaluation/telemetry/runtime.py",
         ):
             self.assertFalse(path_match(native, unrelated))
 
@@ -170,20 +162,29 @@ class TriggerBoundaryTest(unittest.TestCase):
         for name in FOCUSED:
             events = definition(name)["on"]
             with self.subTest(workflow=name):
-                for event in ("push", "pull_request"):
-                    self.assertEqual(events[event]["branches"], ["main"])
-                    self.assertTrue(events[event]["paths"])
+                self.assertEqual(events["push"]["branches"], ["main"])
+                if name in STACKED_PR:
+                    self.assertNotIn("branches", events["pull_request"])
+                else:
+                    self.assertEqual(
+                        events["pull_request"]["branches"], ["main"]
+                    )
+                self.assertTrue(events["push"]["paths"])
                 self.assertEqual(
                     events["push"]["paths"], events["pull_request"]["paths"]
                 )
                 if name not in ("cdc-ui", "observability"):
                     self.assertIn("workflow_dispatch", events)
-        for name in PR_ONLY:
-            events = definition(name)["on"]
-            with self.subTest(workflow=name):
-                self.assertEqual(set(events), {"pull_request"})
-                self.assertEqual(events["pull_request"]["branches"], ["main"])
-                self.assertTrue(events["pull_request"]["paths"])
+        local_influx = definition("influx-local")["on"]
+        self.assertEqual(set(local_influx), {"pull_request"})
+        self.assertEqual(local_influx["pull_request"]["branches"], ["main"])
+        self.assertTrue(local_influx["pull_request"]["paths"])
+        cdc_recovery = definition(CDC_RECOVERY)["on"]
+        self.assertEqual(
+            set(cdc_recovery), {"pull_request", "workflow_dispatch"}
+        )
+        self.assertNotIn("branches", cdc_recovery["pull_request"])
+        self.assertTrue(cdc_recovery["pull_request"]["paths"])
         self.assertIn("workflow_dispatch", definition("native")["on"])
         self.assertIn("workflow_dispatch", definition(STATIC)["on"])
         self.assertTrue(definition("cdc-ui")["on"]["schedule"][0]["cron"])
@@ -212,11 +213,11 @@ class TriggerBoundaryTest(unittest.TestCase):
 
     def test_cdc_recovery_triggers_follow_runtime_inputs(self):
         """共有のビルド入力と各シナリオの固有入力で受入を選ぶ。"""
-        for name in ("cdc", *CDC_RECOVERY):
+        for name in ("cdc", CDC_RECOVERY):
             patterns = definition(name)["on"]["pull_request"]["paths"]
             for path in (
                 "compose.yaml",
-                "compose.cdc.yaml",
+                "deploy/sources/compose.cdc.yaml",
                 "native/Dockerfile",
                 "native/api.py",
                 "native/kafka-settings.example.json",
@@ -232,28 +233,25 @@ class TriggerBoundaryTest(unittest.TestCase):
                 with self.subTest(workflow=name, path=path):
                     self.assertTrue(path_match(patterns, path))
             for path in (
-                "compose.gui.yaml",
-                "compose.duckdb-ui.yaml",
+                "deploy/operations/compose.gui.yaml",
+                "tests/compose/compose.duckdb-ui.yaml",
                 "native/Dockerfile.configured",
                 "native/gui/nginx.conf",
-                "native/monitoring/prometheus.yml",
-                "native/telemetry/opcua.Dockerfile",
+                "monitoring/core/prometheus.yml",
+                "evaluation/telemetry/opcua.Dockerfile",
                 "tests/integration/native/monitoring_acceptance.py",
                 "infra/cdc/README.md",
             ):
                 with self.subTest(workflow=name, path=path):
                     self.assertFalse(path_match(patterns, path))
-            self.assertEqual(
-                path_match(patterns, "native/edge/outbox.py"),
-                name == "cdc-edge-outbox",
-            )
+            self.assertFalse(path_match(patterns, "native/edge/outbox.py"))
             for path in (
-                "native/tools/setup.py",
-                "scripts/influx_equipment_fixture.py",
+                "setup/initialize_tools.py",
+                "tests/integration/factory/influx_equipment_fixture.py",
             ):
                 with self.subTest(workflow=name, path=path):
                     self.assertEqual(
-                        path_match(patterns, path), name in CDC_RECOVERY
+                        path_match(patterns, path), name == CDC_RECOVERY
                     )
 
     def test_concurrency_permissions_and_trusted_pr(self):
@@ -273,6 +271,69 @@ class TriggerBoundaryTest(unittest.TestCase):
                         " == github.repository",
                         job["if"],
                     )
+
+    def test_heavy_matrices_route_only_representative_automatic_cases(self):
+        """手動で全シナリオを選べ、通常イベントでは先頭の代表例だけを使う。"""
+        expected = (
+            (
+                CDC_RECOVERY,
+                "scenario",
+                "scenario",
+                [
+                    "cached-restart",
+                    "consumer-pause",
+                    "storage-failure",
+                    "invalid-input",
+                    "outbox",
+                ],
+            ),
+            ("archive-multipart", "scope", "storage", ["seaweedfs", "rustfs"]),
+            ("recovery", "scope", "archive-postgres", ["current", "previous"]),
+        )
+        for name, field, axis, choices in expected:
+            with self.subTest(workflow=name):
+                workflow = definition(name)
+                inputs = workflow["on"]["workflow_dispatch"]["inputs"][field]
+                self.assertEqual(inputs["default"], choices[0])
+                self.assertEqual(inputs["options"], [*choices, "all"])
+                (job,) = workflow["jobs"].values()
+                expression = job["strategy"]["matrix"][axis]
+                (plan,) = re.findall(r"fromJSON\('([^']+)'\)", expression)
+                self.assertEqual(
+                    json.loads(plan),
+                    {
+                        **{choice: [choice] for choice in choices},
+                        "all": choices,
+                    },
+                )
+                self.assertIn(
+                    f"[inputs.{field} || '{choices[0]}']", expression
+                )
+
+    def test_telemetry_runs_three_protocols_with_full_option(self):
+        """標準のMQTT・OPC UA・Modbusを保ち、手動でRTUやNisshiも選べる。"""
+        telemetry = definition("telemetry")
+        choice = telemetry["on"]["workflow_dispatch"]["inputs"]["scope"]
+        self.assertEqual(choice["default"], "standard")
+        self.assertEqual(choice["options"], ["standard", "full"])
+        (job,) = telemetry["jobs"].values()
+        expression = job["strategy"]["matrix"]["scenario"]
+        full, standard = map(
+            json.loads, re.findall(r"fromJSON\('([^']+)'\)", expression)
+        )
+        self.assertIn("inputs.scope == 'full' &&", expression)
+        self.assertEqual(
+            standard, ["MQTTとRedpanda", "OPC UAとRedpanda", "Modbus TCP"]
+        )
+        self.assertEqual(
+            full,
+            [
+                *standard,
+                "Modbus RTU仮想シリアル",
+                "MQTTとNisshi",
+                "OPC UAとNisshi",
+            ],
+        )
 
     def test_pending_groups_isolate_non_pr_events(self):
         """同一PRのみまとめ、mainのpush、手動、定期は待機中も分離。"""
@@ -313,7 +374,7 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertIn("python -m unittest discover", command_text)
         self.assertIn("gitleaks git --redact=100", command_text)
         self.assertIn("gitleaks dir --redact=100", command_text)
-        self.assertIn("scripts/check-source.py --history", command_text)
+        self.assertIn("tools/quality/check-source.py --history", command_text)
 
     def test_inline_json_check_rejects_invalid_json(self):
         """CIの実コードで、隠しJSONまで読み、異常値を表示せず失敗。"""
@@ -361,16 +422,15 @@ class TriggerBoundaryTest(unittest.TestCase):
         choices = workflow["on"]["workflow_dispatch"]["inputs"]["suite"]
         self.assertEqual(choices["default"], "smoke")
         self.assertEqual(
-            choices["options"], ["smoke", "full-verified", "full-poc"]
+            choices["options"],
+            ["smoke", "namespace", "full-verified", "full-poc"],
         )
         jobs = workflow["jobs"]
         self.assertEqual(set(jobs), {"isolated"})
         job = jobs["isolated"]
         self.assertIn("github.ref == 'refs/heads/main'", job["if"])
-        self.assertEqual(
-            job["timeout-minutes"],
-            "${{ startsWith(inputs.suite, 'full-') && 60 || 25 }}",
-        )
+        self.assertIn("&& 60", job["timeout-minutes"])
+        self.assertIn("&& 25 || 15", job["timeout-minutes"])
         self.assertNotIn("strategy", job)
         self.assertNotIn("continue-on-error", job)
         steps = [step.get("run", "") for step in job["steps"]]
@@ -388,13 +448,14 @@ class TriggerBoundaryTest(unittest.TestCase):
             for step in job["steps"]
             if "run.sh --cdc-infrastructure" in step.get("run", "")
         )
-        self.assertEqual(
-            acceptance["env"],
-            {"CDC_INFRA_FIXTURE_SUITE": "${{ inputs.suite || 'smoke' }}"},
-        )
+        suite = acceptance["env"]["CDC_INFRA_FIXTURE_SUITE"]
+        self.assertIn("inputs.suite", suite)
+        self.assertIn("github.event.pull_request.labels.*.name", suite)
+        self.assertIn("'cdc-namespace'", suite)
+        self.assertIn("|| 'smoke'", suite)
 
     def test_requested_cdc_scope_rejects_failure_or_residual_state(self):
-        """短縮受入だけが選択拡張試験を続け、失敗時は停止する。"""
+        """実ワークフローで指定した受入だけが一度動くことを確認する。"""
         steps = definition("cdc-infrastructure")["jobs"]["isolated"]["steps"]
         run = next(
             s["run"]
@@ -402,12 +463,9 @@ class TriggerBoundaryTest(unittest.TestCase):
             if "run.sh --cdc-infrastructure" in s.get("run", "")
         )
         for suite, case, expected in (
-            ("smoke", "ok", [("poc", "smoke"), ("poc", "namespace")]),
-            (
-                "smoke",
-                "namespace-failed",
-                [("poc", "smoke"), ("poc", "namespace")],
-            ),
+            ("smoke", "ok", [("poc", "smoke")]),
+            ("namespace", "ok", [("poc", "namespace")]),
+            ("namespace", "failed", [("poc", "namespace")]),
             ("full-verified", "ok", [("verified", "full")]),
             ("full-poc", "ok", [("poc", "full")]),
             ("invalid", "invalid-suite", []),
@@ -462,9 +520,6 @@ class TriggerBoundaryTest(unittest.TestCase):
                     '"$CDC_INFRA_FIXTURE_SCOPE" "$TMPDIR" '
                     '>> "$RUNNER_TEMP/modes"\n'
                     '[[ "$CASE" != failed ]] || exit 19\n'
-                    'if [[ "$CASE" == namespace-failed && '
-                    '"$CDC_INFRA_FIXTURE_SCOPE" == namespace ]]; '
-                    "then exit 19; fi\n"
                     'if [[ "$CASE" == residual ]]; '
                     'then touch "$RUNNER_TEMP/residual"; fi\n'
                     'if [[ "$CDC_INFRA_FIXTURE_SCOPE" == full || '
