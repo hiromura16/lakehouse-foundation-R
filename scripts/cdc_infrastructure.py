@@ -1035,11 +1035,12 @@ class Runtime:
         )
         actual = result.splitlines()
         cpu = getattr(names, kind + "_cpu_millis") * 1_000_000
-        # Composeは浮動小数点からNanoCPUsに変換するため、端数1だけを許容する。
+        # Composeの浮動小数点変換差は、設定単位の半ミリCPU未満に限り許容する。
         insist(
             code == 0
             and bool(actual)
-            and actual[0] in {str(cpu - 1), str(cpu), str(cpu + 1)}
+            and re.fullmatch(r"[0-9]{1,19}", actual[0])
+            and abs(int(actual[0]) - cpu) < 500_000
             and actual[1:]
             == [
                 str(getattr(names, kind + "_memory_mib") * 1024**2),

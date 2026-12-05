@@ -53,12 +53,18 @@ class ManagedNamespaceGuardTest(unittest.TestCase):
             "1234.567",
         )
 
-    def test_cpu_effective_check_allows_only_nano_rounding(self):
+    def test_cpu_effective_check_compares_at_millicpu_precision(self):
         """Composeの丸め差だけを許容し、実質的な設定差は拒否する。"""
         names = replace(DEFAULT_NAMESPACE, broker_cpu_millis=1001)
         self.runtime.namespace = names
         with patch.object(cdc, "call") as docker:
-            for actual, accepted in ((1000999999, True), (1000999998, False)):
+            for actual, accepted in (
+                (1_000_999_999, True),
+                (1_001_000_064, True),  # Compose v5.7.1で実測した値。
+                (1_001_500_000, False),
+                (1_002_000_000, False),
+                ("invalid", False),
+            ):
                 with self.subTest(actual=actual):
                     docker.side_effect = [
                         (0, "Y|" * 6, ""),
