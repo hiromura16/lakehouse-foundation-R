@@ -84,7 +84,7 @@ ConnectはTemurin 21で非rootとして実行します。
 ## 分離と容量
 
 配備する場合は専用の共通Composeと証明書照合用の追加Composeを、Coreとは異なる
-`foundation-r-cdc-poc` プロジェクト／専用Appで評価します。
+新規既定の `foundation-r-cdc` プロジェクト／専用Appで評価します。
 `cdc-infrastructure` プロファイルを意図して選んだ場合のみ対象となります。
 既設のComposeファイルとは重ねず、通常のCore Appには追加しません。
 管理APIやKafkaポートをホスト、プロキシ、Public DNSに公開しません。
@@ -105,18 +105,22 @@ configは必ず1 partition。schema historyも1 partitionで `delete` のみ、
 
 ## 名称移行とロールバック
 
-Composeプロジェクト名は `foundation-r-cdc-poc` に変更します。既存クラスタ状態を
-引き継げるよう、物理volume・network、Kafkaのtopic接頭辞、Connect workerのgroup、
-connector名、登録済み設定の秘密ファイル参照先、OCIイメージ別名の旧識別子は維持します。
-`stage3-broker` はKafka内部ネットワークの別名として残し、元のschema history接続先、
-brokerの広告アドレス、KRaft投票者アドレスを変えません。これは別クラスタへの移行
-ではありません。新旧プロジェクトは同じリソースを参照するため同時起動しないでください。
+新規環境は設定例の `foundation-r-cdc` と `cdc-broker` を使います。実際の
+Composeプロジェクト、専用ネットワークとボリューム、Kafka内部topic、データtopic
+接頭辞、Connect groupとConnector名は環境別の名前空間JSONで指定します。
 
-状態を保存し、旧プロジェクトのコンテナを停止してから、新しいComposeでbrokerのみを
-起動し、既存receiptで `check-broker` を実行します。一致後にConnectを起動して
-`check` を実行します。失敗時は新プロジェクトのコンテナを停止・削除し、保存した旧
-Composeと設定で戻します。共有volume・networkは削除せず、`down -v` は使いません。
-稼働環境の変更は別の承認・手順に従います。
+既存環境は現行の設定と識別子を記録し、[既存の名前空間例](../../infra/cdc-infrastructure/config/examples/cdc-namespace-existing.json)
+を基に、同じ project、resource prefix、broker alias、Connector、group、topicを
+明示します。既存の鍵参照を保持する場合は `legacy_secret_paths: true`（省略時も互換）を
+指定します。保存された参照先を置換すると既存設定との不一致で止まります。
+同じ状態を引き継ぐ検証では、事前にtopic ID・offset・commit LSN・schema historyを
+記録してから、brokerだけを起動し `check-broker`、Connect起動後に `check` を実行します。
+既存環境に `bootstrap` は使いません。復旧点が照合できなければ新規topicを
+作らず停止します。同じボリュームを使う新旧プロジェクトを同時起動しません。
+
+ロールバックでは候補のコンテナを停止し、元の構成・イメージを保存した隔離環境で戻します。
+共有volume・networkは削除せず、`down -v` は使いません。実サイトでの接続、変更、
+デプロイはこの手順の受入対象ではありません。
 
 設定ファイルの `CDC_STAGE3_*` は今回の移行リリースに限りPython検証CLIから
 読み取れます。`CDC_INFRA_*` と同じ項目を両方設定して値が違えば停止します。
@@ -167,10 +171,11 @@ SQLユーザー・パスワードとtruststoreのパスワードは、テンプ�
   OCI各tarとreceiptは所有者のみ読めることを要求します。
   `plan` は保管tarとSQL入力のメタデータを照合し、SQL入力の内容を読まず、コンテナやregistryには触れません。
   オペレーターが照合済みtarを隔離daemonへ読み込み、承認済みconfigの全64桁を
-  含む `foundation-r-cdc-stage3-kafka:oci-<config>` と
-  `foundation-r-cdc-stage3-connect:oci-<config>` に命名したうえで
+  含む `foundation-r-cdc-kafka:oci-<config>` と
+  `foundation-r-cdc-connect:oci-<config>` に命名したうえで
   `verify-local` で別名のLinux/amd64 manifestを照合します。検証する操作ごとに双方の
   アーカイブ検査を繰り返します。不一致への自動fallbackはありません。
+  既に採用済みの旧OCI別名を明示した場合も同じ全64桁と実manifestを検査します。
 * 意図的に新規構築する場合だけ `topics --initialize` と
   `register --initialize` を段階ごとに用います。初回の検査用変更データと
   確定LSN・schema historyを確かめてから `capture-state --state-receipt`
@@ -204,40 +209,24 @@ digestまたはOCI receiptが指定されているときは、`--local-poc` が�
    `foundation-r-cdc-infra-kafka:main-<HEADの先頭12桁>` と
    `foundation-r-cdc-infra-connect:main-<同じ12桁>` を設定します。
    `latest` や `candidate` は認めません。
-2. `scripts/cdc_infrastructure.py --env-file "$site" --legacy-demo --local-poc plan` を実行します。
-   ローカルUnixソケットのDockerにある両イメージが `linux/amd64` であることを要求します。
-   Connectは起動前の静的検査で、SQL Server Connectorクラスが固定JARにあることと、
-   プラグイン領域にOracle Connector・Apicurioのクラスがないことを確認します。
-   次に隔離した一時コンテナで、実際の `java -version` が
-   既存の修正レベルを満たすTemurin 21であることを検査します。
-   SQL接続・資格情報の読み込み・共有ディレクトリのマウントはしません。
-3. 成功時の `${site}.local-poc.json` は、Git外の私有 `0600` ファイルです。
-   承認方式、完全なGit HEAD、イメージID二件だけを記録し、上書きしません。
-   Composeで起動するときは、タグではなくこの二つのIDを使ってください。
-   タグの付け替えに起動時点から依存しないためです。次はPoC TLS用ファイル構成での例です。
-   既存の検証済みTLS設定の場合は従来どおり対応するoverlayを指定します。
-
-   **Bash / Zsh共通**
-   ```sh
-   (
-       set -eu
-       receipt="${site}.local-poc.json"
-       CDC_INFRA_KAFKA_IMAGE="$(jq -er '.images.KAFKA_IMAGE' "$receipt")"
-       CDC_INFRA_CONNECT_IMAGE="$(jq -er '.images.CONNECT_IMAGE' "$receipt")"
-       export CDC_INFRA_KAFKA_IMAGE CDC_INFRA_CONNECT_IMAGE
-       docker --host unix:///var/run/docker.sock compose \
-           -f compose.cdc.infrastructure.yaml --env-file "$site" \
-           --project-name foundation-r-cdc-poc --profile cdc-infrastructure \
-           up -d --no-build --pull never
-   )
-   ```
-
-4. `topics`、`register`、`capture-state`、`check-broker`、`check` にも
-   **同じサイト設定と `--legacy-demo --local-poc`** を指定します。手順に必要な
-   `--initialize` や `--state-receipt` は従来どおり別に指定します。
-   plan以降にHEADやタグが指すIDが変わった場合、または稼働コンテナが承認IDで
-   起動されていない場合は停止します。同じパスのreceiptを更新して継続する運用では
-   ありません。新しい承認は既設状態と分けた新しいPoC環境で行います。
+2. 新規環境は `--env-file "$site" --namespace-config "$namespace" --table-config "$tables" --local-poc plan`
+   を実行します。設定JSONのパスは絶対パスです。短期PoCの例外でも両方のローカル
+   イメージが `linux/amd64` であること、固定JARにSQL Server Connectorを持ち
+   禁止プラグインを持たないこと、隔離した一時コンテナの `java -version` が
+   修正レベルを満たすことを確認します。SQLへは接続しません。
+3. サイト設定と同じ私有ディレクトリに `local-poc-image-lock.json` を新規作成します。
+   1ディレクトリに1サイトとし、方式、完全なGit HEAD、サイト設定のファイル名、
+   イメージID二件に結び付けます。所有者のみ読書き可（0600）で、上書きしません。
+   旧 `<env-file>.local-poc.json` しかない場合は `LOCAL_POC_IMAGE_LOCK_MIGRATION_REQUIRED`
+   で停止します。既存環境を継続するなら対応する元のcheckoutと元の記録を組として保持し、
+   別リリースへ移行するなら旧記録・CDC状態の復旧証跡・実行イメージIDを別々に保管して
+   運用者が照合した移行手順を準備します。旧ファイルの削除、単純リネーム、再planでの
+   置換は行いません。キャンセル時は既存ファイルと稼働環境をそのまま残します。
+4. 新しい専用資源では同じ引数で `bootstrap` を実行します。CLIはロックの
+   二つの不変IDをDockerへ渡し、broker起動 → 全topic事前作成・検査 →
+   Connect起動 → ConnectorとtaskのRUNNING確認を実行します。既設切替には使いません。
+   合成DMLと再起動の継続を確認できた後、`capture-state --state-receipt` で
+   イメージロックとは別の継続証跡を保存してください。残りは[設定・初期化手順](../setup/CDC-CONFIGURATION.md)と同じです。
 
 ## 合成受入の合否
 

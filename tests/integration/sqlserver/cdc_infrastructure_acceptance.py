@@ -69,7 +69,6 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
 from cdc_infrastructure import BOOTSTRAP, hosted_fixture  # noqa: E402
 from cdc_infrastructure_images import (  # noqa: E402
-    CDC_INFRA_NAMESPACE,
     CDC_INFRA_PROJECT,
     local_tag,
 )
@@ -79,10 +78,13 @@ from cdc_infrastructure_records import (  # noqa: E402
     framed_digest,
     read_arguments,
 )
-from cdc_namespace_config import LEGACY_NAMESPACE  # noqa: E402
+from cdc_namespace_config import (  # noqa: E402
+    LEGACY_NAMESPACE,
+    namespace_environment,
+)
 
 PROJECT = CDC_INFRA_PROJECT
-PREFIX = CDC_INFRA_NAMESPACE
+PREFIX = LEGACY_NAMESPACE.data_prefix
 CONNECTOR = PREFIX + "-sqlserver"
 SQL_ALIAS = "cdc-infrastructure-sql"
 BROKER = "cdc-infrastructure-broker"
@@ -120,6 +122,7 @@ def command(
     classify=None,
     surface="stdout_match",
     component="fixture_subprocess",
+    environment=None,
 ):
     """成功したコマンドのstdoutのみ利用し、生のエラーは表示しない。"""
     result = captured_run(
@@ -130,7 +133,7 @@ def command(
         check=False,
         capture_output=True,
         timeout=seconds,
-        env=os.environ.copy(),
+        env=os.environ.copy() if environment is None else environment,
     )
     if result.returncode:
         raise FixtureError(
@@ -633,6 +636,8 @@ class Runtime:
         """公開しないstdout経由でComposeの結果を検査する。"""
         return command(
             (*self.stack, *args),
+            environment=os.environ.copy()
+            | namespace_environment(self.namespace),
             seconds=seconds,
             classify=classify,
             surface=surface,

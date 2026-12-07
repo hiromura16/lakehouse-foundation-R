@@ -20,12 +20,15 @@ Kafbat UIは、Foundation RのKafkaだけをブラウザーで確認・操作す
 管理ブラウザー → cdc-ui-ingress（ホスト18513 → コンテナ8080）
                          → cdc-ui（ログイン必須、内部8080のみ）
                        ↓ Kafka内部通信
-                     stage3-broker:9092 ← Connect・CDC Consumer
+                     cdc-broker:9092 ← Connect・CDC Consumer
 ```
 
 この構成は認証付きの内部LANに限定する短期PoC専用です。外部公開、本番、全社展開、恒久運用には使いません。通常起動では下記の固定イメージとGitでレビューした承認記録だけを確認します。
 
-接続先は既存の外部ネットワーク `foundation-r-cdc-stage3_broker` にある `stage3-broker:9092` だけです。無印側のコンテナ、ネットワーク、ボリュームや資格情報は使いません。Kafka 9092、controller 9093、Connect REST 8083は追加公開しません。 Dockerの内部ネットワークだけではホストへ公開できないため、入口は固定宛先のnginx経由です。Kafbatは外向き通信のないbroker・UI間閉域にのみ参加します。入口は別のブリッジに接続し、brokerネットワークに参加せず、Git外の認証ファイルを持ちません。Connect管理画面はこの初版の対象外です。
+新規既定の接続先は既存の外部ネットワーク `foundation-r-cdc_broker` にある `cdc-broker:9092` だけです。無印側のコンテナ、ネットワーク、ボリュームや資格情報は使いません。Kafka 9092、controller 9093、Connect REST 8083は追加公開しません。 Dockerの内部ネットワークだけではホストへ公開できないため、入口は固定宛先のnginx経由です。Kafbatは外向き通信のないbroker・UI間閉域にのみ参加します。入口は別のブリッジに接続し、brokerネットワークに参加せず、Git外の認証ファイルを持ちません。Connect管理画面はこの初版の対象外です。
+既存または個別の名前空間では、起動前に `scripts/cdc_ui.py --namespace-config <絶対パス> check`
+を実行し、`up` にも基盤で使用した同じ名前空間JSONを指定します。
+Brokerの名前とポート、ネットワーク名、内部プロキシ除外はその設定から一貫して導出します。
 
 ## 準備、起動、停止
 
@@ -109,7 +112,7 @@ python3 scripts/cdc_ui.py up --isolated-poc
 
 試験後に消す場合は削除対象名を再確認してください。既存の専用brokerは `delete.topic.enable=false` のため、UIが削除操作を表示してもbrokerが拒否します。評価のためにこの保護を変更してはいけません。掃除が必要な隔離受入環境では、試験に使った使い捨てスタックとデータ領域を、その環境の手順で破棄します。
 
-**危険操作:** topic削除、groupのoffset変更、message削除は、データ喪失・欠落・再処理につながります。実行前に対象と影響を確認し、試験トピック以外では行わないでください。`__consumer_offsets`、`foundation-r-cdc-stage3-connect-config`、`foundation-r-cdc-stage3-connect-offset`、`foundation-r-cdc-stage3-connect-status`、Debezium schema historyを変更・削除するとCDCが停止したり再開位置やテーブル定義を失ったりします。Connectorの削除・再設定もこのUIから行いません。ログイン利用者には書込み機能があるため、管理者専用にしてください。
+**危険操作:** topic削除、groupのoffset変更、message削除は、データ喪失・欠落・再処理につながります。実行前に対象と影響を確認し、試験トピック以外では行わないでください。`__consumer_offsets`、`foundation-r-cdc-connect-config`、`foundation-r-cdc-connect-offset`、`foundation-r-cdc-connect-status`、Debezium schema historyを変更・削除するとCDCが停止したり再開位置やテーブル定義を失ったりします。Connectorの削除・再設定もこのUIから行いません。ログイン利用者には書込み機能があるため、管理者専用にしてください。
 
 ## 分離、バックアップ、確認
 

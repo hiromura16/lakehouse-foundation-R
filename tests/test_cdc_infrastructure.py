@@ -401,7 +401,7 @@ class ContractTests(unittest.TestCase):
         manifest_key = "CDC_INFRA_KAFKA_CI_IMAGE_MANIFEST"
         config_id = "sha256:" + "a" * 64
         manifest = "sha256:" + "b" * 64
-        values["KAFKA_IMAGE"] = f"{stage.PREFIX}-kafka:ci-" + "a" * 16
+        values["KAFKA_IMAGE"] = local_tag("kafka", "ci", config_id)
         with self.assertRaisesRegex(stage.StageError, "IMAGE_NOT_IMMUTABLE"):
             stage.image_selection(values, {})
         with self.assertRaisesRegex(stage.StageError, "CI_IMAGE_FORBIDDEN"):
@@ -524,7 +524,7 @@ class ContractTests(unittest.TestCase):
 
         def render(text, settings):
             """Compose が展開する検証済みのキーだけを合成する。"""
-            for key, value in current.items():
+            for key, value in future.items():
                 expression = "${" + key + ":-" + value + "}"
                 self.assertIn(expression, text)
                 text = text.replace(expression, settings[key])
@@ -597,7 +597,10 @@ class ContractTests(unittest.TestCase):
                 stage.ENV_PREFIX + key: ""
                 for key in stage.REQUIRED_KEYS | stage.VERIFIED_TLS_KEYS
             }
-            | {stage.ENV_PREFIX + stage.TLS_MODE_KEY: "false"},
+            | {
+                stage.ENV_PREFIX + stage.TLS_MODE_KEY: "false",
+                stage.ENV_PREFIX + "SQL_DATABASE": "dwh_poc",
+            },
         )
 
     def test_patch_and_build_threshold(self):

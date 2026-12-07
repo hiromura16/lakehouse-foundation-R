@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "database": "factory",
+  "database": "dwh_poc",
   "tables": [
     {
       "schema": "dbo",

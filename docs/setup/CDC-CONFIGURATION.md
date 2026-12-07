@@ -150,19 +150,39 @@ python3 scripts/cdc_infrastructure.py check
 python3 scripts/cdc_infrastructure.py diff
 ```
 
-`plan` は検証した接続先と `compose_non_secret_variables` を返します。新規環境の
-Composeへは、環境設定ファイルにこの非秘密変数を `キー=値` の形式で追記して渡します。既にあるキーは置き換え、同じキーを複数行に書かないでください。証明書照合を使うときは Compose に `-f compose.cdc.infrastructure.verified-tls.yaml` を追加します。
-基盤の起動前に、対象の専用環境設定ファイルを `site` に指定して構成を照合します。
+`plan` は検証した接続先と `compose_non_secret_variables` を返します。通常は
+CLIがこの非秘密な名前空間設定をComposeへ渡します。直接Composeを使う復旧作業では
+この設定をCLIのサイト設定ファイルへ混ぜず、別途環境変数として渡し、明示した
+Compose project・永続資源と一致することを確認してください。
 
-**Bash / Zsh共通**
+## 空クラスタの初回構築
+
+新規環境には `dwh_poc` の `dbo.sample_records` を参照する最小設定例があります。
+これは調整可能なサンプルです。明示したサイトDBと表設定DBは一致が必要です。
+名前空間・サイト設定・対象表・承認済みイメージと、先に有効化済みの合成CDC表を
+用意します。次は標準のXDG設定で不変の承認済みレジストリ参照を使う例です。
 
 ```sh
-site="$HOME/.config/foundation-r/cdc/compose.env"
-docker compose --env-file "$site" -f compose.cdc.infrastructure.yaml \
-  --profile cdc-infrastructure config --quiet
+python3 scripts/cdc_infrastructure.py plan
+python3 scripts/cdc_infrastructure.py bootstrap
+python3 scripts/cdc_infrastructure.py check
 ```
 
-この例のパスは、`config.json` が参照している環境設定ファイルに合わせます。
+`bootstrap` は新規の明示名前空間、空broker、Connect未起動とトピック自動作成無効を
+要求します。broker → readiness → 全内部・データtopicの作成と検査 → Connect →
+readiness → 登録 → ConnectorとtaskのRUNNING、の順です。brokerとConnectを同時に
+`up` しません。不足がある既存クラスタを検出したときは
+`TOPICS_INCOMPLETE_NO_REPAIR` で停止し、期待・実在・不足・既存データのtopic名と
+判断理由を示します。トピック名は機密性のある識別子になりうるので、その出力は
+運用環境外に転送しないでください。不足内部topicを作り直さず、元の名前空間・
+状態の復元を確認します。手順の途中で止まった場合も削除や初期化で再試行しません。
+
+最初の合成INSERT／UPDATE／DELETEの到達を確認し、設定済みの証跡ディレクトリに
+`capture-state --state-receipt <私有ファイルの絶対パス>` で継続証跡を作成します。
+brokerだけを再起動した状態で `check-broker`、Connect再起動後に `check` の
+両方を同じ証跡で照合し、新しい変更が届くことを再確認します。
+任意の[Kafbat UI](../testing/CDC-UI.md)は最後に同じ名前空間設定で起動します。
+
 `check` と `diff` は稼働中の名前空間と設定を照合します。ConnectのRESTは
 コンテナ内のループバックに限定し、Kafkaの内部ネットワークは公開しません。
 CPU・メモリ、JVMヒープ、ログのローテーションは配備先の容量に応じて変更します。

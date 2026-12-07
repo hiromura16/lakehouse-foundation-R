@@ -9,6 +9,7 @@
   "history_topic": "foundation-r-cdc-schema-history",
   "data_prefix": "foundation-r-cdc",
   "broker_alias": "cdc-broker",
+  "legacy_secret_paths": false,
   "broker_port": 9092,
   "controller_port": 9093,
   "connect_rest_port": 8083,

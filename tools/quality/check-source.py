@@ -530,6 +530,9 @@ def cdc_infra_jvm_ip_text(name, text, *, history=False):
         "5c7ee752acfcb8c3eb961eecb8ec4b489ba3a4fd908db01854d90d177f312acd",
         "d143795277f77ebba5315b1a2d896fca4527bb9971ddd80db0e85ddf162b6999",
     )
+    connect_java = (
+        r"(?:connect-java|stage3-java)" if history else "connect-java"
+    )
     docker = {
         "infra/cdc-infrastructure/kafka.Dockerfile": (
             "alpine",
@@ -539,8 +542,8 @@ def cdc_infra_jvm_ip_text(name, text, *, history=False):
         "infra/cdc-infrastructure/connect.Dockerfile": (
             "ubi9-minimal",
             "(?:" + "|".join(ubi_history) + ")" if history else ubi_current,
-            r"ENV JAVA_HOME=/opt/stage3-java JAVA_VERSION=jdk-{java}\+2 "
-            r"PATH=/opt/stage3-java/bin:\$\{PATH\}",
+            rf"ENV JAVA_HOME=/opt/{connect_java} JAVA_VERSION=jdk-{{java}}\+2 "
+            rf"PATH=/opt/{connect_java}/bin:\$\{{PATH\}}",
         ),
     }
     allowed = {

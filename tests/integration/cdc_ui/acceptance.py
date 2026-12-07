@@ -447,7 +447,7 @@ class Fixture:
             SERVICE,
             f"/opt/kafka/bin/{tool}.sh",
             "--bootstrap-server",
-            "stage3-broker:9092",
+            "cdc-broker:9092",
             *args,
             stdin=stdin,
             timeout=45,

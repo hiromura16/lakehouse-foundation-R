@@ -123,7 +123,7 @@ class TopicReconciliationTest(unittest.TestCase):
             patch.object(cdc, "wait_until"),
             patch.object(cdc, "check_topic") as check_topic,
             self.assertRaisesRegex(
-                cdc.StageError, "^TOPICS_INCOMPLETE_NO_REPAIR$"
+                cdc.StageError, "^TOPICS_INCOMPLETE_NO_REPAIR .*missing_topics"
             ),
         ):
             cdc.ensure_selected_topics(
@@ -131,3 +131,79 @@ class TopicReconciliationTest(unittest.TestCase):
             )
         runtime.broker.assert_called_once_with("topics", ["--list"])
         check_topic.assert_not_called()
+
+
+class BootstrapOrderingTest(unittest.TestCase):
+    """初回構築順序と、異常時にConnectを起動しない境界を確かめる。"""
+
+    def test_connect_is_started_only_after_precreation(self):
+        events = []
+        runtime = Mock()
+        runtime.values = {}
+        runtime.compose_start.side_effect = events.append
+        runtime.require_bootstrap_worker_absent.side_effect = lambda: (
+            events.append("connect-absent")
+        )
+        selection = object()
+        with (
+            patch.object(
+                cdc,
+                "wait_until",
+                side_effect=lambda *_: events.append("ready"),
+            ),
+            patch.object(cdc, "describe_selected_topics", return_value=set()),
+            patch.object(
+                cdc,
+                "ensure_selected_topics",
+                side_effect=lambda *_a, **_kw: events.append("topics"),
+            ) as topics,
+            patch.object(
+                cdc,
+                "register",
+                side_effect=lambda *_a, **_kw: events.append("register"),
+            ) as register,
+        ):
+            cdc.bootstrap_new_cdc(runtime, selection)
+        self.assertEqual(
+            events,
+            [
+                "connect-absent",
+                cdc.BROKER,
+                "ready",
+                "topics",
+                "connect-absent",
+                cdc.CONNECT,
+                "register",
+            ],
+        )
+        topics.assert_called_once_with(runtime, selection, initialize=True)
+        register.assert_called_once_with(
+            runtime, create=True, selection=selection
+        )
+
+    def test_precreation_failure_never_starts_connect(self):
+        runtime = Mock()
+        runtime.values = {}
+        with (
+            patch.object(cdc, "wait_until"),
+            patch.object(cdc, "describe_selected_topics", return_value=set()),
+            patch.object(
+                cdc,
+                "ensure_selected_topics",
+                side_effect=cdc.StageError("TOPIC_CREATE_FAILED"),
+            ),
+            patch.object(cdc, "register") as register,
+            self.assertRaisesRegex(cdc.StageError, "TOPIC_CREATE_FAILED"),
+        ):
+            cdc.bootstrap_new_cdc(runtime, object())
+        runtime.compose_start.assert_called_once_with(cdc.BROKER)
+        register.assert_not_called()
+
+    def test_auto_creation_cannot_skip_precreation(self):
+        runtime = Mock()
+        runtime.values = {cdc.AUTO_TOPIC_KEY: "true"}
+        with self.assertRaisesRegex(
+            cdc.StageError, "REQUIRES_TOPIC_PRECREATION"
+        ):
+            cdc.bootstrap_new_cdc(runtime, object())
+        runtime.compose_start.assert_not_called()

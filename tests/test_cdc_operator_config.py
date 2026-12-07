@@ -87,7 +87,7 @@ class OperatorConfigTest(unittest.TestCase):
                 cdc,
                 "read_settings",
                 return_value={
-                    "SQL_DATABASE": "factory",
+                    "SQL_DATABASE": "dwh_poc",
                     "SQL_HOST": "fixture.sql.test",
                 },
             ) as settings,

@@ -13,8 +13,10 @@ from pathlib import Path
 
 if __package__:
     from . import cdc_ui_scan
+    from .cdc_namespace_config import DEFAULT_NAMESPACE, load_namespace_config
 else:
     import cdc_ui_scan
+    from cdc_namespace_config import DEFAULT_NAMESPACE, load_namespace_config
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 IMAGE_LOCK = REPOSITORY / "infra" / "cdc-ui" / "image.lock.json"
@@ -66,18 +68,18 @@ def initialize(directory):
         out.write(f"{PASSWORD_KEY}={secrets.token_urlsafe(36)}\n")
 
 
-def extend_no_proxy(original):
+def extend_no_proxy(original, broker_alias=DEFAULT_NAMESPACE.broker_alias):
     """大文字・小文字それぞれの既存値をそのまま保持して補う。"""
     values = {part.strip() for part in original.split(",")}
     missing = [
         value
-        for value in ("localhost", "127.0.0.1", "stage3-broker", "cdc-ui")
+        for value in ("localhost", "127.0.0.1", broker_alias, "cdc-ui")
         if value not in values
     ]
     return ",".join([part for part in [original, *missing] if part])
 
 
-def compose_environment(directory, source):
+def compose_environment(directory, source, namespace=DEFAULT_NAMESPACE):
     """秘密値を環境へ展開せず、パスと実行UIDだけを渡す。"""
     private_path(directory, directory=True)
     outside_git(directory)
@@ -106,8 +108,14 @@ def compose_environment(directory, source):
         "CDC_UI_UID": str(uid),
         "CDC_UI_GID": str(os.getgid()),
         "CDC_UI_AUTH_FILE": str(auth_path),
-        "CDC_UI_NO_PROXY": extend_no_proxy(source.get("NO_PROXY", "")),
-        "CDC_UI_NO_PROXY_LOWER": extend_no_proxy(source.get("no_proxy", "")),
+        "CDC_UI_BROKER_BOOTSTRAP": namespace.bootstrap,
+        "CDC_UI_BROKER_NETWORK": namespace.resource_prefix + "_broker",
+        "CDC_UI_NO_PROXY": extend_no_proxy(
+            source.get("NO_PROXY", ""), namespace.broker_alias
+        ),
+        "CDC_UI_NO_PROXY_LOWER": extend_no_proxy(
+            source.get("no_proxy", ""), namespace.broker_alias
+        ),
         "LAKEHOUSE_BIND_IP": bind,
         "CDC_UI_PORT": str(port),
     }
@@ -223,13 +231,21 @@ def main(argv=None):
         "--ingress-scan-report", type=Path, help=argparse.SUPPRESS
     )
     parser.add_argument("--isolated-poc", action="store_true")
+    parser.add_argument("--namespace-config", type=Path)
     options = parser.parse_args(argv)
     try:
         if options.action == "init":
             initialize(options.directory)
             print("CDC UI用の資格情報を作成しました。値は表示しません。")
             return 0
-        environment = compose_environment(options.directory, os.environ)
+        namespace = (
+            load_namespace_config(options.namespace_config)
+            if options.namespace_config is not None
+            else DEFAULT_NAMESPACE
+        )
+        environment = compose_environment(
+            options.directory, os.environ, namespace
+        )
         environment["CDC_UI_IMAGE"] = selected_image(
             options.action,
             isolated_poc=options.isolated_poc,

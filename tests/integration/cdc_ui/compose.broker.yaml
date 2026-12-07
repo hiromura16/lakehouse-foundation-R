@@ -8,11 +8,11 @@ services:
       KAFKA_NODE_ID: '1'
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: BROKER://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: BROKER://stage3-broker:9092
+      KAFKA_ADVERTISED_LISTENERS: BROKER://cdc-broker:9092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: BROKER:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: BROKER
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@stage3-broker:9093
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@cdc-broker:9093
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
       KAFKA_DELETE_TOPIC_ENABLE: 'false'
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
@@ -21,7 +21,7 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
     networks:
       broker:
-        aliases: [stage3-broker]
+        aliases: [cdc-broker]
 networks:
   broker:
     name: "${CDC_UI_TEST_NETWORK:?isolated fixture network required}"

@@ -60,6 +60,11 @@
     "resource_prefix": {
       "$ref": "#/$defs/project"
     },
+    "legacy_secret_paths": {
+      "type": "boolean",
+      "description": "既存の FileConfigProvider パスを保持する。省略時は旧構成との互換を維持する。",
+      "default": true
+    },
     "broker_port": {
       "type": "integer",
       "minimum": 1,

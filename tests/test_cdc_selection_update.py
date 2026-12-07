@@ -126,7 +126,7 @@ class SelectionUpdateTest(unittest.TestCase):
         )
         values = {
             **self.runtime.values,
-            "SQL_DATABASE": "factory",
+            "SQL_DATABASE": "dwh_poc",
             "SQL_HOST": "cdc-infrastructure-sql",
             "KAFKA_IMAGE": "example.invalid/kafka@sha256:" + "a" * 64,
             "CONNECT_IMAGE": "example.invalid/connect@sha256:" + "b" * 64,
