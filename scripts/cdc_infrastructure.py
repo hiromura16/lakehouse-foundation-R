@@ -1842,7 +1842,22 @@ def describe_selected_topics(runtime):
     """読み取れなかった一覧を空クラスタと混同しない。"""
     code, output, _ = runtime.broker("topics", ["--list"])
     insist(code == 0, "TOPIC_LIST_FAILED")
-    return set(output.splitlines())
+    # Kafkaは0件でも空文字をprintlnするので、成功した空行はtopicではない。
+    # 非空の行を勝手に捨てず、想定外の出力は初期化前に停止する。
+    output = output.replace("\r\n", "\n")
+    if output in {"", "\n"}:
+        return set()
+    names = output.removesuffix("\n").split("\n")
+    insist(
+        len(names) == len(set(names))
+        and all(
+            re.fullmatch(r"[A-Za-z0-9._-]{1,249}", name)
+            and name not in {".", ".."}
+            for name in names
+        ),
+        "TOPIC_LIST_INVALID",
+    )
+    return set(names)
 
 
 def data_topic_policy(namespace):

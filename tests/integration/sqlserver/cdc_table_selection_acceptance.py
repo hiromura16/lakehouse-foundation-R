@@ -432,9 +432,29 @@ def verify_selection(directory, port, site, *, poc, audit, managed=False):
         last = "INITIALIZE"
         base.stage("TABLE_SELECTION_ONE")
         runtime.compose("up", "-d", "--pull", "never", base.BROKER)
+
+        def precreate_on_empty_broker():
+            """実Kafkaの空一覧からConnect未作成の状態でtopicを揃える。"""
+            base.check(
+                not runtime.compose(
+                    "ps", "--all", "--quiet", base.CONNECT
+                ).strip(),
+                "CDC_SELECTION_CONNECT_EXISTS_BEFORE_TOPIC_INIT",
+            )
+            contract(runtime, first_cfg, "topics", "--initialize")
+            required = {*runtime.namespace.infrastructure_topics, first}
+            base.check(
+                required <= topic_names(runtime)
+                and not runtime.compose(
+                    "ps", "--all", "--quiet", base.CONNECT
+                ).strip(),
+                "CDC_SELECTION_TOPICS_NOT_READY_BEFORE_CONNECT",
+            )
+            base.stage("CDC_SELECTION_EMPTY_BROKER_PRECREATION_VERIFIED")
+
         base.prepare_and_start_worker(
             runtime.compose,
-            lambda: contract(runtime, first_cfg, "topics", "--initialize"),
+            precreate_on_empty_broker,
             runtime.attach,
             base.CONNECT,
         )
