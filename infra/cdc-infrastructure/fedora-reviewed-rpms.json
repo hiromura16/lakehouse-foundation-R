@@ -1,0 +1,359 @@
+{
+  "schema": "cdc-fedora-reviewed-rpms-v3",
+  "fedora_version": 44,
+  "expected_rpm_count": 8,
+  "public_signer": {
+    "source": "verify-fedora-rpms.sh",
+    "fingerprint_assignment": "fingerprint",
+    "key_file_sha256_assignment": "sha",
+    "verifier_digest": "7a8056e98a0e52a24424771a298ede09f2d84481951bca8e5e67aa4c0a4d7980"
+  },
+  "advisories": [
+    {
+      "id": "FEDORA-2026-31641a5394",
+      "cves": [],
+      "reference": "https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394",
+      "source": {
+        "name": "java-25-openjdk",
+        "version": [
+          "25",
+          "0",
+          "5",
+          "1",
+          "2"
+        ],
+        "release": [
+          "1",
+          "1",
+          "fc44"
+        ]
+      }
+    },
+    {
+      "id": "FEDORA-2026-24d28067b1",
+      "cves": [
+        "CVE-2026-107364",
+        "CVE-2026-107708",
+        "CVE-2026-107778",
+        "CVE-2026-112314",
+        "CVE-2026-112315",
+        "CVE-2026-112316",
+        "CVE-2026-112317",
+        "CVE-2026-112318",
+        "CVE-2026-112319",
+        "CVE-2026-112320",
+        "CVE-2026-112321",
+        "CVE-2026-112322",
+        "CVE-2026-112323",
+        "CVE-2026-118380",
+        "CVE-2026-11850",
+        "CVE-2026-119079",
+        "CVE-2026-71199",
+        "CVE-2026-71200"
+      ],
+      "reference": "https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1",
+      "source": {
+        "name": "krb5",
+        "version": [
+          "1",
+          "22",
+          "3"
+        ],
+        "release": [
+          "1",
+          "fc44"
+        ]
+      }
+    },
+    {
+      "id": "FEDORA-2026-8c43d2932a",
+      "cves": [
+        "CVE-2026-129975"
+      ],
+      "reference": "https://bodhi.fedoraproject.org/updates/FEDORA-2026-8c43d2932a",
+      "source": {
+        "name": "gpgme",
+        "version": [
+          "2",
+          "0",
+          "1"
+        ],
+        "release": [
+          "6",
+          "fc44"
+        ]
+      }
+    },
+    {
+      "id": "FEDORA-2026-cbf92635f9",
+      "cves": [
+        "CVE-2026-92392"
+      ],
+      "reference": "https://bodhi.fedoraproject.org/updates/FEDORA-2026-cbf92635f9",
+      "source": {
+        "name": "curl",
+        "version": [
+          "8",
+          "18",
+          "0"
+        ],
+        "release": [
+          "15",
+          "fc44"
+        ]
+      }
+    }
+  ],
+  "rpms": [
+    {
+      "name": "java-25-openjdk",
+      "epoch": 1,
+      "previous": {
+        "version": [
+          "25",
+          "0",
+          "5",
+          "0",
+          "8"
+        ],
+        "release": [
+          "3",
+          "1",
+          "fc44"
+        ]
+      },
+      "fixed": {
+        "version": [
+          "25",
+          "0",
+          "5",
+          "1",
+          "2"
+        ],
+        "release": [
+          "1",
+          "1",
+          "fc44"
+        ]
+      },
+      "arch": "x86_64",
+      "sha256": "5713c5b5a25953f9846a52cd63846aee418745906d3bf5b5e91105848f0688ed",
+      "advisory_id": "FEDORA-2026-31641a5394"
+    },
+    {
+      "name": "java-25-openjdk-crypto-adapter",
+      "epoch": 1,
+      "previous": {
+        "version": [
+          "25",
+          "0",
+          "5",
+          "0",
+          "8"
+        ],
+        "release": [
+          "3",
+          "1",
+          "fc44"
+        ]
+      },
+      "fixed": {
+        "version": [
+          "25",
+          "0",
+          "5",
+          "1",
+          "2"
+        ],
+        "release": [
+          "1",
+          "1",
+          "fc44"
+        ]
+      },
+      "arch": "x86_64",
+      "sha256": "c92fd5cbe09f5e19f864491ef5c4945efce8914425bafe6aa09e10d44d162b02",
+      "advisory_id": "FEDORA-2026-31641a5394"
+    },
+    {
+      "name": "java-25-openjdk-headless",
+      "epoch": 1,
+      "previous": {
+        "version": [
+          "25",
+          "0",
+          "5",
+          "0",
+          "8"
+        ],
+        "release": [
+          "3",
+          "1",
+          "fc44"
+        ]
+      },
+      "fixed": {
+        "version": [
+          "25",
+          "0",
+          "5",
+          "1",
+          "2"
+        ],
+        "release": [
+          "1",
+          "1",
+          "fc44"
+        ]
+      },
+      "arch": "x86_64",
+      "sha256": "2bd6f1adbe89eb169cb0018325297e180217a793b17e76e2e1b577446b5f0768",
+      "advisory_id": "FEDORA-2026-31641a5394"
+    },
+    {
+      "name": "krb5-libs",
+      "epoch": 0,
+      "previous": {
+        "version": [
+          "1",
+          "22",
+          "2"
+        ],
+        "release": [
+          "4",
+          "fc44"
+        ]
+      },
+      "fixed": {
+        "version": [
+          "1",
+          "22",
+          "3"
+        ],
+        "release": [
+          "1",
+          "fc44"
+        ]
+      },
+      "arch": "x86_64",
+      "sha256": "26d7e9a5f88c9b62128af0b217f17b88ecc8c92214cabfa240c5223fed50b0f3",
+      "advisory_id": "FEDORA-2026-24d28067b1"
+    },
+    {
+      "name": "gpgme",
+      "epoch": 0,
+      "previous": {
+        "version": [
+          "2",
+          "0",
+          "1"
+        ],
+        "release": [
+          "5",
+          "fc44"
+        ]
+      },
+      "fixed": {
+        "version": [
+          "2",
+          "0",
+          "1"
+        ],
+        "release": [
+          "6",
+          "fc44"
+        ]
+      },
+      "arch": "x86_64",
+      "sha256": "b196dd25575eb9a3bfb44c23ebe7a287fe2d8cb74cabdc20f44b0ad1d5aaaa71",
+      "advisory_id": "FEDORA-2026-8c43d2932a"
+    },
+    {
+      "name": "gpgmepp",
+      "epoch": 0,
+      "previous": {
+        "version": [
+          "2",
+          "0",
+          "1"
+        ],
+        "release": [
+          "5",
+          "fc44"
+        ]
+      },
+      "fixed": {
+        "version": [
+          "2",
+          "0",
+          "1"
+        ],
+        "release": [
+          "6",
+          "fc44"
+        ]
+      },
+      "arch": "x86_64",
+      "sha256": "8b4d85b0771265f29253d38ed4fb868b24360e77fa59de34d5335ae57beb2210",
+      "advisory_id": "FEDORA-2026-8c43d2932a"
+    },
+    {
+      "name": "curl",
+      "epoch": 0,
+      "previous": {
+        "version": [
+          "8",
+          "18",
+          "0"
+        ],
+        "release": [
+          "14",
+          "fc44"
+        ]
+      },
+      "fixed": {
+        "version": [
+          "8",
+          "18",
+          "0"
+        ],
+        "release": [
+          "15",
+          "fc44"
+        ]
+      },
+      "arch": "x86_64",
+      "sha256": "47ee3e452fed8e950ae94238449f637dfe1d75e87f74a4d08652dc4a6573054d",
+      "advisory_id": "FEDORA-2026-cbf92635f9"
+    },
+    {
+      "name": "libcurl",
+      "epoch": 0,
+      "previous": {
+        "version": [
+          "8",
+          "18",
+          "0"
+        ],
+        "release": [
+          "14",
+          "fc44"
+        ]
+      },
+      "fixed": {
+        "version": [
+          "8",
+          "18",
+          "0"
+        ],
+        "release": [
+          "15",
+          "fc44"
+        ]
+      },
+      "arch": "x86_64",
+      "sha256": "7d4b26631fbab5fb3e24d1ebce4ba2634e2ec60aeb28c7ea40c484208538e73a",
+      "advisory_id": "FEDORA-2026-cbf92635f9"
+    }
+  ]
+}

@@ -14,7 +14,7 @@ services:
       SPRING_CONFIG_ADDITIONAL_LOCATION: file:/run/cdc-ui/auth.properties
       KAFKA_CLUSTERS_0_NAME: Foundation R CDC
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: "${CDC_UI_BROKER_BOOTSTRAP:-cdc-broker:9092}"
-      KAFKA_CLUSTERS_0_READONLY: 'false'
+      KAFKA_CLUSTERS_0_READONLY: "${CDC_UI_READ_ONLY:-false}"
       DYNAMIC_CONFIG_ENABLED: 'false'
       MCP_ENABLED: 'false'
       SPRINGDOC_SWAGGER_UI_ENABLED: 'false'
@@ -70,6 +70,12 @@ services:
       - type: bind
         source: ../infra/cdc-ui/ingress.conf
         target: /etc/nginx/nginx.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CDC_UI_METHOD_POLICY_FILE:-../infra/cdc-ui/ingress-operator.conf}"
+        target: /etc/nginx/cdc-ui-method-policy.conf
         read_only: true
         bind:
           create_host_path: false

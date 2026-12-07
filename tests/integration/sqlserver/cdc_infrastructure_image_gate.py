@@ -10,6 +10,10 @@ import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from tests.integration.sqlserver import (
+    cdc_fedora_reviewed_lock as reviewed_lock,
+)
+from tests.integration.sqlserver import cdc_gate_diagnostics as diagnostic
 from tests.integration.sqlserver import cdc_infrastructure_fedora as fedora
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -118,7 +122,8 @@ def scan_evidence(slot, image_id, record, raw, scan_report):
         record.get("image_id") == image_id and "error" not in record,
         "TRIVY_RECORD_ID",
     )
-    observed = scan_report(raw, image_id)
+    with diagnostic.scope("trivy-result-schema", slot):
+        observed = scan_report(raw, image_id)
     require(
         all(record.get(key) == value for key, value in observed.items()),
         "TRIVY_RECORD_DRIFT",
@@ -178,7 +183,8 @@ def scan_evidence(slot, image_id, record, raw, scan_report):
             distro == "alpine" and observed["os_scanned"] is True,
             "KAFKA_OS_COVERAGE_MISSING",
         )
-        require_counts(observed["counts"], {"alpine", "jar"})
+        with diagnostic.scope("coverage-aggregation", slot):
+            require_counts(observed["counts"], {"alpine", "jar"})
         coverage = "trivy_evaluated"
     else:
         require(
@@ -187,7 +193,8 @@ def scan_evidence(slot, image_id, record, raw, scan_report):
             and observed["os_scanned"] is False,
             "CONNECT_UNEXPECTED_OS_COVERAGE",
         )
-        require_counts(observed["counts"], {"jar"})
+        with diagnostic.scope("coverage-aggregation", slot):
+            require_counts(observed["counts"], {"jar"})
         coverage = "trivy_not_evaluated_fedora44"
     return {
         "image_id": image_id,
@@ -199,21 +206,26 @@ def scan_evidence(slot, image_id, record, raw, scan_report):
 
 def evaluate(ids, databases, records, raw, scan_report, vendor, now):
     """Join two scan records and the same-image limited vendor proof."""
-    require(
-        tuple(ids) == SLOTS
-        and len(set(ids.values())) == 2
-        and len(records) == len(raw) == 2,
-        "SCAN_INVENTORY_MISMATCH",
-    )
-    check_databases(databases, now)
-    result = {
-        slot: scan_evidence(slot, ident, record, payload, scan_report)
-        for (slot, ident), record, payload in zip(
-            ids.items(), records, raw, strict=True
+    with diagnostic.scope("coverage-aggregation", "pair"):
+        require(
+            tuple(ids) == SLOTS
+            and len(set(ids.values())) == 2
+            and len(records) == len(raw) == 2,
+            "SCAN_INVENTORY_MISMATCH",
         )
-    }
-    vendor_result = vendor(ids["connect"])
-    check_fedora(vendor_result, ids["connect"], now)
+    with diagnostic.scope("trivy-db-condition", "pair"):
+        check_databases(databases, now)
+    result = {}
+    for (slot, ident), record, payload in zip(
+        ids.items(), records, raw, strict=True
+    ):
+        with diagnostic.scope("trivy-result-schema", slot):
+            result[slot] = scan_evidence(
+                slot, ident, record, payload, scan_report
+            )
+    with diagnostic.scope("advisory-evaluation", "connect"):
+        vendor_result = vendor(ids["connect"])
+        check_fedora(vendor_result, ids["connect"], now)
     return result, vendor_result
 
 
@@ -311,35 +323,37 @@ def main():
             ),
             "CHECKOUT_DRIFT",
         )
+        provenance = reviewed_lock.verify()
         stage = "verified-oci"
-        ids = {slot: resolve_archive(archives, slot) for slot in SLOTS}
+        ids = {}
+        for slot in SLOTS:
+            with diagnostic.scope("verified-oci", slot):
+                ids[slot] = resolve_archive(archives, slot)
         with tempfile.TemporaryDirectory(
             dir=runner, prefix="cdc-image-security-"
         ) as directory:
-            stage = "trivy"
             output = Path(directory)
-            scanner = runpy.run_path(str(SCANNER))
-            databases, records = scanner["examine"](
-                list(ids.values()),
-                scanner["tool_runner"](str(tool), output),
-                output,
-            )
-            raw = [
-                json.loads((output / f"image-{i:02d}.json").read_bytes())
-                for i in range(1, 3)
-            ]
+            with diagnostic.scope("trivy-db-condition", "pair"):
+                scanner = runpy.run_path(str(SCANNER))
+                databases, records = scanner["examine"](
+                    list(ids.values()),
+                    scanner["tool_runner"](str(tool), output),
+                    output,
+                )
+            raw = []
+            for index, slot in enumerate(SLOTS, start=1):
+                with diagnostic.scope("trivy-result-schema", slot):
+                    path = output / f"image-{index:02d}.json"
+                    require(path.is_file(), "TRIVY_RAW_RESULT_MISSING")
+                    payload = json.loads(path.read_bytes())
+                    require(type(payload) is dict, "TRIVY_RAW_RESULT_SCHEMA")
+                    raw.append(payload)
 
             def vendor(ident):
                 report = fedora.examine(run, ident)
-                updates = report.pop("applicable_updates")
-                for update in updates:
-                    print(
-                        "CDC_FEDORA_UPDATE=" + json.dumps(update),
-                        flush=True,
-                    )
+                report.pop("applicable_updates")
                 return report
 
-            stage = "coverage-and-advisories"
             scans, report = evaluate(
                 ids,
                 databases,
@@ -353,6 +367,7 @@ def main():
             json.dumps(
                 {
                     "scans": scans,
+                    "reviewed_fedora_rpm_lock": provenance,
                     "fedora_supplement_not_full_os_coverage": report,
                     "trivy_database_utc": {
                         k: databases[k]["UpdatedAt"]
@@ -363,34 +378,8 @@ def main():
             )
         )
         return 0
-    except (
-        OSError,
-        KeyError,
-        TypeError,
-        AttributeError,
-        ValueError,
-        subprocess.SubprocessError,
-    ) as error:
-        allowed = {
-            "HOSTED_ONLY",
-            "RUNNER_OWNERSHIP",
-            "CHECKOUT_DRIFT",
-            "OCI_RECEIPT",
-            "ENGINE_TARGET_NOT_AMD64_MANIFEST",
-            "TRIVY_CRITICAL",
-            "FEDORA_APPLICABLE_UPDATE_OR_BAD_COUNT",
-            "TRIVY_DATABASE_EXPIRED",
-            "SECURITY_METADATA_STALE",
-            "TRIVY_JAR_INVENTORY_MISSING",
-            "KAFKA_OS_COVERAGE_MISSING",
-            "CONNECT_UNEXPECTED_OS_COVERAGE",
-        }
-        reason = str(error) if type(error) is ValueError else ""
-        reason = reason if reason in allowed else type(error).__name__
-        print(
-            f"CDC_SECURITY_FAILED_STAGE={stage} REASON={reason}",
-            file=sys.stderr,
-        )
+    except Exception as error:
+        print(diagnostic.failure(error, stage), file=sys.stderr)
         return 1
 
 
