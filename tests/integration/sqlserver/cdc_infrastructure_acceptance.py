@@ -1474,14 +1474,140 @@ def verify(stage_dir, port, site, directory, *, poc, scope):
         )
 
 
+class FunctionalSmokeRuntime(Runtime):
+    """既存デモ用経路の実broker状態をConnect作成の前後で検査する。"""
+
+    def require_image(self, service, slot):
+        """実行中コンテナのプラットフォームmanifestを受け渡し証跡と照合。"""
+        from cdc_infrastructure_images import (
+            ImageError,
+            require_manifest_descriptor,
+        )
+
+        ident, _ = self.started(service)
+        raw = command(
+            (
+                *DOCKER,
+                "inspect",
+                "--type",
+                "container",
+                "--format",
+                "{{json .ImageManifestDescriptor}}",
+                ident,
+            )
+        )
+        try:
+            require_manifest_descriptor(
+                json.loads(raw),
+                self.cli_env[f"CDC_INFRA_{slot}_CI_IMAGE_MANIFEST"],
+                platform_required=True,
+            )
+        except (ImageError, ValueError):
+            raise FixtureError("CDC_SMOKE_RUNNING_MANIFEST_MISMATCH") from None
+
+    def observe_topics(self):
+        """この試験のbrokerからアプリ用topicの一覧を読み取る。"""
+        from cdc_infrastructure import BROKER_NATIVE
+
+        try:
+            raw = self.compose(
+                "exec",
+                "-T",
+                BROKER,
+                "/opt/kafka/bin/kafka-topics.sh",
+                "--bootstrap-server",
+                self.namespace.bootstrap,
+                "--list",
+            )
+        except FixtureError as error:
+            if str(error) != "COMMAND_FAILED":
+                raise
+            return None
+        try:
+            rows = (
+                []
+                if raw in (b"", b"\n", b"\r\n")
+                else raw.decode("utf-8").splitlines()
+            )
+        except UnicodeError:
+            raise FixtureError("CDC_SMOKE_TOPIC_LIST_INVALID") from None
+        check(
+            all(re.fullmatch(r"[0-9A-Za-z._-]{1,249}", row) for row in rows)
+            and len(rows) == len(set(rows)),
+            "CDC_SMOKE_TOPIC_LIST_INVALID",
+        )
+        return set(rows) - BROKER_NATIVE
+
+    def contract(self, action, *, expect=None, seconds=150):
+        """実brokerを観測し、従来の本体CLIから事前作成・照合を行う。"""
+        from cdc_infrastructure import topic_contract
+
+        run = super().contract
+        if action != "topics" or expect is not None:
+            return run(action, expect=expect, seconds=seconds)
+
+        def require_no_connect():
+            check(
+                not self.compose("ps", "--all", "--quiet", CONNECT).strip(),
+                "CDC_SMOKE_WORKER_CREATED_BEFORE_TOPICS_READY",
+            )
+
+        require_no_connect()
+        self.require_image(BROKER, "KAFKA")
+        before = poll(
+            self.observe_topics, lambda topics: topics is not None, seconds=60
+        )
+        check(before == set(), "CDC_SMOKE_BROKER_ALREADY_HAS_TOPICS")
+        outcome = run(action, expect=expect, seconds=seconds)
+        check(
+            self.observe_topics() == set(topic_contract(DATABASE)),
+            "CDC_SMOKE_TOPIC_PRECREATION_MISMATCH",
+        )
+        require_no_connect()
+        stage("FUNCTIONAL_CDC_LEGACY_TOPICS_BEFORE_CONNECT")
+        return outcome
+
+
 def prove_poc_stream(runtime, writer):
-    """初期イベントの到着後にSQLへ1件追加し、Kafkaの変更を照合する。"""
+    """合成SQLの変更と確定LSN・履歴・継続証跡を実brokerで検査する。"""
+    runtime.require_image(CONNECT, "CONNECT")
+    status = runtime.rest(
+        f"/connectors/{runtime.namespace.connector_name}/status"
+    )
+    check(
+        status["connector"]["state"] == "RUNNING"
+        and len(status["tasks"]) == 1
+        and status["tasks"][0]["state"] == "RUNNING",
+        "CDC_SMOKE_CONNECT_TASK_NOT_RUNNING",
+    )
     expected = [(FIXTURE_IDS[0], "r", None, "cdc-infrastructure snapshot")]
     assert_events(runtime, expected)
+    initial_offset = persisted(runtime, None)
+    history = runtime.state_evidence()
+    initial_history = runtime.high(HISTORY)
     key = FIXTURE_IDS[1]
-    value = "cdc-infrastructure smoke insert"
-    product(writer, "insert", key, value)
-    assert_events(runtime, [*expected, (key, "c", None, value)])
+    created = "cdc-infrastructure smoke insert"
+    updated = "cdc-infrastructure smoke update"
+
+    product(writer, "insert", key, created)
+    expected.append((key, "c", None, created))
+    assert_events(runtime, expected)
+    product(writer, "update", key, updated)
+    expected.append((key, "u", created, updated))
+    assert_events(runtime, expected)
+    product(writer, "delete", key)
+    expected.extend(((key, "d", updated, None), (key, "t", None, None)))
+    lsn = assert_events(runtime, expected)
+    check(lsn is not None, "CDC_SMOKE_CHANGE_LSN_MISSING")
+    persisted(runtime, initial_offset, commit=lsn)
+    check(
+        runtime.high(HISTORY) == initial_history
+        and runtime.state_evidence() == history,
+        "CDC_SMOKE_SCHEMA_HISTORY_OR_TOPIC_CHANGED",
+    )
+    runtime.contract("capture-state")
+    runtime.contract("check")
+    stage("FUNCTIONAL_CDC_SQL_IUD_AND_DURABLE_STATE_VERIFIED")
 
 
 def verify_runtime(
@@ -1494,7 +1620,8 @@ def verify_runtime(
     verify_images(found)
     stage("PRIVATE_RUNTIME_CONFIG")
     private = create_env(stage_dir, reader, found, trust_password, poc=poc)
-    runtime = Runtime(private, site, found, poc=poc)
+    runtime_type = FunctionalSmokeRuntime if scope == "smoke" else Runtime
+    runtime = runtime_type(private, site, found, poc=poc)
     plan = json.loads(runtime.contract("plan"))
     check(plan["sql_tls_mode"] == ("poc" if poc else "verified"))
     stage("CLEAN_DEDICATED_COMPOSE")
@@ -1540,7 +1667,7 @@ def verify_runtime(
             ),
         )
         if scope == "smoke":
-            phase = "POC_SMOKE_KAFKA_INSERT"
+            phase = "POC_SMOKE_KAFKA_CHANGES_AND_STATE"
             stage(phase)
             prove_poc_stream(runtime, writer)
             stage("POC_SMOKE_PASS")

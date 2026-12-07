@@ -7,6 +7,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 
+from tests.integration.sqlserver import cdc_gate_diagnostics as diagnostic
+
 MIRROR = (
     "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/"
     "Everything/x86_64/"
@@ -251,8 +253,8 @@ def applicable_updates(records, affected, packages):
     )
 
 
-def examine(run, image_id):
-    """Compare the exact hosted AMD64 Connect image's Fedora RPM inventory."""
+def rpm_inventory(run, image_id):
+    """Read the exact hosted AMD64 Connect image's Fedora RPM inventory."""
     if not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id):
         raise ValueError("FEDORA_IMAGE_ID_INVALID")
     actual = (
@@ -320,6 +322,13 @@ def examine(run, image_id):
             "\t%{ARCH}\t%{VENDOR}\n",
         )
     )
+    return rpm, packages, excluded
+
+
+def examine(run, image_id):
+    """Compare verified inventory with official Fedora security advisories."""
+    with diagnostic.scope("fedora-rpm-verify", "connect"):
+        rpm, packages, excluded = rpm_inventory(run, image_id)
     root, report = vendor_metadata(run)
     records = advisories_for_installed(root, packages)
     affected = rpm_less_many(
