@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -123,7 +124,7 @@ class TopicReconciliationTest(unittest.TestCase):
             patch.object(cdc, "wait_until"),
             patch.object(cdc, "check_topic") as check_topic,
             self.assertRaisesRegex(
-                cdc.StageError, "^TOPICS_INCOMPLETE_NO_REPAIR$"
+                cdc.StageError, "^TOPICS_INCOMPLETE_NO_REPAIR .*missing_topics"
             ),
         ):
             cdc.ensure_selected_topics(
@@ -131,3 +132,216 @@ class TopicReconciliationTest(unittest.TestCase):
             )
         runtime.broker.assert_called_once_with("topics", ["--list"])
         check_topic.assert_not_called()
+
+
+class BootstrapOrderingTest(unittest.TestCase):
+    """初回構築順序と、異常時にConnectを起動しない境界を確かめる。"""
+
+    def test_connect_is_started_only_after_precreation(self):
+        events = []
+        runtime = Mock()
+        runtime.values = {}
+        runtime.compose_start.side_effect = events.append
+        runtime.require_bootstrap_worker_absent.side_effect = lambda: (
+            events.append("connect-absent")
+        )
+        selection = object()
+        receipt = Path("/fixture/continuity.json")
+        runtime.require_fresh_compose_scope.side_effect = lambda: (
+            events.append("scope")
+        )
+        with (
+            patch.object(cdc, "require_new_state_receipt"),
+            patch.object(
+                cdc, "bootstrap_scope_lock", return_value=nullcontext()
+            ),
+            patch.object(
+                cdc, "runtime_state", return_value={"verified": True}
+            ),
+            patch.object(
+                cdc,
+                "output_state",
+                side_effect=lambda *_a, **_kw: events.append("record"),
+            ) as record,
+            patch.object(
+                cdc,
+                "wait_until",
+                side_effect=lambda fn, message: (
+                    fn()
+                    if "STATE_NOT_CAPTURED" in message
+                    else events.append("ready")
+                ),
+            ),
+            patch.object(cdc, "describe_selected_topics", return_value=set()),
+            patch.object(
+                cdc,
+                "ensure_selected_topics",
+                side_effect=lambda *_a, **_kw: events.append("topics"),
+            ) as topics,
+            patch.object(
+                cdc,
+                "register",
+                side_effect=lambda *_a, **_kw: events.append("register"),
+            ) as register,
+        ):
+            cdc.bootstrap_new_cdc(runtime, selection, receipt)
+        self.assertEqual(
+            events,
+            [
+                "scope",
+                "connect-absent",
+                "scope",
+                cdc.BROKER,
+                "ready",
+                "topics",
+                "connect-absent",
+                cdc.CONNECT,
+                "register",
+                "record",
+            ],
+        )
+        record.assert_called_once_with(
+            receipt, {"verified": True}, max_bytes=512 * 1024
+        )
+        topics.assert_called_once_with(runtime, selection, initialize=True)
+        register.assert_called_once_with(
+            runtime, create=True, selection=selection
+        )
+
+    def test_precreation_failure_never_starts_connect(self):
+        runtime = Mock()
+        runtime.values = {}
+        with (
+            patch.object(cdc, "require_new_state_receipt"),
+            patch.object(
+                cdc, "bootstrap_scope_lock", return_value=nullcontext()
+            ),
+            patch.object(cdc, "wait_until"),
+            patch.object(cdc, "describe_selected_topics", return_value=set()),
+            patch.object(
+                cdc,
+                "ensure_selected_topics",
+                side_effect=cdc.StageError("TOPIC_CREATE_FAILED"),
+            ),
+            patch.object(cdc, "register") as register,
+            self.assertRaisesRegex(cdc.StageError, "TOPIC_CREATE_FAILED"),
+        ):
+            cdc.bootstrap_new_cdc(
+                runtime, object(), Path("/fixture/continuity.json")
+            )
+        runtime.compose_start.assert_called_once_with(cdc.BROKER)
+        register.assert_not_called()
+
+    def test_auto_creation_cannot_skip_precreation(self):
+        runtime = Mock()
+        runtime.values = {cdc.AUTO_TOPIC_KEY: "true"}
+        with self.assertRaisesRegex(
+            cdc.StageError, "REQUIRES_TOPIC_PRECREATION"
+        ):
+            cdc.bootstrap_new_cdc(
+                runtime, object(), Path("/fixture/continuity.json")
+            )
+        runtime.compose_start.assert_not_called()
+
+    def test_existing_compose_resources_refuse_before_start(self):
+        """競合資源を停止や再作成せずブートストラップを止める。"""
+        runtime = Mock()
+        runtime.values = {}
+        runtime.require_fresh_compose_scope.side_effect = cdc.StageError(
+            "CDC_BOOTSTRAP_RESOURCE_ALREADY_EXISTS"
+        )
+        with (
+            patch.object(cdc, "require_new_state_receipt"),
+            patch.object(
+                cdc, "bootstrap_scope_lock", return_value=nullcontext()
+            ),
+            self.assertRaisesRegex(cdc.StageError, "RESOURCE_ALREADY_EXISTS"),
+        ):
+            cdc.bootstrap_new_cdc(
+                runtime, object(), Path("/fixture/continuity.json")
+            )
+        runtime.compose_start.assert_not_called()
+
+    def test_uncaptured_state_is_not_success(self):
+        """LSNが未確定であれば、別途capture-stateが必要と表示する。"""
+        runtime = Mock()
+        selection = object()
+        wait_until = cdc.wait_until
+        with (
+            patch.object(
+                cdc,
+                "wait_until",
+                side_effect=lambda check, message: (
+                    wait_until(check, message, seconds=0)
+                    if "STATE_NOT_CAPTURED" in message
+                    else None
+                ),
+            ),
+            patch.object(cdc, "describe_selected_topics", return_value=set()),
+            patch.object(cdc, "ensure_selected_topics"),
+            patch.object(cdc, "register"),
+            patch.object(
+                cdc,
+                "runtime_state",
+                side_effect=cdc.BootstrapStatePending("OFFSET_STATE_PENDING"),
+            ),
+            patch.object(cdc, "output_state") as output,
+            self.assertRaisesRegex(
+                cdc.StageError, "CDC_BOOTSTRAP_STATE_NOT_CAPTURED"
+            ),
+        ):
+            cdc._bootstrap_and_record(
+                runtime, selection, Path("/fixture/continuity.json")
+            )
+        output.assert_not_called()
+
+    def test_wrong_state_partition_never_retries_or_writes(self):
+        """継続性の内容エラーは準備待ちとして扱わない。"""
+        runtime = Mock()
+        selection = object()
+        with (
+            patch.object(cdc, "describe_selected_topics", return_value=set()),
+            patch.object(cdc, "broker_ready", return_value=True),
+            patch.object(cdc, "ensure_selected_topics"),
+            patch.object(cdc, "register"),
+            patch.object(
+                cdc,
+                "runtime_state",
+                side_effect=cdc.StageError("OFFSET_STATE_UNVERIFIED"),
+            ) as verify,
+            patch.object(cdc, "output_state") as output,
+            self.assertRaisesRegex(
+                cdc.StageError, "^OFFSET_STATE_UNVERIFIED$"
+            ),
+        ):
+            cdc._bootstrap_and_record(
+                runtime, selection, Path("/fixture/continuity.json")
+            )
+        verify.assert_called_once_with(runtime, selection, allow_pending=True)
+        output.assert_not_called()
+
+    def test_unlabeled_exact_network_collision_is_rejected(self):
+        """Composeラベルのない同名brokerネットワークも再利用しない。"""
+        runtime = SimpleNamespace(
+            namespace=SimpleNamespace(
+                compose_project="new-fixture", resource_prefix="fresh"
+            ),
+            docker=["docker", "--context", "default"],
+            environment={},
+        )
+        replies = [
+            (0, "", ""),
+            (0, "", ""),
+            (0, "fresh_other_broker\nfresh_broker\n", ""),
+        ]
+        with (
+            patch.object(cdc, "call", side_effect=replies) as invoke,
+            self.assertRaisesRegex(cdc.StageError, "RESOURCE_ALREADY_EXISTS"),
+        ):
+            cdc.Runtime.require_fresh_compose_scope(runtime)
+        self.assertEqual(invoke.call_count, 3)
+        self.assertIn("--all", invoke.call_args_list[0].args[0])
+        self.assertIn(
+            "label=com.docker.compose.project=new-fixture",
+            invoke.call_args_list[0].args[0],
+        )

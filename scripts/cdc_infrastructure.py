@@ -6,6 +6,7 @@
 
 import argparse
 import base64
+import fcntl
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ import stat
 import subprocess
 import sys
 import time
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tarfile import TarError
 
@@ -37,6 +39,7 @@ from cdc_infrastructure_records import (
     read_frame_json,
 )
 from cdc_namespace_config import (
+    DEFAULT_NAMESPACE,
     LEGACY_NAMESPACE,
     NamespaceConfig,
     NamespaceConfigError,
@@ -61,8 +64,8 @@ CONNECTOR = LEGACY_NAMESPACE.connector_name
 HISTORY = LEGACY_NAMESPACE.history_topic
 # 登録済みConnectorのschema history bootstrapと同じ永続接続先。
 BOOTSTRAP = LEGACY_NAMESPACE.bootstrap
-SQL_PROPERTIES = "/run/stage3/sql.properties"
-TRUSTSTORE = "/run/stage3/sql-truststore.p12"
+SQL_PROPERTIES = LEGACY_NAMESPACE.sql_properties
+TRUSTSTORE = LEGACY_NAMESPACE.truststore
 # Debezium 3.7.1.Finalは既定正規表現を再コンパイルする際に
 # CASE_INSENSITIVEを失う。既定の全候補を保ち、フラグを式に埋め込む。
 SQL_LOG_SANITIZE_PATTERN = (
@@ -117,6 +120,39 @@ CDC_SETTINGS = {
 
 class StageError(ValueError):
     """資格情報や接続先を含めない固定診断。"""
+
+
+class BootstrapStatePending(StageError):
+    """初回snapshotや確定した変更を待つ間だけ発生する状態。"""
+
+
+def refuse_incomplete_topics(expected, actual, prefix, *, initialize):
+    """設定済みのtopic名と実在名だけを表示して、修復せず停止する。"""
+    expected = set(expected)
+    actual = {
+        name for name in actual if re.fullmatch(r"[A-Za-z0-9._-]{1,249}", name)
+    }
+    present_data = sorted(
+        name for name in actual if name.startswith(prefix + ".")
+    )
+    details = {
+        "expected_topics": sorted(expected),
+        "actual_topics": sorted(actual),
+        "missing_topics": sorted(expected - actual),
+        "existing_data_topics": present_data,
+        "reason": (
+            "existing_or_partial_cluster"
+            if initialize
+            else "initialization_not_requested"
+        ),
+        "next_action": (
+            "verify namespace and restore the original topics or volumes; "
+            "only initialize a separate empty cluster, with Connect stopped"
+        ),
+    }
+    raise StageError(
+        "TOPICS_INCOMPLETE_NO_REPAIR " + json.dumps(details, sort_keys=True)
+    )
 
 
 def insist(condition, code):
@@ -344,8 +380,10 @@ def connector_contract(
         "database.hostname": values["SQL_HOST"],
         "database.port": values["SQL_PORT"],
         "database.names": db,
-        "database.user": "${file:" + SQL_PROPERTIES + ":user}",
-        "database.password": "${file:" + SQL_PROPERTIES + ":password}",
+        "database.user": "${file:" + namespace.sql_properties + ":user}",
+        "database.password": "${file:"
+        + namespace.sql_properties
+        + ":password}",
         "custom.sanitize.pattern": SQL_LOG_SANITIZE_PATTERN,
         "topic.prefix": namespace.data_prefix,
         "table.include.list": ",".join(captures),
@@ -404,9 +442,9 @@ def connector_contract(
         config.update(
             {
                 "driver.hostNameInCertificate": values["SQL_CERT_HOST"],
-                "driver.trustStore": TRUSTSTORE,
+                "driver.trustStore": namespace.truststore,
                 "driver.trustStorePassword": "${file:"
-                + SQL_PROPERTIES
+                + namespace.sql_properties
                 + ":truststorePassword}",
             }
         )
@@ -524,7 +562,11 @@ def image_selection(values, environment, *, offline=None, local_poc=False):
             approved = offline[key]
             config = approved["config"]
             insist(
-                reference == local_tag(label, "oci", config),
+                reference
+                in {
+                    local_tag(label, "oci", config),
+                    local_tag(label, "oci", config, legacy_oci=True),
+                },
                 "APPROVED_OCI_TAG_MISMATCH",
             )
             selected[key] = approved
@@ -649,6 +691,96 @@ class Runtime:
             "cdc-infrastructure",
         ]
 
+    def require_fresh_compose_scope(self):
+        """既存の他プロジェクト・停止済みコンテナ・永続資源を再利用しない。"""
+        label = (
+            "label=com.docker.compose.project="
+            + self.namespace.compose_project
+        )
+        prefix = self.namespace.resource_prefix
+        for kind, flags, names in (
+            ("container", ["--all"], set()),
+            (
+                "network",
+                [],
+                {f"{prefix}_{suffix}" for suffix in ("broker", "sql_egress")},
+            ),
+            (
+                "volume",
+                [],
+                {
+                    f"{prefix}_{suffix}"
+                    for suffix in (
+                        "broker_log",
+                        "broker_secrets",
+                        "broker_config",
+                        "connect_data",
+                        "connect_logs",
+                        "connect_config",
+                    )
+                },
+            ),
+        ):
+            code, owned, _ = call(
+                [
+                    *self.docker,
+                    kind,
+                    "ls",
+                    *flags,
+                    "--quiet",
+                    "--filter",
+                    label,
+                ],
+                self.environment,
+            )
+            insist(code == 0, "CDC_BOOTSTRAP_SCOPE_UNVERIFIED")
+            insist(not owned.split(), "CDC_BOOTSTRAP_PROJECT_NOT_EMPTY")
+            if names:
+                code, observed, _ = call(
+                    [*self.docker, kind, "ls", "--format", "{{.Name}}"],
+                    self.environment,
+                )
+                insist(code == 0, "CDC_BOOTSTRAP_SCOPE_UNVERIFIED")
+                insist(
+                    names.isdisjoint(observed.splitlines()),
+                    "CDC_BOOTSTRAP_RESOURCE_ALREADY_EXISTS",
+                )
+
+    def compose_start(self, service):
+        """起動は承認済みローカルIDまたは検証済みの参照だけを使用する。"""
+        environment = self.environment.copy()
+        if self.local_poc:
+            environment.update(
+                {
+                    ENV_PREFIX + key: identity
+                    for key, identity in self.local_poc_images.items()
+                }
+            )
+        code, _, _ = call(
+            [
+                *self.compose,
+                "up",
+                "-d",
+                "--no-deps",
+                "--no-recreate",
+                "--no-build",
+                "--pull",
+                "never",
+                service,
+            ],
+            environment,
+        )
+        insist(code == 0, "CDC_BOOTSTRAP_SERVICE_START_FAILED")
+
+    def require_bootstrap_worker_absent(self):
+        """停止中の旧workerも初回構築として自動操作しない。"""
+        code, found, _ = call(
+            [*self.compose, "ps", "--all", "--quiet", CONNECT],
+            self.environment,
+        )
+        insist(code == 0, "CDC_BOOTSTRAP_CONNECT_PRESENCE_UNVERIFIED")
+        insist(not found.strip(), "CDC_BOOTSTRAP_CONNECT_ALREADY_EXISTS")
+
     def local_poc_environment(self):
         """ローカルPoC検査へサイト設定やホストの環境変数を渡さない。"""
         return {
@@ -671,6 +803,14 @@ class Runtime:
 
     def approve_local_poc(self, env_file, *, plan):
         """planで記録したHEADと両方のイメージIDからの逸脱を拒否する。"""
+        image_lock = env_file.absolute().with_name("local-poc-image-lock.json")
+        legacy_lock = env_file.absolute().with_name(
+            env_file.name + ".local-poc.json"
+        )
+        has_lock = image_lock.exists() or image_lock.is_symlink()
+        # 旧ファイルがあるときは、新規承認や上書きで置き換えない。
+        if not has_lock and (legacy_lock.exists() or legacy_lock.is_symlink()):
+            raise StageError("LOCAL_POC_IMAGE_LOCK_MIGRATION_REQUIRED")
         code, git_head, _ = call(
             ["git", "-C", str(ROOT), "rev-parse", "--verify", "HEAD^{commit}"],
             {
@@ -695,21 +835,33 @@ class Runtime:
         approval = {
             "mode": "local-poc",
             "head": git_head,
+            "site": env_file.name,
             "images": self.local_poc_images,
         }
-        receipt = env_file.absolute().with_name(
-            env_file.name + ".local-poc.json"
-        )
-        read_existing = receipt.exists() or receipt.is_symlink() or not plan
-        if read_existing:
-            insist(receipt.is_file(), "LOCAL_POC_PLAN_REQUIRED")
-            private_file(receipt, "LOCAL_POC_PLAN_REQUIRED", mode=0o600)
-            with receipt.open("rb") as stream:
+        if has_lock or not plan:
+            insist(image_lock.is_file(), "LOCAL_POC_IMAGE_LOCK_REQUIRED")
+            private_file(
+                image_lock, "LOCAL_POC_IMAGE_LOCK_REQUIRED", mode=0o600
+            )
+            with os.fdopen(
+                os.open(
+                    image_lock, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                ),
+                "rb",
+            ) as stream:
+                info = os.fstat(stream.fileno())
+                insist(
+                    stat.S_ISREG(info.st_mode)
+                    and stat.S_IMODE(info.st_mode) == 0o600
+                    and info.st_uid == os.getuid()
+                    and info.st_nlink == 1,
+                    "LOCAL_POC_IMAGE_LOCK_REQUIRED",
+                )
                 raw = stream.read(4097)
             insist(
                 len(raw) <= 4096
                 and json.loads(raw, object_pairs_hook=unique_json) == approval,
-                "LOCAL_POC_PLAN_MISMATCH",
+                "LOCAL_POC_IMAGE_LOCK_MISMATCH",
             )
         if plan:
             local_images.verify_connect(
@@ -722,8 +874,8 @@ class Runtime:
                 self.inspect_local_poc() == self.local_poc_images,
                 "LOCAL_POC_IMAGE_CHANGED",
             )
-            if not read_existing:
-                output_state(receipt, approval)
+            if not has_lock:
+                output_state(image_lock, approval)
 
     def inspect_local_poc(self):
         """定義済みのタグを実際のローカルイメージIDに解決する。"""
@@ -823,6 +975,7 @@ class Runtime:
             mounts,
             self.values,
             resource_prefix=self.namespace.resource_prefix,
+            namespace=self.namespace,
         )
         local = self.images[key]
         if self.local_poc:
@@ -895,8 +1048,8 @@ class Runtime:
                 "-s",
                 "--",
                 mode,
-                SQL_PROPERTIES,
-                TRUSTSTORE,
+                self.namespace.sql_properties,
+                self.namespace.truststore,
             ],
             self.environment,
             data=SQL_INPUT_PROBE.read_text(encoding="utf-8"),
@@ -986,7 +1139,7 @@ class Runtime:
                 ),
             }
             provider = "CONNECT_CONFIG_PROVIDERS_FILE_PARAM_ALLOWED_PATHS"
-            expected[provider] = "/run/stage3"
+            expected[provider] = names.secret_directory
         else:
             insist(service == BROKER, "CDC_NAMESPACE_SERVICE_INVALID")
             expected = {
@@ -1134,7 +1287,14 @@ class Runtime:
         return int(status), None
 
 
-def check_mounts(service, mounts, values, *, resource_prefix=RESOURCE_PREFIX):
+def check_mounts(
+    service,
+    mounts,
+    values,
+    *,
+    resource_prefix=RESOURCE_PREFIX,
+    namespace=LEGACY_NAMESPACE,
+):
     """専用ボリュームと、許可した読取専用2ファイルだけを照合する。"""
     if service == BROKER:
         expected = {
@@ -1154,13 +1314,17 @@ def check_mounts(service, mounts, values, *, resource_prefix=RESOURCE_PREFIX):
             )
             for kind in ("data", "logs", "config")
         }
-        expected[SQL_PROPERTIES] = (
+        expected[namespace.sql_properties] = (
             "bind",
             values["SQL_PROPERTIES_FILE"],
             False,
         )
         if not trust_server_certificate(values):
-            expected[TRUSTSTORE] = ("bind", values["TRUSTSTORE_FILE"], False)
+            expected[namespace.truststore] = (
+                "bind",
+                values["TRUSTSTORE_FILE"],
+                False,
+            )
     actual = {
         mount["Destination"]: (
             mount["Type"],
@@ -1263,7 +1427,10 @@ def topics(runtime, *, create):
     before = list_topics(runtime, targets)
     # 稼働履歴のあるクラスタで失ったログを初期状態に置き換えない。
     if not targets.keys() <= before:
-        insist(not before and create, "TOPICS_INCOMPLETE_NO_REPAIR")
+        if before or not create:
+            refuse_incomplete_topics(
+                targets, before, PREFIX, initialize=create
+            )
     for name, policy in targets.items():
         if name in before:
             check_topic(runtime, name, policy)
@@ -1506,7 +1673,7 @@ def validate_state(data, values, selection=None, namespace=LEGACY_NAMESPACE):
     return data
 
 
-def broker_state(runtime, selection=None):
+def broker_state(runtime, selection=None, *, allow_pending=False):
     """Connectを起動せず、brokerだけで状態実体の指紋を確認できる。"""
     identities = selected_topic_ids(
         runtime,
@@ -1523,6 +1690,8 @@ def broker_state(runtime, selection=None):
         high = re.fullmatch(re.escape(topic) + r":0:([0-9]+)\s*", output)
         insist(code == 0 and high, "DURABLE_TOPIC_END_UNVERIFIED")
         count = int(high[1])
+        if count == 0 and allow_pending:
+            raise BootstrapStatePending("DURABLE_TOPIC_STATE_PENDING")
         insist(
             count > 0 and (name != "history" or count <= LIMIT),
             "DURABLE_TOPIC_STATE_EMPTY_OR_EXCEEDS_CDC_INFRA_LIMIT",
@@ -1574,15 +1743,19 @@ def require_safe_broker_restore(runtime, saved, selection=None):
     insist(saved["broker_state"] == current, "BROKER_ARCHIVED_STATE_MISMATCH")
 
 
-def runtime_state(runtime, selection=None):
+def runtime_state(runtime, selection=None, *, allow_pending=False):
     """起動後には別途RESTで確定SQL位置とソースpartitionを確認する。"""
     values = runtime.values
-    identities, durable = broker_state(runtime, selection)
+    identities, durable = broker_state(
+        runtime, selection, allow_pending=allow_pending
+    )
     code, content = runtime.http(
         "/connectors/" + active_namespace(runtime).connector_name + "/offsets"
     )
     insist(code == 200 and type(content) is dict, "OFFSET_STATE_UNVERIFIED")
     offsets = content.get("offsets")
+    if allow_pending and type(offsets) is list and not offsets:
+        raise BootstrapStatePending("OFFSET_STATE_PENDING")
     insist(
         type(offsets) is list and len(offsets) == 1, "OFFSET_STATE_UNVERIFIED"
     )
@@ -1598,8 +1771,14 @@ def runtime_state(runtime, selection=None):
         "OFFSET_STATE_UNVERIFIED",
     )
     commit = item["offset"].get("commit_lsn")
+    snapshot = item["offset"].get("snapshot")
+    if allow_pending and (
+        (snapshot is True and (commit is None or type(commit) is str))
+        or (snapshot in (None, False) and commit is None)
+    ):
+        raise BootstrapStatePending("OFFSET_STATE_PENDING")
     insist(
-        type(commit) is str and not item["offset"].get("snapshot"),
+        type(commit) is str and not snapshot,
         "OFFSET_STATE_UNVERIFIED",
     )
     return validate_state(
@@ -1702,15 +1881,15 @@ def ensure_selected_topics(runtime, selection, *, initialize):
     if missing_foundation:
         # 一部の内部ログが失われた基盤は、初期化で修復しない。
         # 旧データの世代を新しい内部ログで上書きすることも拒否する。
-        insist(
-            missing_foundation == foundation.keys()
-            and not any(
-                name.startswith(active_namespace(runtime).data_prefix + ".")
-                for name in before
+        prefix = active_namespace(runtime).data_prefix
+        if (
+            missing_foundation != foundation.keys()
+            or before - BROKER_NATIVE
+            or not initialize
+        ):
+            refuse_incomplete_topics(
+                policy, before, prefix, initialize=initialize
             )
-            and initialize,
-            "TOPICS_INCOMPLETE_NO_REPAIR",
-        )
     for name, settings in policy.items():
         if name in before:
             check_topic(runtime, name, settings)
@@ -2096,6 +2275,115 @@ def observe_selected_cdc(runtime, selection, *, discover_schema=False):
     }
 
 
+@contextmanager
+def bootstrap_scope_lock(namespace):
+    """同じ実行ユーザーのproject・資源prefixに対する初期化を直列化する。"""
+    directory = Path.home() / ".foundation-r-cdc-bootstrap-locks"
+    insist(directory.resolve() == directory, "CDC_BOOTSTRAP_LOCK_UNSAFE")
+    directory.mkdir(mode=0o700, exist_ok=True)
+    attributes = directory.lstat()
+    insist(
+        stat.S_ISDIR(attributes.st_mode)
+        and stat.S_IMODE(attributes.st_mode) == 0o700
+        and attributes.st_uid == os.getuid(),
+        "CDC_BOOTSTRAP_LOCK_UNSAFE",
+    )
+    keys = sorted(
+        {
+            "project-" + namespace.compose_project,
+            "resource-" + namespace.resource_prefix,
+        }
+    )
+    with ExitStack() as stack:
+        for key in keys:
+            flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+            fd = os.open(directory / key, flags, 0o600)
+            stack.callback(os.close, fd)
+            info = os.fstat(fd)
+            insist(
+                stat.S_ISREG(info.st_mode)
+                and info.st_uid == os.getuid()
+                and stat.S_IMODE(info.st_mode) == 0o600
+                and info.st_nlink == 1,
+                "CDC_BOOTSTRAP_LOCK_UNSAFE",
+            )
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise StageError("CDC_BOOTSTRAP_SCOPE_BUSY") from exc
+        yield
+
+
+def require_new_state_receipt(path):
+    """作成済み・保護不足の記録先では初期化を実行しない。"""
+    insist(
+        path is not None and path.is_absolute(), "CDC_BOOTSTRAP_STATE_REQUIRED"
+    )
+    parent = path.parent
+    insist(
+        parent.resolve() == parent
+        and parent.is_dir()
+        and parent.stat().st_uid == os.getuid()
+        and parent.stat().st_mode & 0o077 == 0
+        and not path.exists()
+        and not path.is_symlink()
+        and path.name != "local-poc-image-lock.json",
+        "CDC_BOOTSTRAP_STATE_PATH_UNSAFE",
+    )
+
+
+def bootstrap_new_cdc(runtime, selection, receipt):
+    """broker、全topic、Connect、登録を順に実施する初回専用の入口。"""
+    insist(
+        not insists_auto_topic_setting(runtime.values),
+        "CDC_BOOTSTRAP_REQUIRES_TOPIC_PRECREATION",
+    )
+    require_new_state_receipt(receipt)
+    with bootstrap_scope_lock(active_namespace(runtime)):
+        runtime.require_fresh_compose_scope()
+        runtime.require_bootstrap_worker_absent()
+        runtime.require_fresh_compose_scope()
+        _bootstrap_and_record(runtime, selection, receipt)
+
+
+def _bootstrap_and_record(runtime, selection, receipt):
+    """ロックを持った新規クラスタだけを起動して継続点を保存する。"""
+    runtime.compose_start(BROKER)
+    runtime.container(BROKER, "KAFKA_IMAGE", {"broker"})
+    wait_until(lambda: broker_ready(runtime), "BROKER_NOT_READY")
+    existing = describe_selected_topics(runtime) - BROKER_NATIVE
+    if existing:
+        namespace = active_namespace(runtime)
+        layout = configured_topic_layout(selection, namespace)
+        expected = {*layout.infrastructure, *layout.data}
+        if expected - existing:
+            refuse_incomplete_topics(
+                expected, existing, namespace.data_prefix, initialize=True
+            )
+        raise StageError("CDC_BOOTSTRAP_REQUIRES_EMPTY_CLUSTER")
+    ensure_selected_topics(runtime, selection, initialize=True)
+    runtime.require_bootstrap_worker_absent()
+    runtime.compose_start(CONNECT)
+    register(runtime, create=True, selection=selection)
+    current = None
+
+    def state_is_committed():
+        nonlocal current
+        try:
+            current = runtime_state(runtime, selection, allow_pending=True)
+        except BootstrapStatePending:
+            return False
+        return True
+
+    wait_until(
+        state_is_committed,
+        "CDC_BOOTSTRAP_STATE_NOT_CAPTURED: "
+        "verify committed data changes and run capture-state; "
+        "do not rerun bootstrap",
+    )
+    output_state(receipt, current, max_bytes=512 * 1024)
+
+
 def describe_table_selection(path, selection, namespace=LEGACY_NAMESPACE):
     """秘密設定を読まず、テーブル選択が導く期待値だけを返す。"""
     expected = configured_topic_layout(selection, namespace)
@@ -2124,6 +2412,7 @@ def main():
         help="config.json を置いた設定ルート。絶対パスで指定します",
     )
     parser.add_argument("--table-config", type=Path)
+    parser.add_argument("--namespace-config", type=Path)
     parser.add_argument("--legacy-demo", action="store_true")
     parser.add_argument("--discover-isolated-db-schema", action="store_true")
     parser.add_argument("--oci-receipt", type=Path)
@@ -2143,6 +2432,7 @@ def main():
             "register",
             "check",
             "capture-state",
+            "bootstrap",
             "check-broker",
             "write-map",
         ),
@@ -2155,12 +2445,23 @@ def main():
             "FOUNDATION_R_CDC_CONFIG_HOME"
         )
         use_default_config = (
-            args.operation in {"plan", "check", "diff"}
+            args.operation
+            in {
+                "plan",
+                "check",
+                "diff",
+                "bootstrap",
+                "capture-state",
+                "check-broker",
+            }
             and args.env_file is None
             and args.table_config is None
             and not args.legacy_demo
         )
         if project_root or use_default_config:
+            insist(
+                args.namespace_config is None, "CDC_NAMESPACE_OPTION_CONFLICT"
+            )
             layout = resolve_layout(
                 home=Path.home(),
                 uid=os.getuid(),
@@ -2174,6 +2475,7 @@ def main():
                     "check",
                     "diff",
                     "capture-state",
+                    "bootstrap",
                     "check-broker",
                     "topics",
                     "register",
@@ -2206,6 +2508,14 @@ def main():
                 args.env_file = operator.env_file
             if args.table_config is None:
                 args.table_config = operator.table_config
+        elif args.namespace_config is not None:
+            insist(
+                args.namespace_config.is_absolute()
+                and args.table_config is not None
+                and not args.legacy_demo,
+                "CDC_NAMESPACE_REQUIRES_EXPLICIT_TABLE_CONFIG",
+            )
+            namespace = load_namespace_config(args.namespace_config)
         discover_schema = args.discover_isolated_db_schema
         insist(
             not args.update_existing
@@ -2244,7 +2554,13 @@ def main():
             )
             path = args.table_config.absolute()
             selection = load_table_config(path)
-            print(json.dumps(describe_table_selection(path, selection)))
+            print(
+                json.dumps(
+                    describe_table_selection(
+                        path, selection, namespace or DEFAULT_NAMESPACE
+                    )
+                )
+            )
             return 0
         insist(args.env_file is not None, "CDC_ENV_FILE_REQUIRED")
         insist(
@@ -2264,6 +2580,7 @@ def main():
                     "register",
                     "diff",
                     "capture-state",
+                    "bootstrap",
                     "check-broker",
                 }
                 and (
@@ -2274,7 +2591,7 @@ def main():
                 and (
                     args.state_receipt is None
                     or args.operation
-                    in {"check", "capture-state", "check-broker"}
+                    in {"check", "capture-state", "check-broker", "bootstrap"}
                 ),
                 "CDC_TABLE_CONFIG_OPTIONS_UNSUPPORTED",
             )
@@ -2323,21 +2640,31 @@ def main():
                     },
                     "CDC_NAMESPACE_REQUIRES_SEPARATE_RESOURCES",
                 )
-            for key in ("SQL_PROPERTIES_FILE", "TRUSTSTORE_FILE"):
-                if key not in values:
-                    continue
-                secret = Path(values[key])
-                insist(
-                    secret.is_absolute()
-                    and ".." not in secret.parts
-                    and secret != layout.secrets
-                    and secret.is_relative_to(layout.secrets),
-                    "CDC_CONFIG_ROOT_SECRET_OUTSIDE_STANDARD_ROOT",
-                )
+            if operator is not None:
+                for key in ("SQL_PROPERTIES_FILE", "TRUSTSTORE_FILE"):
+                    if key not in values:
+                        continue
+                    secret = Path(values[key])
+                    insist(
+                        secret.is_absolute()
+                        and ".." not in secret.parts
+                        and secret != layout.secrets
+                        and secret.is_relative_to(layout.secrets),
+                        "CDC_CONFIG_ROOT_SECRET_OUTSIDE_STANDARD_ROOT",
+                    )
             insist(
                 values["SQL_HOST"].casefold().rstrip(".")
                 != namespace.broker_alias.casefold(),
                 "CDC_NAMESPACE_SQL_ALIAS_CONFLICT",
+            )
+        if args.operation == "bootstrap":
+            insist(
+                selection is not None
+                and namespace is not None
+                and namespace.effective_sha256
+                != LEGACY_NAMESPACE.effective_sha256
+                and not args.initialize,
+                "CDC_BOOTSTRAP_REQUIRES_NEW_EXPLICIT_NAMESPACE",
             )
         if selection is not None:
             insist(
@@ -2380,6 +2707,7 @@ def main():
                     "check",
                     "diff",
                     "capture-state",
+                    "bootstrap",
                     "check-broker",
                 },
                 "LOCAL_POC_OPERATION_UNSUPPORTED",
@@ -2392,6 +2720,16 @@ def main():
             runtime.approve_local_poc(
                 args.env_file, plan=args.operation == "plan"
             )
+        if args.operation == "bootstrap":
+            if offline is not None:
+                runtime.preflight_local()
+            bootstrap_new_cdc(runtime, selection, args.state_receipt)
+            print(
+                json.dumps(
+                    {"cdc_infra_operation": "bootstrap", "result": "ok"}
+                )
+            )
+            return 0
         if (
             selection is not None
             and args.state_receipt is None
@@ -2425,7 +2763,9 @@ def main():
                 result.update(
                     {
                         "compose_start_performed": False,
-                        "operator_config_sha256": operator.sha256,
+                        "operator_config_sha256": operator.sha256
+                        if operator
+                        else None,
                         "namespace_config_sha256": namespace.sha256,
                         "effective_namespace_sha256": identity,
                         "compose_project": namespace.compose_project,

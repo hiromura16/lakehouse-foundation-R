@@ -28,7 +28,7 @@ test ! -e /kafka/connect/debezium-connector-oracle
 test ! -e /kafka/external_libs/apicurio
 found=$(find /kafka -iname '*apicurio*' -o -iname '*debezium*oracle*')
 test -z "$found"
-test "$(command -v java)" = /opt/stage3-java/bin/java
+test "$(command -v java)" = /opt/connect-java/bin/java
 exec java -version
 """
 

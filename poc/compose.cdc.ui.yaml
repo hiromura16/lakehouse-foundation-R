@@ -13,7 +13,7 @@ services:
       AUTH_TYPE: LOGIN_FORM
       SPRING_CONFIG_ADDITIONAL_LOCATION: file:/run/cdc-ui/auth.properties
       KAFKA_CLUSTERS_0_NAME: Foundation R CDC
-      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: stage3-broker:9092
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: "${CDC_UI_BROKER_BOOTSTRAP:-cdc-broker:9092}"
       KAFKA_CLUSTERS_0_READONLY: 'false'
       DYNAMIC_CONFIG_ENABLED: 'false'
       MCP_ENABLED: 'false'
@@ -102,5 +102,5 @@ networks:
     driver_opts:
       com.docker.network.bridge.gateway_mode_ipv4: nat
   r_cdc_broker:
-    name: foundation-r-cdc-stage3_broker
+    name: ${CDC_UI_BROKER_NETWORK:-foundation-r-cdc_broker}
     external: true

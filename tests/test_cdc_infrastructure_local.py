@@ -205,7 +205,7 @@ class LocalCliTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.env = Path(temporary.name).resolve() / "site.env"
-        self.receipt = self.env.with_name("site.env.local-poc.json")
+        self.receipt = self.env.with_name("local-poc-image-lock.json")
         self.ids = dict(IDS)
 
     def run_cli(self, operation, *options, expected=0, head=HEAD):
@@ -244,7 +244,7 @@ class LocalCliTest(unittest.TestCase):
             "topics", "--local-poc", "--initialize", expected=1
         )
         self.assertEqual(
-            (error, probe, topics), ("LOCAL_POC_PLAN_REQUIRED\n", 0, 0)
+            (error, probe, topics), ("LOCAL_POC_IMAGE_LOCK_REQUIRED\n", 0, 0)
         )
         self.assertEqual(self.run_cli("plan", "--local-poc"), ("", 1, 0))
         self.assertEqual(self.receipt.stat().st_mode & 0o777, 0o600)
@@ -255,12 +255,35 @@ class LocalCliTest(unittest.TestCase):
         self.ids["KAFKA_IMAGE"] = "sha256:" + "d" * 64
         self.assertEqual(
             self.run_cli("topics", "--local-poc", "--initialize", expected=1),
-            ("LOCAL_POC_PLAN_MISMATCH\n", 0, 0),
+            ("LOCAL_POC_IMAGE_LOCK_MISMATCH\n", 0, 0),
         )
         self.assertEqual(
             self.run_cli("plan", "--local-poc", expected=1),
-            ("LOCAL_POC_PLAN_MISMATCH\n", 0, 0),
+            ("LOCAL_POC_IMAGE_LOCK_MISMATCH\n", 0, 0),
         )
+
+    def test_old_lock_blocks_new_approval(self):
+        """旧記録を自動上書き・削除・再承認しない。"""
+        legacy = self.env.with_name("site.env.local-poc.json")
+        legacy.write_text("{}")
+        legacy.chmod(0o600)
+        self.assertEqual(
+            self.run_cli("plan", "--local-poc", expected=1),
+            ("LOCAL_POC_IMAGE_LOCK_MIGRATION_REQUIRED\n", 0, 0),
+        )
+        self.assertEqual(legacy.read_text(), "{}")
+        self.assertFalse(self.receipt.exists())
+
+    def test_image_lock_cannot_authorize_another_site_in_directory(self):
+        """固定basenameでも、異なるenvを同じ承認として扱わない。"""
+        self.assertEqual(self.run_cli("plan", "--local-poc"), ("", 1, 0))
+        previous = self.receipt.read_bytes()
+        self.env = self.env.with_name("another-site.env")
+        self.assertEqual(
+            self.run_cli("plan", "--local-poc", expected=1),
+            ("LOCAL_POC_IMAGE_LOCK_MISMATCH\n", 0, 0),
+        )
+        self.assertEqual(self.receipt.read_bytes(), previous)
 
     def test_register_and_check_cannot_switch_modes(self):
         """後続入口でフラグを外したり、ローカルplanを飛ばしたりできない。"""
@@ -272,7 +295,7 @@ class LocalCliTest(unittest.TestCase):
                     operation, "--local-poc", expected=1
                 )
                 self.assertEqual(
-                    without_plan, ("LOCAL_POC_PLAN_REQUIRED\n", 0, 0)
+                    without_plan, ("LOCAL_POC_IMAGE_LOCK_REQUIRED\n", 0, 0)
                 )
 
     def test_existing_digest_and_oci_paths_take_precedence(self):

@@ -549,7 +549,7 @@ case "${!#}" in
   *) exit 23 ;;
 esac
 printf -v digits '%064d' 0
-ref="foundation-r-cdc-stage3-$kind:oci-${digits//0/$config}"
+ref="foundation-r-cdc-$kind:oci-${digits//0/$config}"
 [[ "${!#}" == "$ref" || "${!#}" == "reference=$ref" ]]
 tag="$RUNNER_TEMP/$kind.alias"
 case "$4" in

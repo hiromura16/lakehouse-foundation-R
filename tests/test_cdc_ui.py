@@ -61,18 +61,18 @@ class PrivateCredentialsTest(unittest.TestCase):
             {
                 "LAKEHOUSE_BIND_IP": "0.0.0.0",
                 "NO_PROXY": "first.example, localhost",
-                "no_proxy": "second.example,stage3-broker",
+                "no_proxy": "second.example,cdc-broker",
             },
         )
         self.assertEqual(env["LAKEHOUSE_BIND_IP"], "0.0.0.0")
         self.assertEqual(env["CDC_UI_PORT"], "18513")
         self.assertEqual(
             env["CDC_UI_NO_PROXY"],
-            "first.example, localhost,127.0.0.1,stage3-broker,cdc-ui",
+            "first.example, localhost,127.0.0.1,cdc-broker,cdc-ui",
         )
         self.assertEqual(
             env["CDC_UI_NO_PROXY_LOWER"],
-            "second.example,stage3-broker,localhost,127.0.0.1,cdc-ui",
+            "second.example,cdc-broker,localhost,127.0.0.1,cdc-ui",
         )
         self.assertNotIn(
             self.credential.read_text().splitlines()[1].split("=", 1)[1],
@@ -255,7 +255,10 @@ class OverlayTest(unittest.TestCase):
         networks = configured["networks"]
         self.assertEqual(
             networks["r_cdc_broker"],
-            {"external": True, "name": "foundation-r-cdc-stage3_broker"},
+            {
+                "external": True,
+                "name": "${CDC_UI_BROKER_NETWORK:-foundation-r-cdc_broker}",
+            },
         )
         self.assertIs(networks["ui_edge"]["internal"], True)
         self.assertNotIn("internal", networks["ui_ingress"])
@@ -289,7 +292,8 @@ class OverlayTest(unittest.TestCase):
         )
         self.assertEqual(settings["KAFKA_CLUSTERS_0_READONLY"], "false")
         self.assertEqual(
-            settings["KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS"], "stage3-broker:9092"
+            settings["KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS"],
+            "${CDC_UI_BROKER_BOOTSTRAP:-cdc-broker:9092}",
         )
         self.assertNotIn("SPRING_SECURITY_USER_PASSWORD", settings)
         # Springの環境変数名はハイフンを除去してマッピングされる。

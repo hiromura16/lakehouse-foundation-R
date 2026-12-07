@@ -1,5 +1,5 @@
 # 専用ファイル。通常のComposeとは重ねず、cdc-infrastructureを明示したときだけ起動。
-name: ${CDC_INFRA_COMPOSE_PROJECT:-foundation-r-cdc-poc}
+name: ${CDC_INFRA_COMPOSE_PROJECT:-foundation-r-cdc}
 services:
   cdc-infrastructure-broker:
     profiles: [cdc-infrastructure]
@@ -16,11 +16,11 @@ services:
       KAFKA_NODE_ID: "${CDC_INFRA_NODE_ID:-31}"
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: BROKER://:${CDC_INFRA_BROKER_PORT:-9092},CONTROLLER://:${CDC_INFRA_CONTROLLER_PORT:-9093}
-      KAFKA_ADVERTISED_LISTENERS: BROKER://${CDC_INFRA_BROKER_ALIAS:-stage3-broker}:${CDC_INFRA_BROKER_PORT:-9092}
+      KAFKA_ADVERTISED_LISTENERS: BROKER://${CDC_INFRA_BROKER_ALIAS:-cdc-broker}:${CDC_INFRA_BROKER_PORT:-9092}
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: BROKER:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: BROKER
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_CONTROLLER_QUORUM_VOTERS: ${CDC_INFRA_NODE_ID:-31}@${CDC_INFRA_BROKER_ALIAS:-stage3-broker}:${CDC_INFRA_CONTROLLER_PORT:-9093}
+      KAFKA_CONTROLLER_QUORUM_VOTERS: ${CDC_INFRA_NODE_ID:-31}@${CDC_INFRA_BROKER_ALIAS:-cdc-broker}:${CDC_INFRA_CONTROLLER_PORT:-9093}
       KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
       KAFKA_DELETE_TOPIC_ENABLE: 'false'
@@ -36,7 +36,7 @@ services:
     networks:
       broker:
         # 登録済みConnectorとKRaftの接続先は名称移行後も保持する。
-        aliases: ["${CDC_INFRA_BROKER_ALIAS:-stage3-broker}"]
+        aliases: ["${CDC_INFRA_BROKER_ALIAS:-cdc-broker}"]
     logging:
       driver: json-file
       options: {max-size: "${CDC_INFRA_LOG_SIZE_MIB:-10}m", max-file: "${CDC_INFRA_LOG_FILES:-3}"}
@@ -52,11 +52,11 @@ services:
     mem_limit: "${CDC_INFRA_CONNECT_MEMORY_MIB:-2048}m"
     depends_on: [cdc-infrastructure-broker]
     environment:
-      BOOTSTRAP_SERVERS: ${CDC_INFRA_BROKER_ALIAS:-stage3-broker}:${CDC_INFRA_BROKER_PORT:-9092}
-      GROUP_ID: ${CDC_INFRA_CONNECT_GROUP:-foundation-r-cdc-stage3-connect}
-      CONFIG_STORAGE_TOPIC: ${CDC_INFRA_CONFIG_TOPIC:-foundation-r-cdc-stage3-connect-config}
-      OFFSET_STORAGE_TOPIC: ${CDC_INFRA_OFFSET_TOPIC:-foundation-r-cdc-stage3-connect-offset}
-      STATUS_STORAGE_TOPIC: ${CDC_INFRA_STATUS_TOPIC:-foundation-r-cdc-stage3-connect-status}
+      BOOTSTRAP_SERVERS: ${CDC_INFRA_BROKER_ALIAS:-cdc-broker}:${CDC_INFRA_BROKER_PORT:-9092}
+      GROUP_ID: ${CDC_INFRA_CONNECT_GROUP:-foundation-r-cdc-connect}
+      CONFIG_STORAGE_TOPIC: ${CDC_INFRA_CONFIG_TOPIC:-foundation-r-cdc-connect-config}
+      OFFSET_STORAGE_TOPIC: ${CDC_INFRA_OFFSET_TOPIC:-foundation-r-cdc-connect-offset}
+      STATUS_STORAGE_TOPIC: ${CDC_INFRA_STATUS_TOPIC:-foundation-r-cdc-connect-status}
       CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: '1'
       CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: '1'
       CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: '1'
@@ -66,7 +66,7 @@ services:
       ADVERTISED_HOST_NAME: localhost
       CONNECT_CONFIG_PROVIDERS: file
       CONNECT_CONFIG_PROVIDERS_FILE_CLASS: org.apache.kafka.common.config.provider.FileConfigProvider
-      CONNECT_CONFIG_PROVIDERS_FILE_PARAM_ALLOWED_PATHS: /run/stage3
+      CONNECT_CONFIG_PROVIDERS_FILE_PARAM_ALLOWED_PATHS: ${CDC_INFRA_SECRET_DIRECTORY:-/run/foundation-cdc}
       CONNECT_TOPIC_CREATION_ENABLE: ${CDC_INFRA_CONNECT_TOPIC_CREATION_ENABLE:-false}
       KAFKA_HEAP_OPTS: -Xms${CDC_INFRA_CONNECT_HEAP_MIN_MIB:-512}m -Xmx${CDC_INFRA_CONNECT_HEAP_MAX_MIB:-1024}m
     volumes:
@@ -75,7 +75,7 @@ services:
       - connect_config:/kafka/config
       - type: bind
         source: "${CDC_INFRA_SQL_PROPERTIES_FILE:?set the private CDC Infrastructure SQL properties file}"
-        target: /run/stage3/sql.properties
+        target: ${CDC_INFRA_SECRET_DIRECTORY:-/run/foundation-cdc}/sql.properties
         read_only: true
         bind:
           create_host_path: false
@@ -85,20 +85,20 @@ services:
       options: {max-size: "${CDC_INFRA_LOG_SIZE_MIB:-10}m", max-file: "${CDC_INFRA_LOG_FILES:-3}"}
 volumes:
   broker_log:
-    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc-stage3}_broker_log
+    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc}_broker_log
   broker_secrets:
-    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc-stage3}_broker_secrets
+    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc}_broker_secrets
   broker_config:
-    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc-stage3}_broker_config
+    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc}_broker_config
   connect_data:
-    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc-stage3}_connect_data
+    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc}_connect_data
   connect_logs:
-    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc-stage3}_connect_logs
+    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc}_connect_logs
   connect_config:
-    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc-stage3}_connect_config
+    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc}_connect_config
 networks:
   broker:
-    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc-stage3}_broker
+    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc}_broker
     internal: true
   sql_egress:
-    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc-stage3}_sql_egress
+    name: ${CDC_INFRA_RESOURCE_PREFIX:-foundation-r-cdc}_sql_egress

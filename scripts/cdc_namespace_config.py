@@ -73,7 +73,9 @@ INTEGER_RANGES = {
     "data_retention_bytes": (-1, 9223372036854775807),
     **dict.fromkeys(TUNING_KEYS, (1, 2147483647)),
 }
-OPTIONAL_KEYS = frozenset({"broker_alias", "resource_prefix", *INTEGER_RANGES})
+OPTIONAL_KEYS = frozenset(
+    {"broker_alias", "resource_prefix", "legacy_secret_paths", *INTEGER_RANGES}
+)
 
 
 class NamespaceConfigError(ValueError):
@@ -134,7 +136,25 @@ class NamespaceConfig:
     connect_heap_max_mib: int
     log_size_mib: int
     log_files: int
+    legacy_secret_paths: bool = True
     sha256: str | None = None
+
+    @property
+    def secret_directory(self) -> str:
+        """既存 Connector に保存された FileConfigProvider 参照を維持する。"""
+        return (
+            "/run/stage3"
+            if self.legacy_secret_paths
+            else "/run/foundation-cdc"
+        )
+
+    @property
+    def sql_properties(self) -> str:
+        return self.secret_directory + "/sql.properties"
+
+    @property
+    def truststore(self) -> str:
+        return self.secret_directory + "/sql-truststore.p12"
 
     @property
     def bootstrap(self) -> str:
@@ -228,6 +248,7 @@ def namespace_environment(namespace: NamespaceConfig) -> dict[str, str]:
         "CDC_INFRA_CONTROLLER_PORT": str(namespace.controller_port),
         "CDC_INFRA_CONNECT_REST_PORT": str(namespace.connect_rest_port),
         "CDC_INFRA_NODE_ID": str(namespace.node_id),
+        "CDC_INFRA_SECRET_DIRECTORY": namespace.secret_directory,
         "CDC_INFRA_CONNECT_GROUP": namespace.connect_group,
         "CDC_INFRA_CONFIG_TOPIC": namespace.config_topic,
         "CDC_INFRA_OFFSET_TOPIC": namespace.offset_topic,
@@ -299,6 +320,9 @@ def parse_namespace_config(data: bytes) -> NamespaceConfig:
             raise NamespaceConfigError("CDC_NAMESPACE_HEAP_OUTSIDE_MEMORY")
     if integers["broker_port"] == integers["controller_port"]:
         raise NamespaceConfigError("CDC_NAMESPACE_BROKER_PORT_COLLISION")
+    legacy_paths = values.get("legacy_secret_paths", True)
+    if type(legacy_paths) is not bool:
+        raise NamespaceConfigError("CDC_NAMESPACE_INVALID_SECRET_PATH_MODE")
     config = NamespaceConfig(
         compose_project=_checked(
             values["compose_project"],
@@ -337,6 +361,7 @@ def parse_namespace_config(data: bytes) -> NamespaceConfig:
             "CDC_NAMESPACE_INVALID_RESOURCE_PREFIX",
         ),
         **integers,
+        legacy_secret_paths=legacy_paths,
         sha256=hashlib.sha256(data).hexdigest(),
     )
     if config.data_prefix.startswith("__"):

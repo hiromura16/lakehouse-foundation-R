@@ -21,11 +21,11 @@ RUN set -eux; \
     test -d /kafka/connect/debezium-connector-sqlserver; \
     rm -rf /kafka/connect/debezium-connector-oracle /kafka/external_libs/apicurio
 USER kafka
-COPY --from=jre /opt/java/openjdk /opt/stage3-java
-ENV JAVA_HOME=/opt/stage3-java JAVA_VERSION=jdk-21.0.13.1+2 PATH=/opt/stage3-java/bin:${PATH}
+COPY --from=jre /opt/java/openjdk /opt/connect-java
+ENV JAVA_HOME=/opt/connect-java JAVA_VERSION=jdk-21.0.13.1+2 PATH=/opt/connect-java/bin:${PATH}
 RUN --network=none --mount=type=bind,source=verify-fedora-rpms.sh,target=/tmp/verify-fedora-rpms.sh \
     --mount=type=bind,source=fedora-rpms.lock,target=/tmp/fedora-rpms.lock \
     sh /tmp/verify-fedora-rpms.sh check /tmp/fedora-rpms.lock \
     && test "$(id -un)" = kafka \
-    && test "$(command -v java)" = /opt/stage3-java/bin/java \
+    && test "$(command -v java)" = /opt/connect-java/bin/java \
     && java -version

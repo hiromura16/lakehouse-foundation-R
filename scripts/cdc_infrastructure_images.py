@@ -18,7 +18,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "infra" / "cdc-infrastructure"
 # 既存の配布済みOCIイメージ別名とKafka/Composeの永続識別子は変更しない。
-CDC_INFRA_NAMESPACE = "foundation-r-cdc-stage3"
+CDC_INFRA_NAMESPACE = "foundation-r-cdc"
+LEGACY_OCI_ALIAS_PREFIX = "foundation-r-cdc-stage3"
 CDC_INFRA_PROJECT = "foundation-r-cdc-poc"
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 MAX_JSON = 4 * 1024 * 1024
@@ -479,11 +480,14 @@ def verify_archive(
     return expected_sha, ident, config_record["digest"]
 
 
-def local_tag(kind, mode, config=None):
+def local_tag(kind, mode, config=None, *, legacy_oci=False):
     """同じ固定namespaceをbuild・起動・照合に共用する。"""
     if kind not in {"kafka", "connect"}:
         raise ImageError("INVALID_LOCAL_IMAGE_KIND")
-    alias = f"{CDC_INFRA_NAMESPACE}-{kind}"
+    if legacy_oci and mode != "oci":
+        raise ImageError("INVALID_LOCAL_IMAGE_MODE")
+    prefix = LEGACY_OCI_ALIAS_PREFIX if legacy_oci else CDC_INFRA_NAMESPACE
+    alias = f"{prefix}-{kind}"
     if mode == "archive" and config is None:
         return alias + ":archive"
     if mode not in {"ci", "oci"} or config is None:
