@@ -52,27 +52,132 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  isolated:
+  transport-ready:
+    # 管理者本人が起こしたイベントだけを対象にする。履歴上のactor、再実行者、
+    # PR作成者を別々に確認し、同一リポジトリのbotや第三者作成ブランチも許可しない。
     if: >-
       github.repository == 'hiromura16/lakehouse-foundation-R' &&
-      (github.event_name != 'pull_request' ||
-       github.event.pull_request.head.repo.full_name == github.repository) &&
-      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
-    # PRで表追加を確認するときは、更新前に cdc-namespace ラベルを付ける。
-    name: isolated (${{ inputs.suite || (contains(github.event.pull_request.labels.*.name, 'cdc-namespace') && 'namespace') || 'smoke' }})
+      github.repository_owner == 'hiromura16' &&
+      github.actor == 'hiromura16' &&
+      github.triggering_actor == 'hiromura16' &&
+      ((github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == 'hiromura16' &&
+        github.event.pull_request.base.ref == 'main') ||
+       ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+        github.ref == 'refs/heads/main'))
     runs-on: ubuntu-26.04
-    # 自動実行は短いスモークを使い、明示的に選んだ試験にだけ時間を追加する。
-    timeout-minutes: >-
-      ${{ startsWith(inputs.suite, 'full-') && 60 ||
-      (inputs.suite == 'namespace' || contains(github.event.pull_request.labels.*.name, 'cdc-namespace')) && 25 || 15 }}
+    timeout-minutes: 5
+    outputs:
+      attempt: ${{ steps.ready.outputs.attempt }}
+    steps:
+      - name: OCI転送設定の有無だけを確認
+        id: ready
+        shell: bash
+        env:
+          CDC_INFRA_OCI_AGE_RECIPIENT: ${{ vars.CDC_INFRA_OCI_AGE_RECIPIENT }}
+          CDC_INFRA_OCI_AGE_IDENTITY: ${{ secrets.CDC_INFRA_OCI_AGE_IDENTITY }}
+        run: |
+          set +x
+          if [[ ! "$CDC_INFRA_OCI_AGE_RECIPIENT" =~ ^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$ ||
+            ! "$CDC_INFRA_OCI_AGE_IDENTITY" =~ ^AGE-SECRET-KEY-1[023456789ACDEFGHJKLMNPQRSTUVWXYZ]{58}$ ]]; then
+            echo CDC_INFRA_AGE_CONFIGURATION_REQUIRED >&2
+            exit 1
+          fi
+          unset CDC_INFRA_OCI_AGE_IDENTITY
+          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]] || exit 1
+          printf 'attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  build-oci:
+    if: needs.transport-ready.outputs.attempt == github.run_attempt
+    needs: transport-ready
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      handoff-sha256: ${{ steps.seal.outputs.handoff_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-pinned-uv
-      - name: 不変入力、OCIアーカイブと実JVMを確認
+      - name: 固定ageを確認
+        shell: bash
+        run: bash tests/integration/sqlserver/cdc_infrastructure_age.sh
+      - name: 公開鍵の構成を確認
+        shell: bash
+        env:
+          CDC_INFRA_OCI_AGE_RECIPIENT: ${{ vars.CDC_INFRA_OCI_AGE_RECIPIENT }}
+        run: |
+          [[ "$CDC_INFRA_OCI_AGE_RECIPIENT" =~ ^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$ ]] \
+            || { echo CDC_INFRA_AGE_RECIPIENT_REQUIRED >&2; exit 1; }
+      - name: 不変入力からOCIを1回ビルドし実イメージを確認
         shell: bash
         run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
+      - name: OCIをCI用公開鍵に暗号化
+        id: seal
+        shell: bash
+        env:
+          CDC_INFRA_OCI_AGE_RECIPIENT: ${{ vars.CDC_INFRA_OCI_AGE_RECIPIENT }}
+        run: bash tests/integration/sqlserver/cdc_infrastructure_transport.sh seal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        id: upload
+        with:
+          name: cdc-oci-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cdc-oci-${{ github.run_id }}-${{ github.run_attempt }}.tar.age
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: false
+      - name: builder専用の平文OCIとローカル暗号文を破棄
+        if: always()
+        shell: bash
+        run: |
+          python3 -m tests.integration.sqlserver.cdc_infrastructure_handoff cleanup
+
+  security-gate:
+    if: needs.transport-ready.outputs.attempt == github.run_attempt
+    needs: [transport-ready, build-oci]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 固定ageを確認
+        shell: bash
+        run: bash tests/integration/sqlserver/cdc_infrastructure_age.sh
+      - name: 同じ実行の成果物IDと復号先を確認
+        shell: bash
+        env:
+          CDC_INFRA_ARTIFACT_ID: ${{ needs.build-oci.outputs.artifact-id }}
+          CDC_INFRA_HANDOFF_SHA256: ${{ needs.build-oci.outputs.handoff-sha256 }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          [[ "$CDC_INFRA_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$CDC_INFRA_HANDOFF_SHA256" =~ ^sha256:[a-f0-9]{64}$ ]]
+          ciphertext=$(mktemp -d "$RUNNER_TEMP/cdc-infrastructure-cipher.XXXXXXXX")
+          archives=$(mktemp -d "$RUNNER_TEMP/cdc-infrastructure-oci.XXXXXXXX")
+          printf 'CDC_INFRA_CIPHERTEXT_DIR=%s\nCDC_INFRA_ARCHIVES_DIR=%s\n' \
+            "$ciphertext" "$archives" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          artifact-ids: ${{ needs.build-oci.outputs.artifact-id }}
+          path: ${{ env.CDC_INFRA_CIPHERTEXT_DIR }}
+          digest-mismatch: error
+      - name: CI専用鍵で同じ試行の暗号化ファイルを開く
+        shell: bash
+        env:
+          CDC_INFRA_OCI_AGE_RECIPIENT: ${{ vars.CDC_INFRA_OCI_AGE_RECIPIENT }}
+          CDC_INFRA_OCI_AGE_IDENTITY: ${{ secrets.CDC_INFRA_OCI_AGE_IDENTITY }}
+        run: bash tests/integration/sqlserver/cdc_infrastructure_transport.sh decrypt
+      - name: アーカイブのSHA、manifest、config、実イメージIDを照合して読み込む
+        shell: bash
+        env:
+          CDC_INFRA_HANDOFF_SHA256: ${{ needs.build-oci.outputs.handoff-sha256 }}
+        run: |
+          python3 -m tests.integration.sqlserver.cdc_infrastructure_handoff \
+            consume "$CDC_INFRA_ARCHIVES_DIR"
       - name: SHA-256固定のTrivyとFedora補完で実行イメージを照合
         timeout-minutes: 10
         shell: bash
@@ -101,6 +206,60 @@ jobs:
             "CDC_TRIVY=$tool/trivy" \
             python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate
 
+      - name: 専用一時領域の復号済みOCIと暗号文を破棄
+        if: always()
+        shell: bash
+        run: |
+          python3 -m tests.integration.sqlserver.cdc_infrastructure_handoff cleanup
+
+  functional-cdc:
+    if: needs.transport-ready.outputs.attempt == github.run_attempt
+    needs: [transport-ready, build-oci]
+    runs-on: ubuntu-26.04
+    # 短い既定の受入と明示的な完全受入は区別する。転送・再照合の時間を含む。
+    timeout-minutes: >-
+      ${{ startsWith(inputs.suite, 'full-') && 60 ||
+      (inputs.suite == 'namespace' || contains(github.event.pull_request.labels.*.name, 'cdc-namespace')) && 30 || 20 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 固定ageを確認
+        shell: bash
+        run: bash tests/integration/sqlserver/cdc_infrastructure_age.sh
+      - name: 同じ実行の成果物IDと復号先を確認
+        shell: bash
+        env:
+          CDC_INFRA_ARTIFACT_ID: ${{ needs.build-oci.outputs.artifact-id }}
+          CDC_INFRA_HANDOFF_SHA256: ${{ needs.build-oci.outputs.handoff-sha256 }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          [[ "$CDC_INFRA_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$CDC_INFRA_HANDOFF_SHA256" =~ ^sha256:[a-f0-9]{64}$ ]]
+          ciphertext=$(mktemp -d "$RUNNER_TEMP/cdc-infrastructure-cipher.XXXXXXXX")
+          archives=$(mktemp -d "$RUNNER_TEMP/cdc-infrastructure-oci.XXXXXXXX")
+          printf 'CDC_INFRA_CIPHERTEXT_DIR=%s\nCDC_INFRA_ARCHIVES_DIR=%s\n' \
+            "$ciphertext" "$archives" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          artifact-ids: ${{ needs.build-oci.outputs.artifact-id }}
+          path: ${{ env.CDC_INFRA_CIPHERTEXT_DIR }}
+          digest-mismatch: error
+      - name: CI専用鍵で同じ試行の暗号化ファイルを開く
+        shell: bash
+        env:
+          CDC_INFRA_OCI_AGE_RECIPIENT: ${{ vars.CDC_INFRA_OCI_AGE_RECIPIENT }}
+          CDC_INFRA_OCI_AGE_IDENTITY: ${{ secrets.CDC_INFRA_OCI_AGE_IDENTITY }}
+        run: bash tests/integration/sqlserver/cdc_infrastructure_transport.sh decrypt
+      - name: アーカイブのSHA、manifest、config、実イメージIDを照合して読み込む
+        shell: bash
+        env:
+          CDC_INFRA_HANDOFF_SHA256: ${{ needs.build-oci.outputs.handoff-sha256 }}
+        run: |
+          python3 -m tests.integration.sqlserver.cdc_infrastructure_handoff \
+            consume "$CDC_INFRA_ARCHIVES_DIR"
+      - uses: ./.github/actions/setup-pinned-uv
       - name: SQL ServerからKafkaまでの受入を実行
         shell: bash
         env:
@@ -125,20 +284,25 @@ jobs:
           # 確認のみ。想定外のリソースをこちらから削除しない。
           require_clean_scope() {
             local rows
-            local project=label=com.docker.compose.project=foundation-r-cdc-poc
-            local prefix=foundation-r-cdc-stage3_
-            for kind in network volume; do
-              rows=$(docker --context default "$kind" ls -q --filter "$project") || return 1
+            local project prefix kind
+            for project in foundation-r-cdc foundation-r-cdc-poc; do
+              for kind in container network volume; do
+                rows=$(docker --context default "$kind" ls -q \
+                  --filter "label=com.docker.compose.project=$project") || return 1
+                [[ -z "$rows" ]] || return 1
+              done
+              rows=$(docker --context default container ls -aq \
+                --filter "label=com.docker.compose.project=$project") || return 1
               [[ -z "$rows" ]] || return 1
             done
             rows=$(docker --context default container ls -aq \
               --filter name=foundation-r-sqlserver-) || return 1
             [[ -z "$rows" ]] || return 1
-            rows=$(docker --context default container ls -aq --filter "$project") || return 1
-            [[ -z "$rows" ]] || return 1
-            for kind in network volume; do
-              rows=$(docker --context default "$kind" ls -q --filter "name=$prefix") || return 1
-              [[ -z "$rows" ]] || return 1
+            for prefix in foundation-r-cdc_ foundation-r-cdc-stage3_; do
+              for kind in network volume; do
+                rows=$(docker --context default "$kind" ls -q --filter "name=$prefix") || return 1
+                [[ -z "$rows" ]] || return 1
+              done
             done
             rows=$(docker --context default volume ls -q --filter name=foundation-r-sqlserver-) || return 1
             [[ -z "$rows" ]] || return 1
@@ -225,3 +389,34 @@ jobs:
             exit 1
           fi
           printf 'CDC_INFRA_MODE_COMPLETE=%s\n' "$mode"
+
+      - name: 専用一時領域の復号済みOCIと暗号文を破棄
+        if: always()
+        shell: bash
+        run: |
+          python3 -m tests.integration.sqlserver.cdc_infrastructure_handoff cleanup
+
+  isolated:
+    # 既存のチェック名を維持する。合成試験が通っても検査失敗時は成功にしない。
+    name: isolated (${{ inputs.suite || (contains(github.event.pull_request.labels.*.name, 'cdc-namespace') && 'namespace') || 'smoke' }})
+    if: always()
+    needs: [transport-ready, build-oci, security-gate, functional-cdc]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: ビルド、セキュリティ、機能の全ての成功を要求
+        shell: bash
+        env:
+          CDC_TRANSPORT_RESULT: ${{ needs.transport-ready.result }}
+          CDC_BUILD_RESULT: ${{ needs.build-oci.result }}
+          CDC_SECURITY_RESULT: ${{ needs.security-gate.result }}
+          CDC_FUNCTIONAL_RESULT: ${{ needs.functional-cdc.result }}
+        run: |
+          set -Eeuo pipefail
+          if [[ "$CDC_TRANSPORT_RESULT" != success || "$CDC_BUILD_RESULT" != success ||
+            "$CDC_SECURITY_RESULT" != success || "$CDC_FUNCTIONAL_RESULT" != success ]]; then
+            printf 'CDC_INFRA_NOT_ACCEPTED transport=%s build=%s security=%s functional=%s\n' \
+              "$CDC_TRANSPORT_RESULT" "$CDC_BUILD_RESULT" "$CDC_SECURITY_RESULT" "$CDC_FUNCTIONAL_RESULT" >&2
+            exit 1
+          fi
+          echo CDC_INFRA_ALL_GATES_PASS
