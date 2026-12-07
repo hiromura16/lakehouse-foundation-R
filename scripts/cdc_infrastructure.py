@@ -37,6 +37,7 @@ from cdc_infrastructure_records import (
     read_frame_json,
 )
 from cdc_namespace_config import (
+    DEFAULT_NAMESPACE,
     LEGACY_NAMESPACE,
     NamespaceConfig,
     NamespaceConfigError,
@@ -2355,8 +2356,7 @@ def main():
             insist(
                 args.namespace_config.is_absolute()
                 and args.table_config is not None
-                and not args.legacy_demo
-                and args.operation != "validate-config",
+                and not args.legacy_demo,
                 "CDC_NAMESPACE_REQUIRES_EXPLICIT_TABLE_CONFIG",
             )
             namespace = load_namespace_config(args.namespace_config)
@@ -2398,7 +2398,13 @@ def main():
             )
             path = args.table_config.absolute()
             selection = load_table_config(path)
-            print(json.dumps(describe_table_selection(path, selection)))
+            print(
+                json.dumps(
+                    describe_table_selection(
+                        path, selection, namespace or DEFAULT_NAMESPACE
+                    )
+                )
+            )
             return 0
         insist(args.env_file is not None, "CDC_ENV_FILE_REQUIRED")
         insist(
