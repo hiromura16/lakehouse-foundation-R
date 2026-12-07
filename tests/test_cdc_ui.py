@@ -1,5 +1,7 @@
 """Foundation R専用UIの設定境界を検査する。"""
 
+import contextlib
+import io
 import ipaddress
 import json
 import os
@@ -13,6 +15,7 @@ from unittest.mock import patch
 import yaml
 
 from scripts import cdc_ui, cdc_ui_scan
+from scripts.cdc_namespace_config import DEFAULT_NAMESPACE, LEGACY_NAMESPACE
 
 
 class PrivateCredentialsTest(unittest.TestCase):
@@ -140,6 +143,50 @@ class PrivateCredentialsTest(unittest.TestCase):
                 "ingress-read-only.conf"
             )
         )
+
+    @patch("scripts.cdc_ui.subprocess.run")
+    def test_unknown_mode_and_missing_auth_refuse_compose(self, run):
+        """未知の選択肢と認証ファイル不在はDocker起動前に拒否する。"""
+        for args in (
+            ["--mode", "unknown"],
+            ["--read-onl"],
+            ["--read-only"],
+            [],
+        ):
+            with (
+                self.subTest(args=args),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                with self.assertRaises(SystemExit) as exited:
+                    cdc_ui.main(
+                        [
+                            "--directory",
+                            str(self.directory / "missing"),
+                            *args,
+                            "check",
+                        ]
+                    )
+                self.assertEqual(exited.exception.code, 2)
+        run.assert_not_called()
+
+    @unittest.skipIf(os.getuid() == 0, "実行者が非rootの場合を対象とする")
+    def test_both_modes_preserve_new_and_legacy_broker_target(self):
+        """モードとは独立に、明示されたbrokerとネットワークだけを使用する。"""
+        for namespace in (DEFAULT_NAMESPACE, LEGACY_NAMESPACE):
+            for read_only in (False, True):
+                with self.subTest(
+                    namespace=namespace.compose_project, read_only=read_only
+                ):
+                    env = cdc_ui.compose_environment(
+                        self.directory, {}, namespace, read_only=read_only
+                    )
+                    self.assertEqual(
+                        env["CDC_UI_BROKER_BOOTSTRAP"], namespace.bootstrap
+                    )
+                    self.assertEqual(
+                        env["CDC_UI_BROKER_NETWORK"],
+                        namespace.resource_prefix + "_broker",
+                    )
 
 
 class RuntimePolicyTest(unittest.TestCase):

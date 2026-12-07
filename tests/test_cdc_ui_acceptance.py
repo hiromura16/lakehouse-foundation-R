@@ -3,7 +3,7 @@
 import json
 import unittest
 from email.message import Message
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
 from tests.integration.cdc_ui import acceptance as ui
@@ -80,6 +80,47 @@ class ContractTest(unittest.TestCase):
                 return f"CreateTime:1796256000000\t{ui.VALUE}\n".encode()
 
         ui.check_write_read(Broker(), Dummy(), section)
+
+    def test_operator_write_denial_fails_positive_contract(self):
+        """管理モードで送信できない状態は正常とみなさない。"""
+        client = Mock()
+        client.json.return_value = {"name": ui.TOPIC}
+        client.request.return_value = (403, {}, b"")
+        broker = Mock()
+        with self.assertRaisesRegex(ui.AcceptanceError, "UI_PRODUCE_MESSAGE"):
+            ui.check_write_read(
+                broker, client, ui.BASE + "/topics/" + ui.TOPIC
+            )
+        broker.kafka.assert_not_called()
+
+    def test_read_only_denies_exact_write_routes(self):
+        """固定APIの八操作が403以外なら合成受入を失敗させる。"""
+        client = Mock()
+        client.request.return_value = (403, {}, b"")
+        topic = ui.BASE + "/topics/" + ui.TOPIC
+        group = ui.BASE + "/consumer-groups/" + ui.GROUP
+        ui.require_read_only_mutations_denied(client, topic)
+        self.assertEqual(
+            [
+                (call.kwargs["method"], call.args[0])
+                for call in client.request.call_args_list
+            ],
+            [
+                ("POST", ui.BASE + "/topics"),
+                ("POST", topic + "/messages"),
+                ("DELETE", topic),
+                ("DELETE", topic + "/messages"),
+                ("PATCH", topic),
+                ("DELETE", group),
+                ("DELETE", group + "/topics/" + ui.TOPIC),
+                ("POST", group + "/offsets"),
+            ],
+        )
+        client.request.return_value = (200, {}, b"")
+        with self.assertRaisesRegex(
+            ui.AcceptanceError, "READ_ONLY_TOPIC_CREATE_HTTP_200"
+        ):
+            ui.require_read_only_mutations_denied(client, topic)
 
 
 class HostedScanGateTest(unittest.TestCase):

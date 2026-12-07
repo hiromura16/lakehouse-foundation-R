@@ -264,7 +264,7 @@ def verify_compose_images(command, environment, *, read_only=False):
 
 def main(argv=None):
     """専用プロジェクトの構成検査・起動・停止だけを実行する。"""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "action", choices=("init", "check", "up", "ps", "stop")
     )

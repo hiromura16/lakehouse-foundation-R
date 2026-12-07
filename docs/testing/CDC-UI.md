@@ -109,9 +109,12 @@ python3 scripts/cdc_ui.py up --isolated-poc
 ## 閲覧専用モード
 
 状態確認だけなら、`--read-only` を明示します。通常モードと同様にログインが必要で、
-認証後にtopic、partitionのoffset、consumer groupとlagを確認できます。Kafbat側の
-閲覧設定に加え、入口サーバーが閲覧リクエストとログイン・ログアウトを除く
-書込み系HTTPメソッドをupstreamに転送せず拒否します。MCPと動的構成は無効のままです。
+認証後にtopic、partitionとoffset、consumer groupとlag、メッセージを確認できます。
+Kafbat v1.5.1ではクラスタの `readOnly` を有効にすると、
+[上流のサーバー側WebFilter](https://github.com/kafbat/kafka-ui/blob/v1.5.1/api/src/main/java/io/kafbat/ui/config/ReadOnlyModeFilter.java)
+が対象クラスタの更新を拒否します。ユーザー別RBACや、動的構成による切り替えではありません。
+さらに入口サーバーで閲覧メソッド（ログアウトの `GET /logout` を含む）と
+`POST /login` のみを転送し、それ以外は403で拒否します。MCPと動的構成は無効のままです。
 これはこのUIの入口とAPIに対する制限であり、Kafkaへ直接接続する別のクライアントの
 権限を変更しません。
 
@@ -134,6 +137,13 @@ python3 scripts/cdc_ui.py --read-only stop
 ## 合成データで書き込みを試す
 
 管理者としてログインし、**Topics → Add a Topic** で専用の試験名（例：`poc-ui-synthetic`、partition 1、replication factor 1）を作成します。作成したトピックの **Messages → Produce Message** から、キー `demo-key` と合成JSON（例：`{"kind":"synthetic","value":1}`）を送信します。検索条件を調整して、同じキーと本文を再読取します。設定確認は試験トピックの **Settings** で行います。
+
+隔離CIでは通常モードで作成・送信・再読取に成功しなければ失敗とします。
+閲覧専用モードでは同じ合成データを読み取り、作成・送信・topic削除・メッセージ消去・
+設定変更・consumer group削除・offset削除とリセットを403で拒否すること、brokerの
+実データとoffsetが不変であること、ログアウトすると認証が必要になり旧セッションも
+再利用できないことを検査します。このUIが閲覧専用で403を返す場合と、通常モードで
+接続先のACL等により書込み権限が不足する場合は区別します。
 
 試験後に消す場合は削除対象名を再確認してください。既存の専用brokerは `delete.topic.enable=false` のため、UIが削除操作を表示してもbrokerが拒否します。評価のためにこの保護を変更してはいけません。掃除が必要な隔離受入環境では、試験に使った使い捨てスタックとデータ領域を、その環境の手順で破棄します。
 
