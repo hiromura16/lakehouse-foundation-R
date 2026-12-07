@@ -9,6 +9,7 @@ import sys
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from secrets import token_hex
+from types import SimpleNamespace
 
 import pymssql
 from cdc_contract_acceptance import (
@@ -67,7 +68,15 @@ from cdc_infrastructure_secret_gate import (
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
-from cdc_infrastructure import BOOTSTRAP, hosted_fixture  # noqa: E402
+from cdc_infrastructure import (  # noqa: E402
+    BOOTSTRAP,
+    BROKER_NATIVE,
+    broker_ready,
+    describe_selected_topics,
+    hosted_fixture,
+    read_settings,
+    topic_contract,
+)
 from cdc_infrastructure_images import (  # noqa: E402
     CDC_INFRA_PROJECT,
     local_tag,
@@ -829,13 +838,71 @@ class Runtime:
         args = ("--volumes",) if volumes else ()
         self.compose("down", *args)
 
-    def up(self, *, pristine, before_register=None):
+    def initialize_smoke_topics(self):
+        """実brokerの空一覧とConnect起動前のtopic一式を照合する。"""
+
+        def connector_absent():
+            return not self.compose("ps", "--all", "--quiet", CONNECT).strip()
+
+        def query_broker(program, args):
+            check(
+                (program, args)
+                in (
+                    ("metadata-quorum", ["describe", "--status"]),
+                    ("topics", ["--list"]),
+                ),
+                "CDC_SMOKE_BROKER_PROBE_COMMAND",
+            )
+            try:
+                output = self.compose(
+                    "exec",
+                    "-T",
+                    BROKER,
+                    "/opt/kafka/bin/kafka-" + program + ".sh",
+                    "--bootstrap-server",
+                    self.namespace.bootstrap,
+                    *args,
+                )
+            except FixtureError as error:
+                if str(error) != "COMMAND_FAILED":
+                    raise
+                return 1, "", ""
+            return 0, output.decode("utf-8"), ""
+
+        probe = SimpleNamespace(
+            broker=query_broker,
+            namespace=self.namespace,
+            values={"CLUSTER_ID": read_settings(self.private)["CLUSTER_ID"]},
+        )
+        check(connector_absent(), "CDC_SMOKE_CONNECT_EXISTS_BEFORE_TOPICS")
+        poll(lambda: broker_ready(probe), bool, seconds=60)
+        check(
+            not (describe_selected_topics(probe) - BROKER_NATIVE),
+            "CDC_SMOKE_BROKER_NOT_EMPTY",
+        )
+        self.contract("topics")
+        check(
+            describe_selected_topics(probe) - BROKER_NATIVE
+            == set(topic_contract(DATABASE)),
+            "CDC_SMOKE_REQUIRED_TOPICS_BEFORE_CONNECT",
+        )
+        check(connector_absent(), "CDC_SMOKE_CONNECT_EXISTS_AFTER_TOPICS")
+        stage("CDC_SMOKE_EMPTY_BROKER_PRECREATION_VERIFIED")
+
+    def up(self, *, pristine, before_register=None, smoke_topics=False):
         """復旧時にはtopicやconnectorを新規に設定し直さない。"""
         self.compose("up", "-d", "--pull", "never", BROKER)
+
+        def preflight():
+            if pristine and smoke_topics:
+                self.initialize_smoke_topics()
+            else:
+                self.contract("topics" if pristine else "check-broker")
+
         # 復旧時に既存connectorが直ちにSQLへ接続する前に証跡と経路を確認。
         prepare_and_start_worker(
             self.compose,
-            lambda: self.contract("topics" if pristine else "check-broker"),
+            preflight,
             self.attach,
             CONNECT,
         )
@@ -1531,6 +1598,7 @@ def verify_runtime(
         stage(phase)
         runtime.up(
             pristine=True,
+            smoke_topics=scope == "smoke",
             before_register=(
                 None
                 if poc
