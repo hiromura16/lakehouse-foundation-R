@@ -31,7 +31,7 @@ class TopicReconciliationTest(unittest.TestCase):
         def broker(command, args):
             self.assertEqual(command, "topics")
             if args == ["--list"]:
-                return 0, "\n".join(sorted(existing)), ""
+                return 0, "\n".join(sorted(existing)) + "\n", ""
             self.assertEqual(
                 args[:3], ["--create", "--if-not-exists", "--topic"]
             )
@@ -41,6 +41,77 @@ class TopicReconciliationTest(unittest.TestCase):
         return SimpleNamespace(
             values={}, container=Mock(), broker=Mock(side_effect=broker)
         )
+
+    def test_kafka_empty_list_initializes_all_topics(self):
+        runtime = self.runtime(())
+        with (
+            patch.object(cdc, "wait_until"),
+            patch.object(cdc, "check_topic"),
+        ):
+            observed = cdc.ensure_selected_topics(
+                runtime, self.selection, initialize=True
+            )
+        self.assertEqual(observed, self.layout.data)
+        created = [
+            call.args[1][3]
+            for call in runtime.broker.call_args_list
+            if call.args[1][0] == "--create"
+        ]
+        self.assertCountEqual(
+            created, (*self.layout.infrastructure, *self.layout.data)
+        )
+
+    def test_data_without_internal_topics_never_initializes(self):
+        runtime = self.runtime(self.layout.data)
+        with (
+            patch.object(cdc, "wait_until"),
+            self.assertRaisesRegex(
+                cdc.StageError, "^TOPICS_INCOMPLETE_NO_REPAIR "
+            ),
+        ):
+            cdc.ensure_selected_topics(
+                runtime, self.selection, initialize=True
+            )
+        runtime.broker.assert_called_once_with("topics", ["--list"])
+
+    def test_first_list_rejects_invalid_lines_without_creates(self):
+        for output in (
+            " \n",
+            "\n\n",
+            "WARN private detail\n",
+            "a\n\na\n",
+            "a\na\n",
+            "a\vb",
+            "..\n",
+        ):
+            with self.subTest(output=repr(output)):
+                runtime = self.runtime(())
+                runtime.broker.side_effect = None
+                runtime.broker.return_value = (0, output, "")
+                with (
+                    patch.object(cdc, "wait_until"),
+                    self.assertRaisesRegex(
+                        cdc.StageError, "^TOPIC_LIST_INVALID$"
+                    ),
+                ):
+                    cdc.ensure_selected_topics(
+                        runtime, self.selection, initialize=True
+                    )
+                runtime.broker.assert_called_once_with("topics", ["--list"])
+
+    def test_stdout_formats_and_failed_empty_response(self):
+        for output in ("", "\n", "\r\n"):
+            runtime = self.runtime(())
+            runtime.broker.side_effect = None
+            runtime.broker.return_value = (0, output, "JVM notice")
+            self.assertEqual(cdc.describe_selected_topics(runtime), set())
+        runtime.broker.return_value = (0, "a\r\n__consumer_offsets\r\n", "")
+        self.assertEqual(
+            cdc.describe_selected_topics(runtime), {"a", "__consumer_offsets"}
+        )
+        runtime.broker.return_value = (1, "\n", "private error")
+        with self.assertRaisesRegex(cdc.StageError, "^TOPIC_LIST_FAILED$"):
+            cdc.describe_selected_topics(runtime)
 
     def test_adding_table_does_not_recreate_existing_topics(self):
         first, second = self.layout.data
@@ -142,6 +213,8 @@ class BootstrapOrderingTest(unittest.TestCase):
         runtime = Mock()
         runtime.values = {}
         runtime.compose_start.side_effect = events.append
+        # stdoutは空bytesではなく、Kafka 4.3.2が出す空行。
+        runtime.broker.return_value = (0, "\n", "")
         runtime.require_bootstrap_worker_absent.side_effect = lambda: (
             events.append("connect-absent")
         )
@@ -172,7 +245,6 @@ class BootstrapOrderingTest(unittest.TestCase):
                     else events.append("ready")
                 ),
             ),
-            patch.object(cdc, "describe_selected_topics", return_value=set()),
             patch.object(
                 cdc,
                 "ensure_selected_topics",

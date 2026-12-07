@@ -432,14 +432,60 @@ def verify_selection(directory, port, site, *, poc, audit, managed=False):
         last = "INITIALIZE"
         base.stage("TABLE_SELECTION_ONE")
         runtime.compose("up", "-d", "--pull", "never", base.BROKER)
+
+        def precreate_on_empty_broker():
+            """実Kafkaの空一覧からConnect未作成の状態でtopicを揃える。"""
+            base.check(
+                not runtime.compose(
+                    "ps", "--all", "--quiet", base.CONNECT
+                ).strip(),
+                "CDC_SELECTION_CONNECT_EXISTS_BEFORE_TOPIC_INIT",
+            )
+
+            def observe_initial():
+                """Kafkaが待受を始めた後の未加工のstdoutを得る。"""
+                try:
+                    return broker(runtime, "topics", "--list")
+                except base.FixtureError as error:
+                    if str(error) != "COMMAND_FAILED":
+                        raise
+                    return None
+
+            raw = base.poll(
+                observe_initial, lambda output: output is not None, seconds=60
+            )
+            base.check(raw == b"\n", "CDC_SELECTION_EXPECTED_LONE_LF")
+            contract(runtime, first_cfg, "topics", "--initialize")
+            required = {*runtime.namespace.infrastructure_topics, first}
+            base.check(
+                len(runtime.namespace.infrastructure_topics) == 4
+                and len(required) == 5
+                and required == topic_names(runtime)
+                and not runtime.compose(
+                    "ps", "--all", "--quiet", base.CONNECT
+                ).strip(),
+                "CDC_SELECTION_TOPICS_NOT_READY_BEFORE_CONNECT",
+            )
+            base.stage("CDC_SELECTION_EMPTY_BROKER_PRECREATION_VERIFIED")
+
         base.prepare_and_start_worker(
             runtime.compose,
-            lambda: contract(runtime, first_cfg, "topics", "--initialize"),
+            precreate_on_empty_broker,
             runtime.attach,
             base.CONNECT,
         )
         contract(runtime, first_cfg, "register", "--initialize", DISCOVER)
         audit.phase = "registered"
+        base.stage("CDC_SELECTION_CONNECT_STARTED_AFTER_TOPICS")
+        status = runtime.rest(
+            f"/connectors/{runtime.namespace.connector_name}/status"
+        )
+        base.check(
+            status["connector"]["state"] == "RUNNING"
+            and len(status["tasks"]) == 1
+            and status["tasks"][0]["state"] == "RUNNING",
+            "CDC_SELECTION_CONNECT_TASK_NOT_RUNNING",
+        )
         expected, before_offset = first_flow(runtime, writer)
         existing = topic_names(runtime)
         base.check(
@@ -463,7 +509,9 @@ def verify_selection(directory, port, site, *, poc, audit, managed=False):
             runtime.started(service) for service in (base.BROKER, base.CONNECT)
         )
         history_high = runtime.high(runtime.namespace.history_topic)
+        base.check(history_high > 0, "CDC_SELECTION_SCHEMA_HISTORY_EMPTY")
         old_history = history_prefix(runtime, history_high)
+        base.stage("CDC_SELECTION_SQL_IUD_LSN_OFFSET_HISTORY_VERIFIED")
         old_config = runtime.rest(
             f"/connectors/{runtime.namespace.connector_name}/config"
         )
