@@ -166,7 +166,11 @@ class BootstrapOrderingTest(unittest.TestCase):
             patch.object(
                 cdc,
                 "wait_until",
-                side_effect=lambda *_: events.append("ready"),
+                side_effect=lambda fn, message: (
+                    fn()
+                    if "STATE_NOT_CAPTURED" in message
+                    else events.append("ready")
+                ),
             ),
             patch.object(cdc, "describe_selected_topics", return_value=set()),
             patch.object(
@@ -262,15 +266,24 @@ class BootstrapOrderingTest(unittest.TestCase):
         """LSNが未確定であれば、別途capture-stateが必要と表示する。"""
         runtime = Mock()
         selection = object()
+        wait_until = cdc.wait_until
         with (
-            patch.object(cdc, "wait_until"),
+            patch.object(
+                cdc,
+                "wait_until",
+                side_effect=lambda check, message: (
+                    wait_until(check, message, seconds=0)
+                    if "STATE_NOT_CAPTURED" in message
+                    else None
+                ),
+            ),
             patch.object(cdc, "describe_selected_topics", return_value=set()),
             patch.object(cdc, "ensure_selected_topics"),
             patch.object(cdc, "register"),
             patch.object(
                 cdc,
                 "runtime_state",
-                side_effect=cdc.StageError("OFFSET_STATE_UNVERIFIED"),
+                side_effect=cdc.BootstrapStatePending("OFFSET_STATE_PENDING"),
             ),
             patch.object(cdc, "output_state") as output,
             self.assertRaisesRegex(
@@ -281,3 +294,54 @@ class BootstrapOrderingTest(unittest.TestCase):
                 runtime, selection, Path("/fixture/continuity.json")
             )
         output.assert_not_called()
+
+    def test_wrong_state_partition_never_retries_or_writes(self):
+        """継続性の内容エラーは準備待ちとして扱わない。"""
+        runtime = Mock()
+        selection = object()
+        with (
+            patch.object(cdc, "describe_selected_topics", return_value=set()),
+            patch.object(cdc, "broker_ready", return_value=True),
+            patch.object(cdc, "ensure_selected_topics"),
+            patch.object(cdc, "register"),
+            patch.object(
+                cdc,
+                "runtime_state",
+                side_effect=cdc.StageError("OFFSET_STATE_UNVERIFIED"),
+            ) as verify,
+            patch.object(cdc, "output_state") as output,
+            self.assertRaisesRegex(
+                cdc.StageError, "^OFFSET_STATE_UNVERIFIED$"
+            ),
+        ):
+            cdc._bootstrap_and_record(
+                runtime, selection, Path("/fixture/continuity.json")
+            )
+        verify.assert_called_once_with(runtime, selection, allow_pending=True)
+        output.assert_not_called()
+
+    def test_unlabeled_exact_network_collision_is_rejected(self):
+        """Composeラベルのない同名brokerネットワークも再利用しない。"""
+        runtime = SimpleNamespace(
+            namespace=SimpleNamespace(
+                compose_project="new-fixture", resource_prefix="fresh"
+            ),
+            docker=["docker", "--context", "default"],
+            environment={},
+        )
+        replies = [
+            (0, "", ""),
+            (0, "", ""),
+            (0, "fresh_other_broker\nfresh_broker\n", ""),
+        ]
+        with (
+            patch.object(cdc, "call", side_effect=replies) as invoke,
+            self.assertRaisesRegex(cdc.StageError, "RESOURCE_ALREADY_EXISTS"),
+        ):
+            cdc.Runtime.require_fresh_compose_scope(runtime)
+        self.assertEqual(invoke.call_count, 3)
+        self.assertIn("--all", invoke.call_args_list[0].args[0])
+        self.assertIn(
+            "label=com.docker.compose.project=new-fixture",
+            invoke.call_args_list[0].args[0],
+        )

@@ -184,6 +184,7 @@ Connect起動前で止まった場合は、運用者が同じロック・broker�
 し、初回のみ `register --initialize` へ進みます。不足があれば補完せず停止します。
 この手動継続では他のDocker操作を同時に行わず、コンテナやvolumeは削除しません。
 
+確定済みの変更を最大120秒待ちます。新しい確定変更がない等の理由で
 継続証跡を書けなかった場合は成功にせず `CDC_BOOTSTRAP_STATE_NOT_CAPTURED` で
 止まります。残った稼働資源を再初期化せず、最初の合成INSERT／UPDATE／DELETEの
 到達を確認してから `capture-state --state-receipt <私有ファイルの絶対パス>`

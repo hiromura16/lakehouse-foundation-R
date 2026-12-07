@@ -122,6 +122,10 @@ class StageError(ValueError):
     """資格情報や接続先を含めない固定診断。"""
 
 
+class BootstrapStatePending(StageError):
+    """初回snapshotや確定した変更を待つ間だけ発生する状態。"""
+
+
 def refuse_incomplete_topics(expected, actual, prefix, *, initialize):
     """設定済みのtopic名と実在名だけを表示して、修復せず停止する。"""
     expected = set(expected)
@@ -1669,7 +1673,7 @@ def validate_state(data, values, selection=None, namespace=LEGACY_NAMESPACE):
     return data
 
 
-def broker_state(runtime, selection=None):
+def broker_state(runtime, selection=None, *, allow_pending=False):
     """Connectを起動せず、brokerだけで状態実体の指紋を確認できる。"""
     identities = selected_topic_ids(
         runtime,
@@ -1686,6 +1690,8 @@ def broker_state(runtime, selection=None):
         high = re.fullmatch(re.escape(topic) + r":0:([0-9]+)\s*", output)
         insist(code == 0 and high, "DURABLE_TOPIC_END_UNVERIFIED")
         count = int(high[1])
+        if count == 0 and allow_pending:
+            raise BootstrapStatePending("DURABLE_TOPIC_STATE_PENDING")
         insist(
             count > 0 and (name != "history" or count <= LIMIT),
             "DURABLE_TOPIC_STATE_EMPTY_OR_EXCEEDS_CDC_INFRA_LIMIT",
@@ -1737,15 +1743,19 @@ def require_safe_broker_restore(runtime, saved, selection=None):
     insist(saved["broker_state"] == current, "BROKER_ARCHIVED_STATE_MISMATCH")
 
 
-def runtime_state(runtime, selection=None):
+def runtime_state(runtime, selection=None, *, allow_pending=False):
     """起動後には別途RESTで確定SQL位置とソースpartitionを確認する。"""
     values = runtime.values
-    identities, durable = broker_state(runtime, selection)
+    identities, durable = broker_state(
+        runtime, selection, allow_pending=allow_pending
+    )
     code, content = runtime.http(
         "/connectors/" + active_namespace(runtime).connector_name + "/offsets"
     )
     insist(code == 200 and type(content) is dict, "OFFSET_STATE_UNVERIFIED")
     offsets = content.get("offsets")
+    if allow_pending and type(offsets) is list and not offsets:
+        raise BootstrapStatePending("OFFSET_STATE_PENDING")
     insist(
         type(offsets) is list and len(offsets) == 1, "OFFSET_STATE_UNVERIFIED"
     )
@@ -1761,8 +1771,14 @@ def runtime_state(runtime, selection=None):
         "OFFSET_STATE_UNVERIFIED",
     )
     commit = item["offset"].get("commit_lsn")
+    snapshot = item["offset"].get("snapshot")
+    if allow_pending and (
+        (snapshot is True and (commit is None or type(commit) is str))
+        or (snapshot in (None, False) and commit is None)
+    ):
+        raise BootstrapStatePending("OFFSET_STATE_PENDING")
     insist(
-        type(commit) is str and not item["offset"].get("snapshot"),
+        type(commit) is str and not snapshot,
         "OFFSET_STATE_UNVERIFIED",
     )
     return validate_state(
@@ -2349,19 +2365,22 @@ def _bootstrap_and_record(runtime, selection, receipt):
     runtime.require_bootstrap_worker_absent()
     runtime.compose_start(CONNECT)
     register(runtime, create=True, selection=selection)
-    try:
-        current = runtime_state(runtime, selection)
-    except StageError as exc:
-        if str(exc) not in {
-            "DURABLE_TOPIC_STATE_EMPTY_OR_EXCEEDS_CDC_INFRA_LIMIT",
-            "DURABLE_TOPIC_END_UNVERIFIED",
-            "OFFSET_STATE_UNVERIFIED",
-        }:
-            raise
-        raise StageError(
-            "CDC_BOOTSTRAP_STATE_NOT_CAPTURED: "
-            "verify data changes and run capture-state; do not rerun bootstrap"
-        ) from exc
+    current = None
+
+    def state_is_committed():
+        nonlocal current
+        try:
+            current = runtime_state(runtime, selection, allow_pending=True)
+        except BootstrapStatePending:
+            return False
+        return True
+
+    wait_until(
+        state_is_committed,
+        "CDC_BOOTSTRAP_STATE_NOT_CAPTURED: "
+        "verify committed data changes and run capture-state; "
+        "do not rerun bootstrap",
+    )
     output_state(receipt, current, max_bytes=512 * 1024)
 
 
