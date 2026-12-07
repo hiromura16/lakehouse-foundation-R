@@ -162,6 +162,8 @@ Compose project・永続資源と一致することを確認してください�
 名前空間・サイト設定・対象表・承認済みイメージと、先に有効化済みの合成CDC表を
 用意します。次は標準のXDG設定で不変の承認済みレジストリ参照を使う例です。
 
+**Bash / Zsh共通**
+
 ```sh
 python3 scripts/cdc_infrastructure.py plan
 python3 scripts/cdc_infrastructure.py bootstrap
