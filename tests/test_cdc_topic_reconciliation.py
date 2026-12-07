@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -145,7 +146,23 @@ class BootstrapOrderingTest(unittest.TestCase):
             events.append("connect-absent")
         )
         selection = object()
+        receipt = Path("/fixture/continuity.json")
+        runtime.require_fresh_compose_scope.side_effect = lambda: (
+            events.append("scope")
+        )
         with (
+            patch.object(cdc, "require_new_state_receipt"),
+            patch.object(
+                cdc, "bootstrap_scope_lock", return_value=nullcontext()
+            ),
+            patch.object(
+                cdc, "runtime_state", return_value={"verified": True}
+            ),
+            patch.object(
+                cdc,
+                "output_state",
+                side_effect=lambda *_a, **_kw: events.append("record"),
+            ) as record,
             patch.object(
                 cdc,
                 "wait_until",
@@ -163,18 +180,24 @@ class BootstrapOrderingTest(unittest.TestCase):
                 side_effect=lambda *_a, **_kw: events.append("register"),
             ) as register,
         ):
-            cdc.bootstrap_new_cdc(runtime, selection)
+            cdc.bootstrap_new_cdc(runtime, selection, receipt)
         self.assertEqual(
             events,
             [
+                "scope",
                 "connect-absent",
+                "scope",
                 cdc.BROKER,
                 "ready",
                 "topics",
                 "connect-absent",
                 cdc.CONNECT,
                 "register",
+                "record",
             ],
+        )
+        record.assert_called_once_with(
+            receipt, {"verified": True}, max_bytes=512 * 1024
         )
         topics.assert_called_once_with(runtime, selection, initialize=True)
         register.assert_called_once_with(
@@ -185,6 +208,10 @@ class BootstrapOrderingTest(unittest.TestCase):
         runtime = Mock()
         runtime.values = {}
         with (
+            patch.object(cdc, "require_new_state_receipt"),
+            patch.object(
+                cdc, "bootstrap_scope_lock", return_value=nullcontext()
+            ),
             patch.object(cdc, "wait_until"),
             patch.object(cdc, "describe_selected_topics", return_value=set()),
             patch.object(
@@ -195,7 +222,9 @@ class BootstrapOrderingTest(unittest.TestCase):
             patch.object(cdc, "register") as register,
             self.assertRaisesRegex(cdc.StageError, "TOPIC_CREATE_FAILED"),
         ):
-            cdc.bootstrap_new_cdc(runtime, object())
+            cdc.bootstrap_new_cdc(
+                runtime, object(), Path("/fixture/continuity.json")
+            )
         runtime.compose_start.assert_called_once_with(cdc.BROKER)
         register.assert_not_called()
 
@@ -205,5 +234,50 @@ class BootstrapOrderingTest(unittest.TestCase):
         with self.assertRaisesRegex(
             cdc.StageError, "REQUIRES_TOPIC_PRECREATION"
         ):
-            cdc.bootstrap_new_cdc(runtime, object())
+            cdc.bootstrap_new_cdc(
+                runtime, object(), Path("/fixture/continuity.json")
+            )
         runtime.compose_start.assert_not_called()
+
+    def test_existing_compose_resources_refuse_before_start(self):
+        """競合資源を停止や再作成せずブートストラップを止める。"""
+        runtime = Mock()
+        runtime.values = {}
+        runtime.require_fresh_compose_scope.side_effect = cdc.StageError(
+            "CDC_BOOTSTRAP_RESOURCE_ALREADY_EXISTS"
+        )
+        with (
+            patch.object(cdc, "require_new_state_receipt"),
+            patch.object(
+                cdc, "bootstrap_scope_lock", return_value=nullcontext()
+            ),
+            self.assertRaisesRegex(cdc.StageError, "RESOURCE_ALREADY_EXISTS"),
+        ):
+            cdc.bootstrap_new_cdc(
+                runtime, object(), Path("/fixture/continuity.json")
+            )
+        runtime.compose_start.assert_not_called()
+
+    def test_uncaptured_state_is_not_success(self):
+        """LSNが未確定であれば、別途capture-stateが必要と表示する。"""
+        runtime = Mock()
+        selection = object()
+        with (
+            patch.object(cdc, "wait_until"),
+            patch.object(cdc, "describe_selected_topics", return_value=set()),
+            patch.object(cdc, "ensure_selected_topics"),
+            patch.object(cdc, "register"),
+            patch.object(
+                cdc,
+                "runtime_state",
+                side_effect=cdc.StageError("OFFSET_STATE_UNVERIFIED"),
+            ),
+            patch.object(cdc, "output_state") as output,
+            self.assertRaisesRegex(
+                cdc.StageError, "CDC_BOOTSTRAP_STATE_NOT_CAPTURED"
+            ),
+        ):
+            cdc._bootstrap_and_record(
+                runtime, selection, Path("/fixture/continuity.json")
+            )
+        output.assert_not_called()

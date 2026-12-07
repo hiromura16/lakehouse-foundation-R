@@ -222,11 +222,11 @@ digestまたはOCI receiptが指定されているときは、`--local-poc` が�
    別リリースへ移行するなら旧記録・CDC状態の復旧証跡・実行イメージIDを別々に保管して
    運用者が照合した移行手順を準備します。旧ファイルの削除、単純リネーム、再planでの
    置換は行いません。キャンセル時は既存ファイルと稼働環境をそのまま残します。
-4. 新しい専用資源では同じ引数で `bootstrap` を実行します。CLIはロックの
+4. 新しい専用資源では同じ引数に新しい私有継続証跡の `--state-receipt` を追加して `bootstrap` を実行します。CLIはロックの
    二つの不変IDをDockerへ渡し、broker起動 → 全topic事前作成・検査 →
    Connect起動 → ConnectorとtaskのRUNNING確認を実行します。既設切替には使いません。
-   合成DMLと再起動の継続を確認できた後、`capture-state --state-receipt` で
-   イメージロックとは別の継続証跡を保存してください。残りは[設定・初期化手順](../setup/CDC-CONFIGURATION.md)と同じです。
+   CDC継続証跡はイメージロックとは別です。確定位置がまだ読めない場合は停止し、
+   合成DMLの到達確認後、再初期化せず `capture-state --state-receipt` で保存します。残りは[設定・初期化手順](../setup/CDC-CONFIGURATION.md)と同じです。
 
 ## 合成受入の合否
 

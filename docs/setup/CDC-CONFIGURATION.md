@@ -166,21 +166,28 @@ Compose project・永続資源と一致することを確認してください�
 
 ```sh
 python3 scripts/cdc_infrastructure.py plan
-python3 scripts/cdc_infrastructure.py bootstrap
+python3 scripts/cdc_infrastructure.py --state-receipt "$receipt" bootstrap
 python3 scripts/cdc_infrastructure.py check
 ```
 
 `bootstrap` は新規の明示名前空間、空broker、Connect未起動とトピック自動作成無効を
-要求します。broker → readiness → 全内部・データtopicの作成と検査 → Connect →
+要求します。`receipt` には事前に準備した私有の証跡ディレクトリ内に、まだ存在しない絶対パスを指定します。broker → readiness → 全内部・データtopicの作成と検査 → Connect →
 readiness → 登録 → ConnectorとtaskのRUNNING、の順です。brokerとConnectを同時に
 `up` しません。不足がある既存クラスタを検出したときは
 `TOPICS_INCOMPLETE_NO_REPAIR` で停止し、期待・実在・不足・既存データのtopic名と
 判断理由を示します。トピック名は機密性のある識別子になりうるので、その出力は
 運用環境外に転送しないでください。不足内部topicを作り直さず、元の名前空間・
-状態の復元を確認します。手順の途中で止まった場合も削除や初期化で再試行しません。
+状態の復元を確認します。手順の途中で止まった場合も削除や初期化で再試行しません。全topic作成後に
+Connect起動前で止まった場合は、運用者が同じロック・broker・ボリュームであることを
+確認し、同じ設定の `topics`（`--initialize` なし）で全topicを読み取り照合します。
+すべて揃う場合だけ、同じ承認済みIDを使ってConnectサービスだけを `up --no-deps`
+し、初回のみ `register --initialize` へ進みます。不足があれば補完せず停止します。
+この手動継続では他のDocker操作を同時に行わず、コンテナやvolumeは削除しません。
 
-最初の合成INSERT／UPDATE／DELETEの到達を確認し、設定済みの証跡ディレクトリに
-`capture-state --state-receipt <私有ファイルの絶対パス>` で継続証跡を作成します。
+継続証跡を書けなかった場合は成功にせず `CDC_BOOTSTRAP_STATE_NOT_CAPTURED` で
+止まります。残った稼働資源を再初期化せず、最初の合成INSERT／UPDATE／DELETEの
+到達を確認してから `capture-state --state-receipt <私有ファイルの絶対パス>`
+で継続証跡を作成します。
 brokerだけを再起動した状態で `check-broker`、Connect再起動後に `check` の
 両方を同じ証跡で照合し、新しい変更が届くことを再確認します。
 任意の[Kafbat UI](../testing/CDC-UI.md)は最後に同じ名前空間設定で起動します。

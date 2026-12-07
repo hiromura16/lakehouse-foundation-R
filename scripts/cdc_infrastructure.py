@@ -6,6 +6,7 @@
 
 import argparse
 import base64
+import fcntl
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ import stat
 import subprocess
 import sys
 import time
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tarfile import TarError
 
@@ -684,6 +686,61 @@ class Runtime:
             "--profile",
             "cdc-infrastructure",
         ]
+
+    def require_fresh_compose_scope(self):
+        """既存の他プロジェクト・停止済みコンテナ・永続資源を再利用しない。"""
+        label = (
+            "label=com.docker.compose.project="
+            + self.namespace.compose_project
+        )
+        prefix = self.namespace.resource_prefix
+        for kind, flags, names in (
+            ("container", ["--all"], set()),
+            (
+                "network",
+                [],
+                {f"{prefix}_{suffix}" for suffix in ("broker", "sql_egress")},
+            ),
+            (
+                "volume",
+                [],
+                {
+                    f"{prefix}_{suffix}"
+                    for suffix in (
+                        "broker_log",
+                        "broker_secrets",
+                        "broker_config",
+                        "connect_data",
+                        "connect_logs",
+                        "connect_config",
+                    )
+                },
+            ),
+        ):
+            code, owned, _ = call(
+                [
+                    *self.docker,
+                    kind,
+                    "ls",
+                    *flags,
+                    "--quiet",
+                    "--filter",
+                    label,
+                ],
+                self.environment,
+            )
+            insist(code == 0, "CDC_BOOTSTRAP_SCOPE_UNVERIFIED")
+            insist(not owned.split(), "CDC_BOOTSTRAP_PROJECT_NOT_EMPTY")
+            if names:
+                code, observed, _ = call(
+                    [*self.docker, kind, "ls", "--format", "{{.Name}}"],
+                    self.environment,
+                )
+                insist(code == 0, "CDC_BOOTSTRAP_SCOPE_UNVERIFIED")
+                insist(
+                    names.isdisjoint(observed.splitlines()),
+                    "CDC_BOOTSTRAP_RESOURCE_ALREADY_EXISTS",
+                )
 
     def compose_start(self, service):
         """起動は承認済みローカルIDまたは検証済みの参照だけを使用する。"""
@@ -2202,13 +2259,79 @@ def observe_selected_cdc(runtime, selection, *, discover_schema=False):
     }
 
 
-def bootstrap_new_cdc(runtime, selection):
+@contextmanager
+def bootstrap_scope_lock(namespace):
+    """同じ実行ユーザーのproject・資源prefixに対する初期化を直列化する。"""
+    directory = Path.home() / ".foundation-r-cdc-bootstrap-locks"
+    insist(directory.resolve() == directory, "CDC_BOOTSTRAP_LOCK_UNSAFE")
+    directory.mkdir(mode=0o700, exist_ok=True)
+    attributes = directory.lstat()
+    insist(
+        stat.S_ISDIR(attributes.st_mode)
+        and stat.S_IMODE(attributes.st_mode) == 0o700
+        and attributes.st_uid == os.getuid(),
+        "CDC_BOOTSTRAP_LOCK_UNSAFE",
+    )
+    keys = sorted(
+        {
+            "project-" + namespace.compose_project,
+            "resource-" + namespace.resource_prefix,
+        }
+    )
+    with ExitStack() as stack:
+        for key in keys:
+            flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+            fd = os.open(directory / key, flags, 0o600)
+            stack.callback(os.close, fd)
+            info = os.fstat(fd)
+            insist(
+                stat.S_ISREG(info.st_mode)
+                and info.st_uid == os.getuid()
+                and stat.S_IMODE(info.st_mode) == 0o600
+                and info.st_nlink == 1,
+                "CDC_BOOTSTRAP_LOCK_UNSAFE",
+            )
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise StageError("CDC_BOOTSTRAP_SCOPE_BUSY") from exc
+        yield
+
+
+def require_new_state_receipt(path):
+    """作成済み・保護不足の記録先では初期化を実行しない。"""
+    insist(
+        path is not None and path.is_absolute(), "CDC_BOOTSTRAP_STATE_REQUIRED"
+    )
+    parent = path.parent
+    insist(
+        parent.resolve() == parent
+        and parent.is_dir()
+        and parent.stat().st_uid == os.getuid()
+        and parent.stat().st_mode & 0o077 == 0
+        and not path.exists()
+        and not path.is_symlink()
+        and path.name != "local-poc-image-lock.json",
+        "CDC_BOOTSTRAP_STATE_PATH_UNSAFE",
+    )
+
+
+def bootstrap_new_cdc(runtime, selection, receipt):
     """broker、全topic、Connect、登録を順に実施する初回専用の入口。"""
     insist(
         not insists_auto_topic_setting(runtime.values),
         "CDC_BOOTSTRAP_REQUIRES_TOPIC_PRECREATION",
     )
-    runtime.require_bootstrap_worker_absent()
+    require_new_state_receipt(receipt)
+    with bootstrap_scope_lock(active_namespace(runtime)):
+        runtime.require_fresh_compose_scope()
+        runtime.require_bootstrap_worker_absent()
+        runtime.require_fresh_compose_scope()
+        _bootstrap_and_record(runtime, selection, receipt)
+
+
+def _bootstrap_and_record(runtime, selection, receipt):
+    """ロックを持った新規クラスタだけを起動して継続点を保存する。"""
     runtime.compose_start(BROKER)
     runtime.container(BROKER, "KAFKA_IMAGE", {"broker"})
     wait_until(lambda: broker_ready(runtime), "BROKER_NOT_READY")
@@ -2226,6 +2349,20 @@ def bootstrap_new_cdc(runtime, selection):
     runtime.require_bootstrap_worker_absent()
     runtime.compose_start(CONNECT)
     register(runtime, create=True, selection=selection)
+    try:
+        current = runtime_state(runtime, selection)
+    except StageError as exc:
+        if str(exc) not in {
+            "DURABLE_TOPIC_STATE_EMPTY_OR_EXCEEDS_CDC_INFRA_LIMIT",
+            "DURABLE_TOPIC_END_UNVERIFIED",
+            "OFFSET_STATE_UNVERIFIED",
+        }:
+            raise
+        raise StageError(
+            "CDC_BOOTSTRAP_STATE_NOT_CAPTURED: "
+            "verify data changes and run capture-state; do not rerun bootstrap"
+        ) from exc
+    output_state(receipt, current, max_bytes=512 * 1024)
 
 
 def describe_table_selection(path, selection, namespace=LEGACY_NAMESPACE):
@@ -2435,7 +2572,7 @@ def main():
                 and (
                     args.state_receipt is None
                     or args.operation
-                    in {"check", "capture-state", "check-broker"}
+                    in {"check", "capture-state", "check-broker", "bootstrap"}
                 ),
                 "CDC_TABLE_CONFIG_OPTIONS_UNSUPPORTED",
             )
@@ -2567,7 +2704,7 @@ def main():
         if args.operation == "bootstrap":
             if offline is not None:
                 runtime.preflight_local()
-            bootstrap_new_cdc(runtime, selection)
+            bootstrap_new_cdc(runtime, selection, args.state_receipt)
             print(
                 json.dumps(
                     {"cdc_infra_operation": "bootstrap", "result": "ok"}
