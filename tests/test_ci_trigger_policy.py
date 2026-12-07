@@ -265,7 +265,21 @@ class TriggerBoundaryTest(unittest.TestCase):
                     {"group": GROUP, "cancel-in-progress": CANCEL},
                 )
                 self.assertNotIn("pull_request_target", doc["on"])
-                for job in doc["jobs"].values():
+                for job_name, job in doc["jobs"].items():
+                    if (
+                        name == "cdc-infrastructure"
+                        and job_name != "transport-ready"
+                    ):
+                        if job_name == "isolated":
+                            self.assertEqual(job["if"], "always()")
+                            self.assertNotIn("secrets.", repr(job))
+                        else:
+                            self.assertIn("transport-ready", job["needs"])
+                            self.assertIn(
+                                "needs.transport-ready.outputs.attempt",
+                                job["if"],
+                            )
+                        continue
                     self.assertIn(
                         "github.event.pull_request.head.repo.full_name"
                         " == github.repository",
@@ -426,22 +440,50 @@ class TriggerBoundaryTest(unittest.TestCase):
             ["smoke", "namespace", "full-verified", "full-poc"],
         )
         jobs = workflow["jobs"]
-        self.assertEqual(set(jobs), {"isolated"})
-        job = jobs["isolated"]
-        self.assertIn("github.ref == 'refs/heads/main'", job["if"])
+        self.assertEqual(
+            set(jobs),
+            {
+                "transport-ready",
+                "build-oci",
+                "security-gate",
+                "functional-cdc",
+                "isolated",
+            },
+        )
+        isolated = jobs["isolated"]
+        self.assertIn("always()", isolated["if"])
+        self.assertEqual(
+            isolated["needs"],
+            [
+                "transport-ready",
+                "build-oci",
+                "security-gate",
+                "functional-cdc",
+            ],
+        )
+        job = jobs["functional-cdc"]
         self.assertIn("&& 60", job["timeout-minutes"])
-        self.assertIn("&& 25 || 15", job["timeout-minutes"])
-        self.assertNotIn("strategy", job)
-        self.assertNotIn("continue-on-error", job)
+        self.assertIn("&& 30 || 20", job["timeout-minutes"])
+        for item in jobs.values():
+            self.assertNotIn("strategy", item)
+            self.assertNotIn("continue-on-error", item)
+        for name, script in (
+            ("build-oci", "cdc_infrastructure_images.sh"),
+            ("security-gate", "cdc_infrastructure_image_gate"),
+            ("functional-cdc", "run.sh --cdc-infrastructure"),
+        ):
+            self.assertEqual(
+                [
+                    job_name
+                    for job_name, item in jobs.items()
+                    for step in item["steps"]
+                    if script in step.get("run", "")
+                ],
+                [name],
+            )
         steps = [step.get("run", "") for step in job["steps"]]
-        self.assertEqual(
-            sum("cdc_infrastructure_image_gate" in s for s in steps), 1
-        )
-        self.assertEqual(
-            sum("cdc_infrastructure_images.sh" in s for s in steps), 1
-        )
-        self.assertEqual(
-            sum("run.sh --cdc-infrastructure" in s for s in steps), 1
+        self.assertTrue(
+            any("handoff" in step and "consume" in step for step in steps)
         )
         acceptance = next(
             step
@@ -454,9 +496,136 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertIn("'cdc-namespace'", suite)
         self.assertIn("|| 'smoke'", suite)
 
+    def test_cdc_oci_is_encrypted_and_either_gate_failure_rejects(self):
+        """公開物は暗号文だけとし、成功以外の結果を集約ゲートが拒否する。"""
+        jobs = definition("cdc-infrastructure")["jobs"]
+        upload = next(
+            step["with"]
+            for step in jobs["build-oci"]["steps"]
+            if "actions/upload-artifact@" in step.get("uses", "")
+        )
+        self.assertTrue(upload["path"].endswith(".tar.age"))
+        self.assertNotIn("*", upload["path"])
+        self.assertNotIn("secrets.", repr(jobs["build-oci"]))
+        for name in ("security-gate", "functional-cdc"):
+            job = jobs[name]
+            self.assertEqual(job["needs"], ["transport-ready", "build-oci"])
+            download = next(
+                step["with"]
+                for step in job["steps"]
+                if "actions/download-artifact@" in step.get("uses", "")
+            )
+            self.assertEqual(download["digest-mismatch"], "error")
+            self.assertIn(
+                "needs.build-oci.outputs.artifact-id", download["artifact-ids"]
+            )
+            self.assertNotIn("run-id", download)
+            self.assertNotIn("pattern", download)
+            self.assertEqual(
+                repr(job).count("secrets.CDC_INFRA_OCI_AGE_IDENTITY"), 1
+            )
+        names = (
+            "CDC_TRANSPORT_RESULT",
+            "CDC_BUILD_RESULT",
+            "CDC_SECURITY_RESULT",
+            "CDC_FUNCTIONAL_RESULT",
+        )
+        run = jobs["isolated"]["steps"][0]["run"]
+        for results in (
+            ("success", "success", "success", "success"),
+            ("skipped", "skipped", "skipped", "skipped"),
+            ("failure", "skipped", "skipped", "skipped"),
+            ("success", "failure", "skipped", "skipped"),
+            ("success", "success", "failure", "success"),
+            ("success", "success", "success", "failure"),
+            ("success", "success", "success", "cancelled"),
+            ("success", "success", "skipped", "success"),
+        ):
+            with self.subTest(results=results):
+                outcome = subprocess.run(
+                    ["bash", "-c", run],
+                    env=dict(zip(names, results, strict=True)),
+                    capture_output=True,
+                    check=False,
+                    timeout=5,
+                )
+                self.assertEqual(
+                    outcome.returncode == 0, set(results) == {"success"}
+                )
+
+    def test_cdc_transport_preflight_owner_and_attempt(self):
+        """同一repo・所有者・試行に絞り、鍵なしでは暗号化・復号を起動しない。"""
+        workflow = definition("cdc-infrastructure")
+        self.assertNotIn("pull_request_target", workflow["on"])
+        jobs = workflow["jobs"]
+        ready = jobs["transport-ready"]
+        for condition in (
+            "github.repository == 'hiromura16/lakehouse-foundation-R'",
+            "github.repository_owner == 'hiromura16'",
+            "github.actor == 'hiromura16'",
+            "github.triggering_actor == 'hiromura16'",
+            "github.event_name == 'pull_request'",
+            "github.event.pull_request.head.repo.full_name == "
+            "github.repository",
+            "github.event.pull_request.user.login == 'hiromura16'",
+            "github.event.pull_request.base.ref == 'main'",
+            "github.event_name == 'push'",
+            "github.event_name == 'workflow_dispatch'",
+            "github.ref == 'refs/heads/main'",
+        ):
+            self.assertIn(condition, ready["if"])
+        self.assertEqual(set(ready["outputs"]), {"attempt"})
+        self.assertFalse(any("uses" in step for step in ready["steps"]))
+        for name in ("build-oci", "security-gate", "functional-cdc"):
+            self.assertEqual(
+                jobs[name]["if"],
+                "needs.transport-ready.outputs.attempt == github.run_attempt",
+            )
+            self.assertTrue(
+                any(
+                    "handoff cleanup" in step.get("run", "")
+                    and step.get("if") == "always()"
+                    for step in jobs[name]["steps"]
+                )
+            )
+        preflight = ready["steps"][0]["run"]
+        recipient = "age1" + "q" * 58
+        key = "AGE-SECRET-KEY-1" + "Q" * 58
+        for public, identity, attempt, allowed in (
+            (recipient, key, "2", True),
+            (recipient, "", "2", False),
+            ("", key, "2", False),
+            (recipient, "malformed", "2", False),
+            (recipient, key, "", False),
+        ):
+            with (
+                self.subTest(allowed=allowed),
+                tempfile.TemporaryDirectory() as temp,
+            ):
+                output = Path(temp) / "output"
+                run = subprocess.run(
+                    ["bash", "-e", "-c", preflight],
+                    env={
+                        "CDC_INFRA_OCI_AGE_RECIPIENT": public,
+                        "CDC_INFRA_OCI_AGE_IDENTITY": identity,
+                        "GITHUB_RUN_ATTEMPT": attempt,
+                        "GITHUB_OUTPUT": str(output),
+                    },
+                    capture_output=True,
+                    check=False,
+                    timeout=5,
+                )
+                self.assertEqual(run.returncode == 0, allowed)
+                self.assertNotIn(key.encode(), run.stdout + run.stderr)
+                self.assertEqual(output.exists(), allowed)
+                if allowed:
+                    self.assertEqual(output.read_text(), "attempt=2\n")
+
     def test_requested_cdc_scope_rejects_failure_or_residual_state(self):
         """実ワークフローで指定した受入だけが一度動くことを確認する。"""
-        steps = definition("cdc-infrastructure")["jobs"]["isolated"]["steps"]
+        steps = definition("cdc-infrastructure")["jobs"]["functional-cdc"][
+            "steps"
+        ]
         run = next(
             s["run"]
             for s in steps

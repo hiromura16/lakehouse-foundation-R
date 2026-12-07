@@ -436,6 +436,21 @@
       "status": "active"
     },
     {
+      "path": "docs/testing/CDC-CI.md",
+      "title": "CDC基盤CI：OCIビルド、セキュリティ、機能受入の分離",
+      "purpose": "同一OCIの暗号化受け渡し、独立した検査、集約チェックの条件を整理する。",
+      "audience": [
+        "CDC基盤の運用担当者"
+      ],
+      "when_to_use": "隔離CIを設定するときや、セキュリティと機能受入の結果を区別するとき。",
+      "category": "05 運用・検証",
+      "prerequisites": [
+        "docs/reviews/cdc-infrastructure.md"
+      ],
+      "next": [],
+      "status": "active"
+    },
+    {
       "path": "docs/testing/CDC-UI.md",
       "title": "Foundation R CDCのKafka管理画面（PoC）",
       "purpose": "独立した管理UIの認証付き構成と隔離受入の条件を説明する。",
