@@ -284,7 +284,7 @@ class Client:
             NoRedirect(),
         )
 
-    def request(self, route, *, payload=None, form=None):
+    def request(self, route, *, payload=None, form=None, method=None):
         """応答はメモリー内に留め、ログには書かない。"""
         headers = {"Accept": "*/*"}
         body = None
@@ -294,7 +294,9 @@ class Client:
         if form is not None:
             body = urllib.parse.urlencode(form).encode()
             headers["Content-Type"] = "application/x-www-form-urlencoded"
-        request = urllib.request.Request(self.url + route, body, headers)
+        request = urllib.request.Request(
+            self.url + route, body, headers, method=method
+        )
         try:
             response = self.opener.open(request, timeout=15)
         except urllib.error.HTTPError as error:
@@ -636,6 +638,15 @@ class Fixture:
         )
         print(f"HEALTHCHECK_PROXY_BYPASS_OK service={service}")
 
+    def select_read_only(self):
+        """承認済みの同じ合成UIで、コードから受け渡した閲覧設定を照合する。"""
+        self.env = cdc_ui.compose_environment(
+            self.auth, self.env, read_only=True
+        )
+        cdc_ui.validate_read_only_access(
+            json.loads(self.compose("ui", "config", "--format", "json"))
+        )
+
     def activate_ui(self):
         """認証付きUIだけを起動する。"""
         self.compose(
@@ -939,6 +950,45 @@ def acceptance(fixture, image):
     )
     wait_for(lambda: matching_cluster(client), "UI_RESTART_CLUSTER")
     require(client.json(section)["name"] == TOPIC, "UI_RESTART_TOPIC")
+    # このrunner専用のUIだけを切り替える。運用CLIの二つのprojectは
+    # 別々に起動・停止できることをユニットテストで照合する。
+    operator_restarted_log = fixture.compose("ui", "logs", "--no-color")
+    fixture.compose("ui", "down", "--timeout", "15")
+    fixture.select_read_only()
+    fixture.activate_ui()
+    anonymous_blocked(Client())
+    client, _ = authenticate(fixture.auth / cdc_ui.AUTH_FILE)
+    wait_for(lambda: matching_cluster(client), "READ_ONLY_CLUSTER")
+    require(client.json(section)["name"] == TOPIC, "READ_ONLY_TOPIC")
+    wait_for(group_lag, "READ_ONLY_GROUP_AND_LAG")
+    for method, route, payload in (
+        (
+            "POST",
+            BASE + "/topics",
+            {
+                "name": TOPIC + "-denied",
+                "partitions": 1,
+                "replicationFactor": 1,
+                "configs": {},
+            },
+        ),
+        (
+            "POST",
+            section + "/messages",
+            {
+                "partition": 0,
+                "key": KEY,
+                "value": VALUE,
+                "keySerde": STRING_SERDE,
+                "valueSerde": STRING_SERDE,
+            },
+        ),
+        ("DELETE", section, None),
+    ):
+        status, _, _ = client.request(route, payload=payload, method=method)
+        require(status == 403, "READ_ONLY_WRITE_NOT_DENIED")
+    wait_for(group_lag, "READ_ONLY_GROUP_UNCHANGED")
+    print("CDC_UI_READ_ONLY_ACCEPTANCE_OK")
     fixture.compose("ui", "stop", INGRESS_SERVICE, "cdc-ui")
     fixture.kafka(
         "kafka-console-producer", "--topic", TOPIC, stdin=STOPPED_VALUE + b"\n"
@@ -969,9 +1019,13 @@ def acceptance(fixture, image):
         == {*ANALOGS, TOPIC, "__consumer_offsets"},
         "NO_FOREIGN_TOPICS",
     )
-    logs = first_ui_log + b"".join(
-        fixture.compose(component, "logs", "--no-color")
-        for component in ("ui", "broker")
+    logs = (
+        first_ui_log
+        + operator_restarted_log
+        + b"".join(
+            fixture.compose(component, "logs", "--no-color")
+            for component in ("ui", "broker")
+        )
     )
     require(password.encode() not in logs, "NO_CREDENTIAL_IN_SERVICE_LOGS")
     print("CDC_UI_SYNTHETIC_ACCEPTANCE_OK")

@@ -106,6 +106,31 @@ python3 scripts/cdc_ui.py up --isolated-poc
 - **Consumer groups** のlag（未処理の目安）は終了offsetとグループが確定したoffsetの差です。比較するときは同じpartitionと測定時点を使います。
 - 診断時はConnect内部トピックやDebezium schema historyを**読むだけ**にしてください。内部トピックの内容には設定情報が含まれ得ます。外部へコピーしないでください。
 
+## 閲覧専用モード
+
+状態確認だけなら、`--read-only` を明示します。通常モードと同様にログインが必要で、
+認証後にtopic、partitionのoffset、consumer groupとlagを確認できます。Kafbat側の
+閲覧設定に加え、入口サーバーが閲覧リクエストとログイン・ログアウトを除く
+書込み系HTTPメソッドをupstreamに転送せず拒否します。MCPと動的構成は無効のままです。
+これはこのUIの入口とAPIに対する制限であり、Kafkaへ直接接続する別のクライアントの
+権限を変更しません。
+
+**Bash / Zsh共通**
+
+```sh
+python3 scripts/cdc_ui.py --read-only check
+python3 scripts/cdc_ui.py --read-only --isolated-poc up
+python3 scripts/cdc_ui.py --read-only ps
+python3 scripts/cdc_ui.py --read-only stop
+```
+
+個別のbrokerへ接続する場合は、同じ名前空間JSONを `--namespace-config` でも渡します。
+既定値は引き続き `127.0.0.1:18513`。閲覧専用と通常モードは別のComposeプロジェクト
+で、片方の停止がもう片方のUIやbrokerを止めることはありません。同じホストで並行起動
+する場合は別の未使用ループバックポートと別のブラウザープロファイルを使ってください。
+起動には従来どおり隔離PoCの明示と固定イメージの承認が必要です。通常モードの既存操作
+は変わらず、次の書込み試験は専用合成環境の通常モードでだけ行います。
+
 ## 合成データで書き込みを試す
 
 管理者としてログインし、**Topics → Add a Topic** で専用の試験名（例：`poc-ui-synthetic`、partition 1、replication factor 1）を作成します。作成したトピックの **Messages → Produce Message** から、キー `demo-key` と合成JSON（例：`{"kind":"synthetic","value":1}`）を送信します。検索条件を調整して、同じキーと本文を再読取します。設定確認は試験トピックの **Settings** で行います。
@@ -127,7 +152,7 @@ python3 scripts/cdc_ui.py up --isolated-poc
 1. 合成データ専用で、無印を起動していない使い捨て環境を使います。固定digestの検査証跡を作成し、独立レビューと必要なCIを確認します。Foundation RのCDC基盤を起動し、broker・Connect・Consumerの状態を記録します。
 2. UIだけを起動し、`healthy` と唯一のクラスタ `Foundation R CDC` を確認します。隔離LAN上の別ブラウザーで18513に接続し、ログインなしではKafka画面とAPIが利用できず、正常なログイン後は利用できることを確認します。レスポンスでセッションCookieの `HttpOnly` と `SameSite=Strict` を確認します。
 3. Connect内部トピック、schema history、合成CDCトピックを表示します。partitionの開始・終了offset、メッセージのkey、payload、headers、timestamp、groupとlagを確認します。
-4. UIから専用試験トピックを作成し、合成メッセージを送信・検索・再読取します。内部トピック、schema history、CDCトピックへは書き込みません。
+4. 通常モードのUIから専用試験トピックを作成し、合成メッセージを送信・検索・再読取します。内部トピック、schema history、CDCトピックへは書き込みません。同じ合成brokerに閲覧専用UIを接続し、ログイン前の拒否、ログイン後のtopic/offset/group/lag閲覧、試験topic作成・送信・削除の拒否を別々に確認します。
 5. UI再起動後にクラスタ設定が残り、UI停止中にも合成CDCデータが流れることを確認します。ホスト公開はUIだけ、追加の9092・9093・8083公開や無印リソースの参照がないことを確認します。最後にStandardと既存CDCの回帰検査を行います。
 
 GitHub Actionsの `運用・UI / Foundation R CDC UI 隔離受入` は、専用Linux amd64 runnerの合成brokerとこのUI定義を用い、通常のログイン、topic/message操作、lag、UI再作成および停止中のbroker独立性を検査します。実行ID・試行番号でDocker資源を区別し、合成brokerはホストへ公開せず、ホスト側のUIバインドはrunnerのループバックに限定し、別クライアントはbrokerと分離した閉域ネットワークから同じUIへ接続します。このジョブは実環境でのLAN到達性や実Connectの動作を保証しません。既存のStandard／CDCジョブの結果も別途確認します。隔離受入ランナーに限り、UI起動前に同じ実行で取得した証跡を読み直し、欠落・不適合なら起動しません（Trivyの再実行はしません）。通常運用の `up` は証跡を読みません。既定ブランチでは毎週火曜09:17 JSTを目安に同じ固定イメージを自動で再スキャンします。定期ジョブではDockerサービスは起動しません。担当者は新規検出・未評価・検査失敗・定期実行の欠落を確認し、判断が済むまで現承認での運用を中断します。

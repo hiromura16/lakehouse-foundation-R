@@ -23,6 +23,15 @@ IMAGE_LOCK = REPOSITORY / "infra" / "cdc-ui" / "image.lock.json"
 AUTH_FILE = "auth.properties"
 USERNAME_KEY = "spring.security.user.name"
 PASSWORD_KEY = "spring.security.user.password"
+INGRESS_CONFIG_TARGET = "/etc/nginx/nginx.conf"
+METHOD_POLICY_TARGET = "/etc/nginx/cdc-ui-method-policy.conf"
+UI_PROJECT = "foundation-r-cdc-ui"
+
+
+def method_policy_path(*, read_only):
+    """固定された入口ポリシーだけをComposeに渡す。"""
+    name = "ingress-read-only.conf" if read_only else "ingress-operator.conf"
+    return REPOSITORY / "infra" / "cdc-ui" / name
 
 
 class ImageNotApproved(ValueError):
@@ -79,7 +88,9 @@ def extend_no_proxy(original, broker_alias=DEFAULT_NAMESPACE.broker_alias):
     return ",".join([part for part in [original, *missing] if part])
 
 
-def compose_environment(directory, source, namespace=DEFAULT_NAMESPACE):
+def compose_environment(
+    directory, source, namespace=DEFAULT_NAMESPACE, *, read_only=False
+):
     """秘密値を環境へ展開せず、パスと実行UIDだけを渡す。"""
     private_path(directory, directory=True)
     outside_git(directory)
@@ -108,6 +119,10 @@ def compose_environment(directory, source, namespace=DEFAULT_NAMESPACE):
         "CDC_UI_UID": str(uid),
         "CDC_UI_GID": str(os.getgid()),
         "CDC_UI_AUTH_FILE": str(auth_path),
+        "CDC_UI_READ_ONLY": "true" if read_only else "false",
+        "CDC_UI_METHOD_POLICY_FILE": str(
+            method_policy_path(read_only=read_only)
+        ),
         "CDC_UI_BROKER_BOOTSTRAP": namespace.bootstrap,
         "CDC_UI_BROKER_NETWORK": namespace.resource_prefix + "_broker",
         "CDC_UI_NO_PROXY": extend_no_proxy(
@@ -194,7 +209,36 @@ def validate_runtime_images(config):
         raise ImageNotApproved("Composeのイメージ固定情報が不適合です。")
 
 
-def verify_compose_images(command, environment):
+def validate_read_only_access(config):
+    """閲覧設定と入口の固定bindが両方有効な場合にだけ起動を許す。"""
+    services = config["services"]
+    settings = services["cdc-ui"]["environment"]
+    mounts = services["cdc-ui-ingress"]["volumes"]
+    sources = {
+        METHOD_POLICY_TARGET: method_policy_path(read_only=True),
+        INGRESS_CONFIG_TARGET: REPOSITORY / "infra/cdc-ui/ingress.conf",
+    }
+    if (
+        settings.get("AUTH_TYPE") != "LOGIN_FORM"
+        or settings.get("KAFKA_CLUSTERS_0_READONLY") != "true"
+        or settings.get("MCP_ENABLED") != "false"
+        or settings.get("DYNAMIC_CONFIG_ENABLED") != "false"
+        or services["cdc-ui"].get("ports")
+    ):
+        raise ImageNotApproved("Composeの閲覧専用ポリシーが不適合です。")
+    for target, source in sources.items():
+        matches = [mount for mount in mounts if mount.get("target") == target]
+        if (
+            len(matches) != 1
+            or matches[0].get("type") != "bind"
+            or matches[0].get("read_only") is not True
+            or matches[0].get("source") != str(source)
+            or matches[0].get("bind", {}).get("create_host_path") is not False
+        ):
+            raise ImageNotApproved("Composeの入口設定が不適合です。")
+
+
+def verify_compose_images(command, environment, *, read_only=False):
     """設定の描画のみ行い、不一致や不正な出力は起動前に拒否する。"""
     try:
         result = subprocess.run(
@@ -204,7 +248,10 @@ def verify_compose_images(command, environment):
             capture_output=True,
             check=True,
         )
-        validate_runtime_images(json.loads(result.stdout))
+        model = json.loads(result.stdout)
+        validate_runtime_images(model)
+        if read_only:
+            validate_read_only_access(model)
     except (
         OSError,
         ValueError,
@@ -232,6 +279,11 @@ def main(argv=None):
     )
     parser.add_argument("--isolated-poc", action="store_true")
     parser.add_argument("--namespace-config", type=Path)
+    parser.add_argument(
+        "--read-only",
+        action="store_true",
+        help="独立の閲覧専用Composeを使用します (起動・停止とも同じ指定)",
+    )
     options = parser.parse_args(argv)
     try:
         if options.action == "init":
@@ -244,7 +296,10 @@ def main(argv=None):
             else DEFAULT_NAMESPACE
         )
         environment = compose_environment(
-            options.directory, os.environ, namespace
+            options.directory,
+            os.environ,
+            namespace,
+            read_only=options.read_only,
         )
         environment["CDC_UI_IMAGE"] = selected_image(
             options.action,
@@ -279,17 +334,23 @@ def main(argv=None):
         "docker",
         "compose",
         "--project-name",
-        "foundation-r-cdc-ui",
+        UI_PROJECT + "-read-only" if options.read_only else UI_PROJECT,
         "--env-file",
         "/dev/null",
         "-f",
         str(REPOSITORY / "poc/compose.cdc.ui.yaml"),
     ]
-    if options.action == "up":
+    if options.action == "up" or (
+        options.action == "check" and options.read_only
+    ):
         try:
-            verify_compose_images(command, environment)
+            verify_compose_images(
+                command, environment, read_only=options.read_only
+            )
         except ImageNotApproved:
-            parser.exit(2, "Composeのイメージ固定情報が不適合です。\n")
+            parser.exit(2, "Composeの実行条件が不適合です。\n")
+        if options.action == "check":
+            return 0
     return subprocess.run(
         command + actions[options.action],
         env=environment,
