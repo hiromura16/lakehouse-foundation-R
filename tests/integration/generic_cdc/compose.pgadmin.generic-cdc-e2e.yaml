@@ -1,5 +1,8 @@
 services:
   cdc-control-pgadmin:
+    environment:
+      # この合成ログインにパスワード再発行は使わない。
+      PGADMIN_DISABLE_POSTFIX: '1'
     volumes:
       - type: bind
         source: ${GENERIC_CDC_STAGE:?}/pgadmin-servers.json

@@ -88,6 +88,13 @@ safe_native_status() {
     PYTHONPATH="$root" python3 "$suite/initial_status.py" native \
         < "$stage/native-status.log" >&2
 }
+safe_pgadmin_status() {
+    [[ -v 'diagnostics[0]' ]] || return 0
+    # 最後の合成UIサービスだけを確認し、行や内部パスは送らない。
+    timeout 8 "${diagnostics[@]}" logs --no-color --no-log-prefix \
+        --tail 80 cdc-control-pgadmin > "$stage/pgadmin-status.log" 2>&1 || :
+    python3 "$suite/pgadmin_status.py" startup < "$stage/pgadmin-status.log" >&2
+}
 cleanup() {
     local rc=$?
     trap - EXIT
@@ -103,6 +110,7 @@ cleanup() {
         if ((rc)); then
             case "$phase" in
                 initial-*|nullable-*) safe_snapshot_state || :; safe_native_status || : ;;
+                pgadmin-*) safe_pgadmin_status || : ;;
             esac
         fi
         if [[ -v 'diagnostics[0]' ]]; then
@@ -557,7 +565,7 @@ actual=$(pg foundation_r_cdc_control_restore_check -c "
 # 本来の制御DBでは直近の確定点が維持される。
 control_read "$backup_offset" restored
 echo 'GENERIC_CDC_POSTGRES_RESTORE_STALE_BLOCK_PASS'
-phase="pgadmin-diagnostics"
+phase="pgadmin-prepare"
 mapfile -t network_ids < <(docker --context default network ls -q)
 docker --context default network inspect --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}'     "${network_ids[@]}" > "$stage/occupied-subnets"
 CDC_PGADMIN_SUBNET=$(python3 - "$stage/occupied-subnets" <<'PY_NET'
@@ -574,7 +582,9 @@ else:
 PY_NET
 )
 export CDC_PGADMIN_SUBNET
-export CDC_PGADMIN_EMAIL='synthetic-pgadmin@example.invalid'
+# pgAdmin 9.19 rejects .invalid even without deliverability checks.
+# The reserved documentation domain is used only for the disposable login.
+export CDC_PGADMIN_EMAIL='synthetic-pgadmin@example.com'
 export CDC_PGADMIN_PORT=0
 export CDC_PGADMIN_PASSWORD_FILE="$stage/pgadmin.password"
 export CDC_PGADMIN_TLS_CERT="$stage/pgadmin.cert"
@@ -605,13 +615,22 @@ PY_HBA
 chmod 0444 "$stage/pg-hba.conf"
 diagnostics=("${compose[@]}" -f deploy/operations/compose.cdc-control-pgadmin.yaml
     -f "$suite/compose.pgadmin.generic-cdc-e2e.yaml" --profile cdc-control-diagnostics)
+phase="pgadmin-compose-start"
 "${diagnostics[@]}" up -d --wait --wait-timeout 120 catalog-db cdc-control-pgadmin     > "$stage/pgadmin-start.log" 2>&1
+phase="pgadmin-network-roles"
 "${diagnostics[@]}" run --rm -T --no-deps generic-pgadmin-probe     - "$CDC_PGADMIN_SUBNET" < "$suite/pgadmin_db_probe.py"
-pgadmin=$("${diagnostics[@]}" port cdc-control-pgadmin 8443)
-[[ "$pgadmin" =~ ^127[.]0[.]0[.]1:[0-9]+$ ]]
+phase="pgadmin-loopback-port"
+if ! pgadmin=$("${diagnostics[@]}" port cdc-control-pgadmin 8443 2>"$stage/pgadmin-port.log"); then
+    printf 'GENERIC_CDC_PGADMIN_PORT=COMPOSE_REJECTED\n' >&2
+    exit 1
+fi
+printf '%s\n' "$pgadmin" | python3 "$suite/pgadmin_status.py" port
+phase="pgadmin-tls-readiness"
 probe_ui() { curl --noproxy '*' --cacert "$CDC_PGADMIN_TLS_CERT" -fsS "https://$pgadmin/login" >/dev/null 2>&1; }
-retry probe_ui
+retry_for 150 probe_ui
+phase="pgadmin-reader-browser"
 node "$suite/pgadmin_browser.mjs" "https://$pgadmin" "$stage" "$CDC_PGADMIN_EMAIL"
+phase="pgadmin-off-cdc"
 "${diagnostics[@]}" stop cdc-control-pgadmin >/dev/null
 offset=$(control_read 0 initial)
 "${diagnostics[@]}" up -d native-cdc > "$stage/ui-off-cdc.log" 2>&1
