@@ -62,3 +62,30 @@ class PgAdminTlsProbeTest(unittest.TestCase):
             self.assertRaisesRegex(ProbeFailed, "^CERT_IDENTITY_UNVERIFIED$"),
         ):
             prove("private-test-peer", context, b"pinned", deadline=20)
+
+    def test_handshake_classification_never_retries_or_leaks_original(self):
+        for error, code in (
+            (TimeoutError("private-path"), "TLS_HANDSHAKE_TIMEOUT"),
+            (ssl.SSLEOFError("private-path"), "TLS_HANDSHAKE_PEER_CLOSED"),
+            (ConnectionResetError("private-path"), "TLS_HANDSHAKE_TCP_RESET"),
+            (ssl.SSLError("private-path"), "TLS_HANDSHAKE_PROTOCOL"),
+            (OSError("private-path"), "TLS_HANDSHAKE_UNVERIFIED"),
+        ):
+            context = MagicMock()
+            context.wrap_socket.side_effect = error
+            with (
+                self.subTest(code=code),
+                patch("pgadmin_tls_probe.time.monotonic", return_value=1),
+                patch("pgadmin_tls_probe.time.sleep"),
+                patch(
+                    "pgadmin_tls_probe.socket.create_connection",
+                    side_effect=[ConnectionRefusedError(), MagicMock()],
+                ) as tcp,
+                self.assertRaisesRegex(
+                    ProbeFailed, "^" + code + "$"
+                ) as detail,
+            ):
+                prove("private-test-peer", context, b"pinned", deadline=5)
+            self.assertEqual(tcp.call_count, 2)
+            self.assertEqual(detail.exception.refused, 1)
+            context.wrap_socket.assert_called_once()

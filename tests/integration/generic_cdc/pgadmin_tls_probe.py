@@ -14,7 +14,11 @@ _PIN_NAME = "127.0.0.1"
 
 
 class ProbeFailed(RuntimeError):
-    """ログに出せる固定理由だけを持つ。"""
+    """ログに出せる固定理由と合成TCP接続拒否の件数だけを持つ。"""
+
+    def __init__(self, code: str, refused: int = 0) -> None:
+        super().__init__(code)
+        self.refused = refused
 
 
 def tls_pin(path: Path):
@@ -51,43 +55,61 @@ def destination() -> str:
     return str(ip)
 
 
-def prove(address: str, ctx, expected: bytes, *, deadline: float) -> None:
+def prove(address: str, ctx, expected: bytes, *, deadline: float) -> int:
     """最初のTCP拒否だけを待ち、TLS拒否や検証失敗はその場で停止。"""
+    refused = 0
     while True:
         try:
             sock = socket.create_connection((address, _PORT), timeout=3)
         except ConnectionRefusedError:
+            refused += 1
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise ProbeFailed("TCP_LISTENER_NOT_READY") from None
+                raise ProbeFailed("TCP_LISTENER_NOT_READY", refused) from None
             time.sleep(min(1, remaining))
             continue
         except OSError:
-            raise ProbeFailed("INTERNAL_TCP_FAILED") from None
+            raise ProbeFailed("INTERNAL_TCP_FAILED", refused) from None
         break
     with sock:
         try:
             with ctx.wrap_socket(sock, server_hostname=_PIN_NAME) as tls:
                 actual = tls.getpeercert(binary_form=True)
         except ssl.SSLCertVerificationError:
-            raise ProbeFailed("CERT_IDENTITY_UNVERIFIED") from None
+            raise ProbeFailed("CERT_IDENTITY_UNVERIFIED", refused) from None
+        except TimeoutError:
+            raise ProbeFailed("TLS_HANDSHAKE_TIMEOUT", refused) from None
+        except (ssl.SSLEOFError, ssl.SSLZeroReturnError):
+            raise ProbeFailed("TLS_HANDSHAKE_PEER_CLOSED", refused) from None
+        except ConnectionResetError:
+            raise ProbeFailed("TLS_HANDSHAKE_TCP_RESET", refused) from None
+        except ssl.SSLError:
+            raise ProbeFailed("TLS_HANDSHAKE_PROTOCOL", refused) from None
         except OSError:
-            raise ProbeFailed("TLS_HANDSHAKE_UNVERIFIED") from None
+            raise ProbeFailed("TLS_HANDSHAKE_UNVERIFIED", refused) from None
     if actual != expected:
-        raise ProbeFailed("CERT_IDENTITY_UNVERIFIED")
+        raise ProbeFailed("CERT_IDENTITY_UNVERIFIED", refused)
+    return refused
 
 
 def main() -> int:
     """実TLSの準備だけを確認し、HTTP・ロール・ブラウザー検査は後段。"""
     try:
         ctx, expected = tls_pin(_CERT)
-        prove(destination(), ctx, expected, deadline=time.monotonic() + 30)
+        refused = prove(
+            destination(), ctx, expected, deadline=time.monotonic() + 30
+        )
     except ProbeFailed as error:
         print(f"GENERIC_CDC_PGADMIN_INTERNAL_TLS={error}", file=sys.stderr)
+        print(
+            f"GENERIC_CDC_PGADMIN_INTERNAL_TCP_REFUSALS={error.refused}",
+            file=sys.stderr,
+        )
         return 1
     except Exception:
         print("GENERIC_CDC_PGADMIN_INTERNAL_TLS=UNDETERMINED", file=sys.stderr)
         return 1
+    print(f"GENERIC_CDC_PGADMIN_INTERNAL_TCP_REFUSALS={refused}")
     print("GENERIC_CDC_PGADMIN_INTERNAL_TLS=VERIFIED")
     return 0
 
