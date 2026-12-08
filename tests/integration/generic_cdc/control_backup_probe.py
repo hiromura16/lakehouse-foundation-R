@@ -240,10 +240,8 @@ def refuse_wrong_archive(receipt, expected, approved: str) -> None:
 
 def restore_control() -> None:
     """別の空DBへ復元し、単一sessionのreaderだけを有効化する。"""
-    from infra.cdc_control.reconcile import approved_restore
+    from infra.cdc_control.reconcile import approved_restore, write_completed
     from psycopg import sql
-
-    from infra.cdc_control.backup_cli import _write
 
     receipt = original_receipt()
     passwords = restore_passwords()
@@ -303,7 +301,7 @@ def restore_control() -> None:
                 _TARGET.database, "lakekeeper", _admin_secret()
             ),
             restore_proof=proof,
-            write_restore_proof=lambda approved: _write(
+            write_restore_proof=lambda approved: write_completed(
                 _APPROVED_PROOF, approved
             ),
         )
