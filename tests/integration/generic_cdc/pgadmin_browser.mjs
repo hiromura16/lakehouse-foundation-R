@@ -80,17 +80,52 @@ try {
   phase = "reader-server-group";
   await expand("Synthetic CDC Sources", "Synthetic CDC Reader");
   console.log("GENERIC_CDC_PGADMIN_BROWSER_SERVER_TREE_READY");
-  phase = "reader-password-dialog";
-  await treeText("Synthetic CDC Reader").dblclick({ timeout: 10_000 });
-  await page.getByText(
-    /Please enter the password for the user .*foundation_r_cdc_control_reader.*Synthetic CDC Reader/,
-  ).waitFor({ timeout: 15_000 });
-  await page.locator('input[type="password"]:visible').fill(
-    secret("control-reader.password"), { timeout: 10_000 },
+  phase = "reader-server-connect";
+  const readerName = "Synthetic CDC Reader";
+  const readerRole = "foundation_r_cdc_control_reader";
+  const reader = treeText(readerName);
+  const dialog = page.getByRole("dialog").filter({
+    has: page.getByText("Connect to Server", { exact: true }),
+  });
+  const prompt = dialog.getByText(
+    `Please enter the password for the user '${readerRole}' to connect the server - "${readerName}"`,
+    { exact: true },
   );
-  await page.getByRole("button", { name: "OK", exact: true }).click(
-    { timeout: 10_000 },
-  );
+  // An already open target has no password dialog and must never read a secret.
+  const databases = treeText("Databases");
+  if (!(await opened(readerName).isVisible() && await databases.isVisible())) {
+    await reader.dblclick({ timeout: 10_000 });
+    phase = "reader-connect-outcome";
+    await Promise.any([
+      dialog.waitFor({ state: "visible", timeout: 20_000 }),
+      databases.waitFor({ state: "visible", timeout: 20_000 }),
+    ]);
+  }
+  if (await dialog.isVisible()) {
+    phase = "reader-password-identity";
+    await prompt.waitFor({ state: "visible", timeout: 8_000 });
+    const field = dialog.locator('input[type="password"]:visible');
+    const submit = dialog.getByRole("button", { name: "OK", exact: true });
+    phase = "reader-password-controls";
+    await field.waitFor({ state: "visible", timeout: 8_000 });
+    await submit.waitFor({ state: "visible", timeout: 8_000 });
+    const current = new URL(page.url());
+    if (current.origin !== endpoint || !/^\/browser\/?$/.test(current.pathname) ||
+        await dialog.count() !== 1 || await prompt.count() !== 1 ||
+        await field.count() !== 1 || await submit.count() !== 1) {
+      throw new Error("FIXTURE_PGADMIN_READER_DIALOG_UNVERIFIED");
+    }
+    console.log("GENERIC_CDC_PGADMIN_BROWSER_READER_DIALOG_VERIFIED");
+    phase = "reader-password-submit";
+    await field.fill(secret("control-reader.password"), { timeout: 8_000 });
+    await submit.click({ timeout: 8_000 });
+  } else {
+    phase = "reader-already-connected";
+    if (!(await opened(readerName).isVisible() && await databases.isVisible())) {
+      throw new Error("FIXTURE_PGADMIN_READER_OPEN_UNVERIFIED");
+    }
+    console.log("GENERIC_CDC_PGADMIN_BROWSER_READER_OPEN_NO_SECRET");
+  }
   phase = "reader-databases-tree";
   await expand("Databases", "foundation_r_cdc_control");
   console.log("GENERIC_CDC_PGADMIN_BROWSER_READER_DATABASE_READY");
