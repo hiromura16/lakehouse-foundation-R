@@ -27,9 +27,7 @@ class SelectionUpdateTest(unittest.TestCase):
             + b'"},'
             + b'{"schema":"sample","table":"b","enabled":true,'
             b'"primary_key":["id"],"current_state":true,'
-            b'"capture_generation":"capture-'
-            + b"a" * 64
-            + b'"}]}'
+            b'"capture_generation":"capture-' + b"a" * 64 + b'"}]}'
         )
         self.runtime = SimpleNamespace(
             values={
@@ -99,7 +97,8 @@ class SelectionUpdateTest(unittest.TestCase):
     def test_changed_capture_marker_on_old_table_prevents_any_put(self):
         """既存表の捕捉履歴を新しいマーカーで上書きしない。"""
         actual = {
-            key: "capture-" + "f" * 64 if key.endswith(".value.literal")
+            key: "capture-" + "f" * 64
+            if key.endswith(".value.literal")
             else value
             for key, value in self.preexisting.items()
         }

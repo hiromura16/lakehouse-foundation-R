@@ -26,9 +26,7 @@ class TopicReconciliationTest(unittest.TestCase):
             + b'"},'
             + b'{"schema":"sample","table":"b","enabled":true,'
             b'"primary_key":["id"],"current_state":true,'
-            b'"capture_generation":"capture-'
-            + b"a" * 64
-            + b'"}]}'
+            b'"capture_generation":"capture-' + b"a" * 64 + b'"}]}'
         )
         self.layout = cdc.configured_topic_layout(self.selection)
 

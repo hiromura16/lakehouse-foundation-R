@@ -45,9 +45,7 @@ def synthetic_table():
         b'{"version":2,"database":"synthetic","tables":['
         b'{"schema":"selection","table":"events","enabled":true,'
         b'"primary_key":["id"],"current_state":true,'
-        b'"capture_generation":"capture-'
-        + b"a" * 64
-        + b'"}]}'
+        b'"capture_generation":"capture-' + b"a" * 64 + b'"}]}'
     )
 
 
