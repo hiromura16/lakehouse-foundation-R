@@ -98,6 +98,30 @@ function observeStartup(page, origin, timeoutMs = 25_000) {
     },
   };
 }
+const dialogTitles = [
+  ["Connect to Server", "CONNECT_TO_SERVER"],
+  ["Connect to server.", "CONNECT_ERROR_PROMPT"],
+  ["Connection lost", "CONNECTION_LOST"],
+  ["Connection Lost", "CONNECTION_LOST"],
+  ["Set Master Password", "MASTER_SET"],
+  ["Unlock Saved Passwords", "MASTER_UNLOCK"],
+  ["Migrate Saved Passwords", "MASTER_MIGRATE"],
+  ["Reset Master Password", "MASTER_RESET"],
+  ["Migration successful", "MIGRATION_SUCCESS"],
+  ["Migration failed", "MIGRATION_FAILURE"],
+  ["Warning", "WARNING"],
+  ["Error", "ERROR"],
+];
+const pendingDialogSelector = ".MuiDialog-root:visible, [role='dialog']:visible";
+function classifyPendingDialog(nodes, titlesAllowlist) {
+  // MUI wrapper and its dialog paper are two nodes for the same modal.
+  const roots = new Set(nodes.map((node) => node.closest(".MuiDialog-root") ?? node));
+  if (roots.size !== 1) return roots.size ? "AMBIGUOUS" : "NO_LONGER_VISIBLE";
+  const [root] = roots;
+  const titles = root.querySelectorAll(".modal-drag-area");
+  if (titles.length !== 1) return titles.length ? "AMBIGUOUS" : "NO_TITLE";
+  return new Map(titlesAllowlist).get(titles[0].textContent.trim()) ?? "UNRECOGNIZED";
+}
 let startup;
 let phase = "wrong-certificate";
 try {
@@ -134,8 +158,12 @@ try {
   console.log("GENERIC_CDC_PGADMIN_BROWSER_STARTUP=" + startupState);
   if (startupState !== "HEALTHY") throw new Error("FIXTURE_PGADMIN_STARTUP_UNVERIFIED");
   const expectNoDialog = async () => {
-    if (await page.locator(".MuiDialog-root:visible, [role='dialog']:visible").count()) {
+    const pending = page.locator(pendingDialogSelector);
+    if (await pending.count()) {
       console.error("GENERIC_CDC_PGADMIN_BROWSER_STARTUP_DIALOG=PENDING");
+      const kind = await pending.evaluateAll(classifyPendingDialog, dialogTitles)
+        .catch(() => "UNAVAILABLE");
+      console.error("GENERIC_CDC_PGADMIN_BROWSER_PENDING_DIALOG_KIND=" + kind);
       throw new Error("FIXTURE_PGADMIN_STARTUP_DIALOG_PENDING");
     }
   };
@@ -203,7 +231,7 @@ try {
         reason = "POINTER_INTERCEPTED";
         // 現在の中心ヒットだけを固定分類する。失敗時の要素と同一とは限らない。
         // DOM本文、属性、座標、元のPlaywrightエラーは公開しない。
-        const [center, titleCode] = await chevron.evaluate((target) => {
+        const [center, titleCode] = await chevron.evaluate((target, titlesAllowlist) => {
           const outcome = (surface, title = "NONE") => [surface, title];
           const box = target.getBoundingClientRect();
           const x = box.left + box.width / 2;
@@ -220,20 +248,7 @@ try {
             // REL-9_19 の ModalProvider が描画する見出しだけを照合する。
             // 画面本文・未知の見出し・接続名・例外は返さない。
             const scope = dialogRoot ?? dialogContent ?? backdrop;
-            const known = new Map([
-              ["Connect to Server", "CONNECT_TO_SERVER"],
-              ["Connect to server.", "CONNECT_ERROR_PROMPT"],
-              ["Connection lost", "CONNECTION_LOST"],
-              ["Connection Lost", "CONNECTION_LOST"],
-              ["Set Master Password", "MASTER_SET"],
-              ["Unlock Saved Passwords", "MASTER_UNLOCK"],
-              ["Migrate Saved Passwords", "MASTER_MIGRATE"],
-              ["Reset Master Password", "MASTER_RESET"],
-              ["Migration successful", "MIGRATION_SUCCESS"],
-              ["Migration failed", "MIGRATION_FAILURE"],
-              ["Warning", "WARNING"],
-              ["Error", "ERROR"],
-            ]);
+            const known = new Map(titlesAllowlist);
             const titles = scope.querySelectorAll(".modal-drag-area");
             let title = "UNRECOGNIZED";
             if (titles.length === 1) {
@@ -256,7 +271,7 @@ try {
           if (hit.closest("#id-object-explorer")) return outcome("EXPLORER_SURFACE");
           if (hit.closest("iframe")) return outcome("FRAME");
           return outcome("OTHER_SURFACE");
-        }, null, { timeout: 1_500 }).catch(() => ["UNAVAILABLE", "NONE"]);
+        }, dialogTitles, { timeout: 1_500 }).catch(() => ["UNAVAILABLE", "NONE"]);
         console.error("GENERIC_CDC_PGADMIN_BROWSER_CENTER=" + center);
         if (titleCode !== "NONE") {
           console.error("GENERIC_CDC_PGADMIN_BROWSER_DIALOG=" + titleCode);
