@@ -1,6 +1,5 @@
 """実 PyArrow／Kafka 型と格納時の親チェックを合成環境で確認する。"""
 
-import importlib.util
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
@@ -8,9 +7,6 @@ from unittest.mock import patch
 
 from infra.cdc.generic_contract import BoundaryError, Delivery, Position
 from infra.cdc.generic_storage import IcebergHistory
-
-_ARROW = importlib.util.find_spec("pyarrow") is not None
-_KAFKA = importlib.util.find_spec("confluent_kafka") is not None
 
 
 class _Guard:
@@ -20,7 +16,6 @@ class _Guard:
         """このテスト内で所有者は変わらない。"""
 
 
-@unittest.skipUnless(_ARROW, "PyArrow is optional for source-only checks")
 class TestIcebergWriter(unittest.TestCase):
     """アダプターの公開メソッドから競合と応答喪失を検証する。"""
 
@@ -161,7 +156,6 @@ class TestIcebergWriter(unittest.TestCase):
         self.assertFalse(self.events)
 
 
-@unittest.skipUnless(_KAFKA, "confluent-kafka is optional for source checks")
 class TestBrokerTypes(unittest.TestCase):
     """ピン留めされた Kafka クライアントの実際の型を注入する。"""
 

@@ -161,16 +161,53 @@ def _select_snapshot(table, reference):
     return snapshot
 
 
+def _ordered_windows(observed):
+    """観測版の順序が曖昧なら、一部だけで判定しない。"""
+    windows = sorted(
+        (bounds[0], bounds[1], version) for version, bounds in observed.items()
+    )
+    if any(newer[0] <= old[1] for old, newer in zip(windows, windows[1:])):
+        raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+    return windows
+
+
+def validate_schema_progress(observed, current, candidate, lsn):
+    """現在版の遅延・新版の昇格とも他版の観測範囲を越えない。"""
+    windows = _ordered_windows(observed)
+    if lsn is None:
+        if current is None and not windows:
+            return
+        if candidate != current or any(x[2] != current for x in windows):
+            raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+        return
+    if candidate != current and current is not None:
+        if not windows or current not in observed:
+            raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+        if any(
+            version != candidate and high >= lsn
+            for _, high, version in windows
+        ):
+            raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+    elif current is not None and windows and windows[-1][2] != current:
+        # 未確定の後続版が見えている場合、現在版は既知範囲にだけ留める。
+        _verify_schema_window(observed, current, windows[-1][2], lsn)
+    elif any(
+        version != candidate and high >= lsn for _, high, version in windows
+    ):
+        raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+    lower, upper = observed.get(candidate, (lsn, lsn))
+    update = min(lower, lsn), max(upper, lsn)
+    proposed = {**observed, candidate: update}
+    _ordered_windows(proposed)
+    observed[candidate] = update
+
+
 def _verify_schema_window(observed, prior, latest, lsn):
     """各版の観測区間が重ならず、旧版の範囲内である場合だけ許す。"""
     if prior == latest or prior not in observed or latest not in observed:
         raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
-    windows = sorted(
-        (bounds[0], bounds[1], version) for version, bounds in observed.items()
-    )
-    if windows[-1][2] != latest or any(
-        newer[0] <= old[1] for old, newer in zip(windows, windows[1:])
-    ):
+    windows = _ordered_windows(observed)
+    if windows[-1][2] != latest:
         raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
     first, last = observed[prior]
     if not first <= lsn <= last:
@@ -333,13 +370,13 @@ class IcebergHistory:
         if newest != last_lsn:
             raise BoundaryError("CHECKPOINT_LSN_UNVERIFIED")
 
-    def verify_prior_schema(self, source_id, prior, latest, lsn, guard):
-        """旧 schema は、複数版の非重複な観測区間からのみ確認する。"""
+    def schema_windows(self, source_id, guard):
+        """現在のBronzeスナップショットのソース版観測区間を取得する。"""
         from pyiceberg.expressions import EqualTo
 
-        if prior is None or latest is None or lsn is None:
-            raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
         guard.assert_held()
+        if not self._catalog.table_exists(self.identifier("bronze")):
+            return {}
         table = self._load("bronze", guard, create=False)
         ref = table.current_snapshot()
         windows = {}
@@ -364,7 +401,8 @@ class IcebergHistory:
                     windows[version] = min(low, point), max(high, point)
                     if len(windows) > 1024:
                         raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
-        _verify_schema_window(windows, prior, latest, lsn)
+        _ordered_windows(windows)
+        return windows
 
     def replay_deliveries(
         self, topic_id, partition, first, last, guard, *, reference=None

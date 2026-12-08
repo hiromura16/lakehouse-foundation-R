@@ -351,6 +351,8 @@ class _Storage:
         self.error = None
         self.replay = (_delivery(),)
         self.data = {}
+        self.windows = {}
+        self.raw_references = []
 
     def append(self, kind, rows, _guard):
         self.trace.append(kind)
@@ -363,13 +365,19 @@ class _Storage:
         return None
 
     def assert_present(self, kind, rows, _guard, *, reference=None):
+        if kind == "raw":
+            self.raw_references.append(("verify", reference))
         if self.data.get(kind) != rows:
             raise BoundaryError("ICEBERG_EVENTS_MISSING")
 
     def replay_deliveries(
         self, _topic_id, _part, _first, _last, _guard, *, reference=None
     ):
+        self.raw_references.append(("read", reference))
         return self.replay
+
+    def schema_windows(self, _source, _guard):
+        return dict(self.windows)
 
     def verify_lsn(self, _broker, _offset, lsn, _guard):
         if lsn != "00000000:00000000:000a":
@@ -481,6 +489,32 @@ class TestRuntime(unittest.TestCase):
         self.worker.after_assign()
         self.assertEqual(self.kafka.observed.committed, 1)
         self.assertEqual(self.trace.count("raw"), 1)
+
+    def test_checkpointed_recovery_uses_only_checkpointed_raw_snapshot(self):
+        self.kafka.fail = True
+        with self.assertRaisesRegex(BoundaryError, "KAFKA_COMMIT"):
+            self.worker.ingest(("sample", 0), (_delivery(),))
+        self.assertEqual(self.worker.assign(BROKER), 1)
+        self.assertEqual(
+            self.storage.raw_references,
+            [("read", self.ctrl.cp.raw), ("verify", self.ctrl.cp.raw)] * 2,
+        )
+
+    def test_unknown_terminal_replay_is_not_reported_as_success(self):
+        self.kafka.fail = True
+        with self.assertRaisesRegex(BoundaryError, "KAFKA_COMMIT"):
+            self.worker.ingest(("sample", 0), (_delivery(),))
+        self.assertEqual(self.worker.assign(BROKER), 1)
+        self.kafka.fail = False
+        with (
+            patch.object(self.ctrl, "finish_replay", side_effect=OSError),
+            self.assertRaisesRegex(
+                BoundaryError, "REPLAY_TERMINAL_UNVERIFIED"
+            ),
+        ):
+            self.worker.after_assign()
+        self.assertEqual(self.kafka.observed.committed, 1)
+        self.assertNotIn(("replay_finish", None), self.trace)
 
     def test_gap_never_advances_kafka(self):
         with self.assertRaisesRegex(BoundaryError, "KAFKA_DELIVERY_GAP"):
@@ -671,6 +705,29 @@ class TestSchemaWindows(unittest.TestCase):
         for version, lsn in (("v1", 25), ("v2", 27), ("unknown", 12)):
             with self.assertRaisesRegex(BoundaryError, "CDC_SCHEMA_ORDER"):
                 _verify_schema_window(observed, version, "v3", lsn)
+
+    def test_promotion_cannot_go_back_before_other_partition(self):
+        from infra.cdc.generic_storage import validate_schema_progress
+
+        windows = {"v1": (10, 30)}
+        with self.assertRaisesRegex(BoundaryError, "CDC_SCHEMA_ORDER"):
+            validate_schema_progress(windows, "v1", "v2", 20)
+        self.assertEqual(windows, {"v1": (10, 30)})
+
+    def test_same_batch_promotions_and_same_schema_require_order(self):
+        from infra.cdc.generic_storage import validate_schema_progress
+
+        windows = {"v1": (10, 15)}
+        validate_schema_progress(windows, "v1", "v2", 20)
+        validate_schema_progress(windows, "v2", "v2", 30)
+        with self.assertRaisesRegex(BoundaryError, "CDC_SCHEMA_ORDER"):
+            validate_schema_progress(windows, "v2", "v3", 25)
+        validate_schema_progress(windows, "v2", "v3", 32)
+        with self.assertRaisesRegex(BoundaryError, "CDC_SCHEMA_ORDER"):
+            validate_schema_progress(windows, "v3", "v3", 28)
+        self.assertEqual(
+            windows, {"v1": (10, 15), "v2": (20, 30), "v3": (32, 32)}
+        )
 
     def test_overlap_or_unproven_latest_is_not_a_schema_interval(self):
         from infra.cdc.generic_storage import _verify_schema_window

@@ -16,7 +16,11 @@ from infra.cdc.generic_contract import (
     delivery_size,
 )
 from infra.cdc.generic_kafka import KafkaDeliveries
-from infra.cdc.generic_storage import IcebergHistory
+from infra.cdc.generic_storage import (
+    IcebergHistory,
+    _verify_schema_window,
+    validate_schema_progress,
+)
 
 _LOG = logging.getLogger(__name__)
 _BATCH_LIMIT = 1000
@@ -230,11 +234,19 @@ class Ingestor:
         if cp.offset < 0:
             return
         last = self.storage.replay_deliveries(
-            broker.topic_id, broker.partition, cp.offset, cp.offset, guard
+            broker.topic_id,
+            broker.partition,
+            cp.offset,
+            cp.offset,
+            guard,
+            reference=cp.raw,
         )
         _range(last, broker, cp.offset)
         self.storage.assert_present(
-            "raw", [x.raw_row(source.source_id) for x in last], guard
+            "raw",
+            [x.raw_row(source.source_id) for x in last],
+            guard,
+            reference=cp.raw,
         )
         bronze, quarantine, _, _, _ = _event_rows(source, last, None, None)
         self.storage.assert_present("bronze", bronze, guard)
@@ -257,6 +269,13 @@ class Ingestor:
             pending_batch_id=pending.batch_id,
         )
         return identity
+
+    def _finish_replay(self, identity):
+        """状態確定と再生記録の間の障害を成功と推定しない。"""
+        try:
+            self.control.finish_replay(*identity)
+        except Exception:
+            raise BoundaryError("CDC_REPLAY_TERMINAL_UNVERIFIED") from None
 
     def _replay_failed(self, identity, exc):
         """従属の記録エラーで元の失敗理由を隠さない。"""
@@ -289,6 +308,7 @@ class Ingestor:
                 pending.first_offset,
                 pending.last_offset,
                 guard,
+                reference=cp.raw,
             )
             _range(deliveries, broker, pending.first_offset)
             bronze, quarantine, lsn, _, _ = _event_rows(
@@ -297,7 +317,10 @@ class Ingestor:
             if lsn is not None and lsn != cp.last_lsn:
                 raise BoundaryError("RECOVERY_LSN_MISMATCH")
             self.storage.assert_present(
-                "raw", [x.raw_row(source.source_id) for x in deliveries], guard
+                "raw",
+                [x.raw_row(source.source_id) for x in deliveries],
+                guard,
+                reference=cp.raw,
             )
             self.storage.assert_present("bronze", bronze, guard)
             if quarantine:
@@ -421,7 +444,7 @@ class Ingestor:
                 except Exception as exc:
                     self._replay_failed(identity, exc)
                     raise
-                self.control.finish_replay(*identity)
+                self._finish_replay(identity)
                 del self.recovery[key]
 
         for key, (first, last) in list(self.raw_recovery.items()):
@@ -464,7 +487,7 @@ class Ingestor:
                 if identity is not None:
                     self._replay_failed(identity, exc)
                 raise
-            self.control.finish_replay(*identity)
+            self._finish_replay(identity)
             del self.raw_recovery[key]
 
     def _checkpoint(
@@ -496,24 +519,27 @@ class Ingestor:
 
         global_fields = state.schema_contract
         global_fingerprint = state.schema_fingerprint
+        windows = None
 
         def check_schema(observed, fingerprint, event_lsn):
-            """同じバッチでも列契約ごとに観測区間を照合する。"""
-            nonlocal global_fields, global_fingerprint
-            if global_fields == observed:
-                return
-            try:
-                _check_fields(global_fields, observed)
-            except BoundaryError:
-                _check_fields(observed, global_fields)
-                self.storage.verify_prior_schema(
-                    source.source_id,
-                    fingerprint,
-                    global_fingerprint,
-                    event_lsn,
-                    guard,
-                )
-                return
+            """同じバッチの複数昇格にも単調な観測順序を適用する。"""
+            nonlocal global_fields, global_fingerprint, windows
+            if windows is None:
+                windows = self.storage.schema_windows(source.source_id, guard)
+            if global_fields != observed:
+                try:
+                    _check_fields(global_fields, observed)
+                except BoundaryError:
+                    _check_fields(observed, global_fields)
+                    if event_lsn is None:
+                        raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+                    _verify_schema_window(
+                        windows, fingerprint, global_fingerprint, event_lsn
+                    )
+                    return
+            validate_schema_progress(
+                windows, global_fingerprint, fingerprint, event_lsn
+            )
             global_fields, global_fingerprint = observed, fingerprint
 
         try:
