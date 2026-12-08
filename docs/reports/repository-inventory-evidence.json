@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "source_commit": "3b1210eb66488da23627f876ab9e4a14cdd7f974",
+  "source_commit": "ad226cf77ae45c62e6a8e546fc8fa7f4de85d128",
   "dirty": false,
   "repository": {
-    "head": "3b1210eb66488da23627f876ab9e4a14cdd7f974",
+    "head": "ad226cf77ae45c62e6a8e546fc8fa7f4de85d128",
     "dirty": false
   },
   "collection_policy": {
@@ -2785,9 +2785,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 110845,
+      "bytes": 111190,
       "content_status": "parsed",
-      "line_count": 839,
+      "line_count": 841,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -3367,9 +3367,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 557705,
+      "bytes": 559022,
       "content_status": "parsed",
-      "line_count": 18826,
+      "line_count": 18872,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -3419,9 +3419,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 1658543,
+      "bytes": 1662431,
       "content_status": "parsed",
-      "line_count": 43617,
+      "line_count": 43715,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -9660,9 +9660,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 16324,
+      "bytes": 18793,
       "content_status": "parsed",
-      "line_count": 472,
+      "line_count": 535,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -15130,9 +15130,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 9376,
+      "bytes": 15304,
       "content_status": "parsed",
-      "line_count": 247,
+      "line_count": 405,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
