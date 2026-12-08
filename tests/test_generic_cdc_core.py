@@ -28,6 +28,19 @@ FIELDS = [
 ]
 
 
+def _typed_key(values):
+    """実構成と同じ schema 有効の Connect key を組み立てる。"""
+    known = {item["field"]: item for item in FIELDS}
+    schema = {
+        "type": "struct",
+        "fields": [
+            known.get(name, {"field": name, "type": "int64"})
+            for name in values
+        ],
+    }
+    return json.dumps({"schema": schema, "payload": values}).encode()
+
+
 def _delivery(op="c", *, offset=0, fields=None, values=None, topic="sample"):
     """表名に依存しない Debezium JSON の合成配送を作る。"""
     fields = FIELDS if fields is None else fields
@@ -65,7 +78,7 @@ def _delivery(op="c", *, offset=0, fields=None, values=None, topic="sample"):
         },
     }
     value = None if op == "tombstone" else json.dumps(envelope).encode()
-    return Delivery(pos, json.dumps(key).encode(), value, 1000)
+    return Delivery(pos, _typed_key(key), value, 1000)
 
 
 class TestContract(unittest.TestCase):
@@ -100,13 +113,15 @@ class TestContract(unittest.TestCase):
     def test_key_canonicalization_on_different_order(self):
         ev = _delivery()
         row, _ = bronze_row(SOURCE, ev)
-        again, _ = bronze_row(SOURCE, replace(ev, key=b'{"id":8,"line":2}'))
+        again, _ = bronze_row(
+            SOURCE, replace(ev, key=_typed_key({"id": 8, "line": 2}))
+        )
         self.assertEqual(row["primary_key_json"], '{"id":8,"line":2}')
         self.assertEqual(row, again)
 
     def test_single_primary_key(self):
         s = replace(SOURCE, primary_key=("id",))
-        row, _ = bronze_row(s, replace(_delivery(), key=b'{"id":8}'))
+        row, _ = bronze_row(s, replace(_delivery(), key=_typed_key({"id": 8})))
         self.assertEqual(row["primary_key_json"], '{"id":8}')
 
     def test_keyless_source_cannot_have_current_state(self):
@@ -181,7 +196,11 @@ class TestContract(unittest.TestCase):
             [dict(FIELDS[0], type="string"), FIELDS[1]],
             [*FIELDS, {"field": "new", "type": "string", "optional": False}],
         ):
-            _, changed = bronze_row(SOURCE, _delivery(fields=fields))
+            change = json.loads(original)
+            change["row"] = {item["field"]: item for item in fields}
+            changed = json.dumps(
+                change, ensure_ascii=True, separators=(",", ":")
+            )
             with self.assertRaisesRegex(BoundaryError, "SCHEMA_CHANGE"):
                 check_evolution(original, changed)
 
@@ -231,6 +250,8 @@ class _Control:
             cluster_id="cluster1",
             topic_id="topic1",
             generation=0,
+            schema_fingerprint=None,
+            schema_contract=None,
             last_lsn=None,
             raw=None,
             bronze=None,
@@ -244,7 +265,11 @@ class _Control:
         yield _Lock()
 
     def register_source(self, source):
+        self.state.source = source
         return source
+
+    def record_identity_conflict(self, *_args):
+        self.trace.append("KAFKA_TOPIC_ID_CHANGED")
 
     def claim_generation(self, *_args):
         self.cp.generation += 1
@@ -254,7 +279,7 @@ class _Control:
         return self.cp
 
     def load_source(self, _source):
-        return self.state
+        return self.state if hasattr(self.state, "source") else None
 
     def load_pending(self, *_args):
         return self.active
@@ -325,6 +350,10 @@ class _Storage:
     def replay_deliveries(self, _topic_id, _part, _first, _last, _guard):
         return self.replay
 
+    def verify_lsn(self, _broker, _offset, lsn, _guard):
+        if lsn != "00000000:00000000:000a":
+            raise BoundaryError("CHECKPOINT_LSN_UNVERIFIED")
+
 
 class _Kafka:
     """同期コミットの成功・失敗・応答消失を区別する。"""
@@ -338,7 +367,7 @@ class _Kafka:
     def assert_same_partition(self, _broker):
         return self.observed
 
-    def commit(self, _broker, offset):
+    def commit(self, _broker, offset, *, prior):
         self.trace.append("kafka")
         if not self.fail:
             self.observed = replace(self.observed, committed=offset)
@@ -356,7 +385,8 @@ class TestRuntime(unittest.TestCase):
         self.kafka = _Kafka(self.trace)
         self.worker = Ingestor((SOURCE,), self.ctrl, self.storage, self.kafka)
         for name, fn in (
-            ("_source", lambda s, _: s),
+            ("_source", lambda _, b: b),
+            ("_phase", lambda n: n),
             ("_proof", lambda p: p),
             ("_checkpoint_proof", lambda *p: p),
         ):
@@ -446,6 +476,53 @@ class TestRuntime(unittest.TestCase):
         self.assertEqual(self.storage.data["bronze"], [])
         self.assertEqual(self.kafka.observed.committed, 1)
 
+    def test_typed_key_is_required_when_current_state_has_key(self):
+        event = replace(_delivery(), key=b'{"id":8,"line":2}')
+        with self.assertRaisesRegex(
+            BoundaryError, "PRIMARY_KEY_SCHEMA_UNVERIFIED"
+        ):
+            self.worker.ingest(("sample", 0), (event,))
+        self.assertIn("raw", self.trace)
+        self.assertIn("quarantine", self.trace)
+        self.assertNotIn("kafka", self.trace)
+        self.assertEqual(self.storage.data["raw"][0]["key_bytes"], event.key)
+        self.assertEqual(
+            self.storage.data["quarantine"][0]["reason_code"],
+            "PRIMARY_KEY_SCHEMA_UNVERIFIED",
+        )
+
+    def test_known_wrong_row_type_stays_raw_and_quarantined(self):
+        event = _delivery(
+            fields=[*FIELDS, {"field": "count", "type": "int64"}],
+            values={"id": 8, "line": 2, "count": "not-an-int"},
+        )
+        with self.assertRaisesRegex(
+            BoundaryError, "ROW_SCHEMA_VALUE_MISMATCH"
+        ):
+            self.worker.ingest(("sample", 0), (event,))
+        self.assertIn("raw", self.trace)
+        self.assertIn("quarantine", self.trace)
+        self.assertNotIn("checkpointed", self.trace)
+
+    def test_clean_offset_cannot_hide_corrupted_checkpoint_lsn(self):
+        self.worker.ingest(("sample", 0), (_delivery(),))
+        self.ctrl.cp.last_lsn = "00000000:00000000:000e"
+        with self.assertRaisesRegex(
+            BoundaryError, "CHECKPOINT_LSN_UNVERIFIED"
+        ):
+            self.worker.assign(self.kafka.observed)
+
+    def test_raw_committed_bronze_failure_replays_from_raw_on_restart(self):
+        self.storage.error = "bronze"
+        with self.assertRaisesRegex(BoundaryError, "ICEBERG_COMMIT"):
+            self.worker.ingest(("sample", 0), (_delivery(),))
+        self.assertEqual(self.ctrl.active.phase, "raw_committed")
+        self.storage.error = None
+        self.assertEqual(self.worker.assign(self.kafka.observed), 1)
+        self.worker.after_assign()
+        self.assertEqual(self.kafka.observed.committed, 1)
+        self.assertEqual(self.trace.count("raw"), 1)
+
     def test_old_consumer_generation_cannot_write(self):
         self.ctrl.cp.generation += 1
         with self.assertRaisesRegex(BoundaryError, "STALE_CHECKPOINT"):
@@ -458,7 +535,11 @@ class TestStorageProof(unittest.TestCase):
 
     def _table(self, table_uuid, ancestry):
         snapshots = {
-            x: SimpleNamespace(snapshot_id=x, parent_snapshot_id=parent)
+            x: SimpleNamespace(
+                snapshot_id=x,
+                parent_snapshot_id=parent,
+                summary=SimpleNamespace(operation="append"),
+            )
             for x, parent in ancestry.items()
         }
         return SimpleNamespace(
@@ -474,6 +555,12 @@ class TestStorageProof(unittest.TestCase):
             verify_ancestry(t, Receipt("two", 8))
         with self.assertRaisesRegex(BoundaryError, "SNAPSHOT_UNVERIFIED"):
             verify_ancestry(t, Receipt("one", 7))
+
+    def test_delete_descendant_is_not_an_append_only_proof(self):
+        table = self._table("one", {12: 8, 8: None})
+        table.current_snapshot().summary.operation = "delete"
+        with self.assertRaisesRegex(BoundaryError, "ICEBERG_NON_APPEND"):
+            verify_ancestry(table, Receipt("one", 8))
 
     def test_duplicate_event_within_write_batch_is_not_silently_ignored(self):
         row = _delivery().raw_row(SOURCE.source_id)

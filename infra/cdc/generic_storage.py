@@ -106,19 +106,25 @@ def verify_ancestry(table, saved):
     now = _receipt(table)
     if saved.table_uuid != now.table_uuid:
         raise BoundaryError("ICEBERG_TABLE_UUID_CHANGED")
-    if saved.snapshot_id is None:
-        return
     cursor = table.current_snapshot()
     visited = set()
     while cursor is not None and cursor.snapshot_id not in visited:
         if cursor.snapshot_id == saved.snapshot_id:
             return
-        visited.add(cursor.snapshot_id)
-        cursor = (
-            table.snapshot_by_id(cursor.parent_snapshot_id)
-            if cursor.parent_snapshot_id is not None
-            else None
+        operation = getattr(
+            getattr(cursor, "summary", None), "operation", None
         )
+        if operation != "append":
+            raise BoundaryError("ICEBERG_NON_APPEND_DESCENDANT")
+        visited.add(cursor.snapshot_id)
+        if cursor.parent_snapshot_id is None:
+            cursor = None
+        else:
+            cursor = table.snapshot_by_id(cursor.parent_snapshot_id)
+            if cursor is None:
+                raise BoundaryError("ICEBERG_SNAPSHOT_UNVERIFIED")
+    if saved.snapshot_id is None and cursor is None:
+        return
     raise BoundaryError("ICEBERG_SNAPSHOT_UNVERIFIED")
 
 
@@ -267,6 +273,68 @@ class IcebergHistory:
             raise BoundaryError(code)
         return _receipt(confirmed)
 
+    def verify_lsn(self, broker, offset, last_lsn, guard):
+        """同じ Kafka 実体に属する確定済み Bronze の最大 LSN を検証する。"""
+        from pyiceberg.expressions import And, EqualTo, LessThanOrEqual
+
+        guard.assert_held()
+        table = self._load("bronze", guard, create=False)
+        snapshot = table.current_snapshot()
+        newest = None
+        if snapshot is not None:
+            query = And(
+                EqualTo("kafka_cluster_id", broker.cluster_id),
+                EqualTo("kafka_topic_id", broker.topic_id),
+                EqualTo("kafka_partition", broker.partition),
+                LessThanOrEqual("kafka_offset", offset),
+            )
+            batches = table.scan(
+                snapshot_id=snapshot.snapshot_id,
+                row_filter=query,
+                selected_fields=("commit_lsn",),
+            ).to_arrow_batch_reader()
+            for batch in batches:
+                for lsn in batch.column(0).to_pylist():
+                    if lsn is not None:
+                        if not isinstance(lsn, str) or not re.fullmatch(
+                            r"[0-9a-f]{8}:[0-9a-f]{8}:[0-9a-f]{4}", lsn
+                        ):
+                            raise BoundaryError("CHECKPOINT_LSN_UNVERIFIED")
+                        newest = lsn if newest is None else max(newest, lsn)
+        if newest != last_lsn:
+            raise BoundaryError("CHECKPOINT_LSN_UNVERIFIED")
+
+    def verify_prior_schema(self, source_id, schema_version, lsn, guard):
+        """別 partition の旧 schema を、切替より前のLSNにだけ許す。"""
+        from pyiceberg.expressions import And, EqualTo
+
+        if schema_version is None or lsn is None:
+            raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+        guard.assert_held()
+        table = self._load("bronze", guard, create=False)
+        ref = table.current_snapshot()
+        earliest = None
+        if ref is not None:
+            query = And(
+                EqualTo("source_id", source_id),
+                EqualTo("schema_version", schema_version),
+            )
+            rows = table.scan(
+                snapshot_id=ref.snapshot_id,
+                row_filter=query,
+                selected_fields=("commit_lsn",),
+            ).to_arrow_batch_reader()
+            for batch in rows:
+                for marker in batch.column(0).to_pylist():
+                    if marker is not None:
+                        earliest = (
+                            marker
+                            if earliest is None
+                            else min(marker, earliest)
+                        )
+        if earliest is None or lsn >= earliest:
+            raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+
     def replay_deliveries(self, topic_id, partition, first, last, guard):
         """指定された範囲だけを Raw から厳密に復元する。"""
         from pyiceberg.expressions import (
@@ -276,7 +344,12 @@ class IcebergHistory:
             LessThanOrEqual,
         )
 
-        from infra.cdc.generic_contract import Delivery, Position
+        from infra.cdc.generic_contract import (
+            DELIVERY_OVERHEAD_BYTES,
+            MAX_BATCH_BYTES,
+            Delivery,
+            Position,
+        )
 
         if (
             type(first) is not int
@@ -296,11 +369,21 @@ class IcebergHistory:
             GreaterThanOrEqual("kafka_offset", first),
             LessThanOrEqual("kafka_offset", last),
         )
-        rows = (
-            table.scan(snapshot_id=snapshot.snapshot_id, row_filter=query)
-            .to_arrow()
-            .to_pylist()
-        )
+        reader = table.scan(
+            snapshot_id=snapshot.snapshot_id, row_filter=query
+        ).to_arrow_batch_reader()
+        rows = []
+        size = 0
+        for arrow in reader:
+            for row in arrow.to_pylist():
+                size += (
+                    len(row["key_bytes"] or b"")
+                    + len(row["value_bytes"] or b"")
+                    + DELIVERY_OVERHEAD_BYTES
+                )
+                if size > MAX_BATCH_BYTES or len(rows) > last - first:
+                    raise BoundaryError("RAW_REPLAY_BOUND_EXCEEDED")
+                rows.append(row)
         rows.sort(key=lambda item: item["kafka_offset"])
         if [row["kafka_offset"] for row in rows] != list(
             range(first, last + 1)

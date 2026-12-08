@@ -157,16 +157,14 @@ class KafkaDeliveries:
             raise BoundaryError("KAFKA_TOPIC_ID_CHANGED")
         return now
 
-    def commit(self, expected, offset):
+    def commit(self, expected, offset, *, prior):
         """現在所有するグループに次の位置を同期で確定する。"""
         from confluent_kafka import TopicPartition
 
         if (expected.topic, expected.partition) not in self._assigned:
             raise BoundaryError("KAFKA_ASSIGNMENT_LOST")
         observed = self.assert_same_partition(expected)
-        if offset > observed.high or (
-            observed.committed is not None and observed.committed > offset
-        ):
+        if offset > observed.high or (observed.committed != prior):
             raise BoundaryError("KAFKA_COMMIT_POSITION_UNSAFE")
         part = TopicPartition(expected.topic, expected.partition, offset)
         try:

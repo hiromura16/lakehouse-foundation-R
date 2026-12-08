@@ -3,6 +3,8 @@
 import hashlib
 import json
 import re
+from base64 import b64decode
+from binascii import Error as Base64Error
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -11,6 +13,19 @@ from infra.cdc.event_limits import MAX_RECORD_BYTES
 _MAX_I64 = (1 << 63) - 1
 _LSN = re.compile(r"[0-9a-f]{8}:[0-9a-f]{8}:[0-9a-f]{4}", re.ASCII)
 _TOKEN = re.compile(r"[A-Za-z0-9_.:-]{1,256}", re.ASCII)
+
+
+MAX_BATCH_BYTES = 32 * 1024 * 1024
+DELIVERY_OVERHEAD_BYTES = 1024
+
+
+def delivery_size(delivery):
+    """読み込み中データと配送料の小さな固定枠の合計。"""
+    return (
+        len(delivery.key or b"")
+        + len(delivery.value or b"")
+        + DELIVERY_OVERHEAD_BYTES
+    )
 
 
 class Rejected(ValueError):
@@ -230,6 +245,76 @@ def _payload(value):
     return value, None
 
 
+def _typed(value, field):
+    """Connect の型契約を確認し、未知の型を推測で受理しない。"""
+    kind = field.get("type")
+    if value is None:
+        return field.get("optional", False) is True
+    widths = {"int8": 8, "int16": 16, "int32": 32, "int64": 64}
+    if kind in widths:
+        bound = 1 << (widths[kind] - 1)
+        return type(value) is int and -bound <= value < bound
+    if kind in {"float", "float32", "float64", "double"}:
+        return type(value) is int or isinstance(value, Decimal)
+    if kind == "string":
+        return isinstance(value, str)
+    if kind == "boolean":
+        return type(value) is bool
+    if kind == "bytes":
+        if not isinstance(value, str):
+            return False
+        try:
+            b64decode(value, validate=True)
+        except (Base64Error, ValueError):
+            return False
+        return True
+    if kind == "struct":
+        return isinstance(value, dict) and _struct_matches(
+            value, field.get("fields"), allow_unknown=True
+        )
+    if kind == "array":
+        item = field.get("items")
+        return (
+            isinstance(value, list)
+            and isinstance(item, dict)
+            and all(_typed(element, item) for element in value)
+        )
+    if kind == "map":
+        k, v = field.get("keys"), field.get("values")
+        if not isinstance(k, dict) or not isinstance(v, dict):
+            return False
+        if isinstance(value, dict) and k.get("type") == "string":
+            return all(_typed(element, v) for element in value.values())
+        return isinstance(value, list) and all(
+            isinstance(pair, list)
+            and len(pair) == 2
+            and _typed(pair[0], k)
+            and _typed(pair[1], v)
+            for pair in value
+        )
+    return False
+
+
+def _struct_matches(value, fields, *, allow_unknown):
+    """必須列の欠落と実値型の不一致を、定義済みの列に対して検査する。"""
+    if not isinstance(fields, list):
+        return False
+    names = set()
+    for field in fields:
+        if not isinstance(field, dict) or not _identifier(field.get("field")):
+            return False
+        name = field["field"]
+        if name in names:
+            return False
+        names.add(name)
+        if name in value:
+            if not _typed(value[name], field):
+                return False
+        elif field.get("optional") is not True and "default" not in field:
+            return False
+    return allow_unknown or names == set(value)
+
+
 def _key(source, key):
     """主キー表の Kafka キーを設定と照合して正規化する。"""
     if not source.primary_key:
@@ -245,6 +330,14 @@ def _key(source, key):
         raise BoundaryError("PRIMARY_KEY_CONTRACT_CHANGED")
     if any(value is None for value in payload.values()):
         raise Rejected("INVALID_PRIMARY_KEY")
+    if (
+        not isinstance(schema, dict)
+        or schema.get("type") != "struct"
+        or not _struct_matches(
+            payload, schema.get("fields"), allow_unknown=False
+        )
+    ):
+        raise BoundaryError("PRIMARY_KEY_SCHEMA_UNVERIFIED")
     return canonical_json(payload), schema
 
 
@@ -308,6 +401,12 @@ def field_contract(schema, pk_schema=None):
             for key, value in pk_schema.items()
             if key not in {"name", "version", "doc"}
         }
+    if isinstance(pk_schema, dict) and isinstance(
+        pk_schema.get("fields"), list
+    ):
+        pk_schema["fields"] = sorted(
+            pk_schema["fields"], key=lambda x: x["field"]
+        )
     return canonical_json({"row": _row_schemas(schema), "key": pk_schema})
 
 
@@ -402,6 +501,13 @@ def bronze_row(source, delivery):
             != key
         ):
             raise BoundaryError("PRIMARY_KEY_UPDATE_REQUIRES_APPROVAL")
+    row_fields = list(_row_schemas(schema).values())
+    if any(
+        image is not None
+        and not _struct_matches(image, row_fields, allow_unknown=True)
+        for image in (before, after)
+    ):
+        raise BoundaryError("ROW_SCHEMA_VALUE_MISMATCH")
     contract = field_contract(schema, key_schema)
     transaction = event.get("transaction")
     txid = transaction.get("id") if isinstance(transaction, dict) else None

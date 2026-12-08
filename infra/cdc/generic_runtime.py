@@ -6,11 +6,13 @@ import re
 from collections import defaultdict
 
 from infra.cdc.generic_contract import (
+    MAX_BATCH_BYTES,
     BoundaryError,
     Rejected,
     _read_json,
     bronze_row,
     canonical_json,
+    delivery_size,
 )
 from infra.cdc.generic_kafka import KafkaDeliveries
 from infra.cdc.generic_storage import IcebergHistory
@@ -76,6 +78,13 @@ def _code(exc):
     return "CDC_DEPENDENCY_UNAVAILABLE"
 
 
+def _phase(name):
+    """ストアは列挙値だけを受け付ける。"""
+    from infra.cdc_control.model import BatchPhase
+
+    return BatchPhase(name)
+
+
 def _proof(receipt):
     """ストアの境界型に変換する。"""
     from infra.cdc_control.model import TableProof
@@ -108,29 +117,40 @@ def _source(s, broker):
     )
 
 
+class _HardDeliveryError(BoundaryError):
+    """確定できない原本の隔離と、理由コードだけを運ぶ。"""
+
+    def __init__(self, code, delivery):
+        super().__init__(code)
+        self.delivery = delivery
+
+
 def _event_rows(source, deliveries, fields, lsn):
     """正しい履歴と隔離原本を分け、受理できる列の進化を検査する。"""
     bronze, quarantine = [], []
     fingerprint = None
     for delivery in deliveries:
         try:
-            row, contract = bronze_row(source, delivery)
-        except Rejected as exc:
-            quarantine.append(
-                delivery.quarantine_row(source.source_id, str(exc))
-            )
-            continue
-        row_lsn = row["commit_lsn"]
-        if row_lsn is not None:
-            if lsn is not None and row_lsn < lsn:
-                raise BoundaryError("CDC_LSN_REGRESSION")
-            lsn = row_lsn
-        if contract is not None:
-            observed = _fields(contract)
-            _check_fields(fields, observed)
-            fingerprint = row["schema_version"]
-            fields = observed
-        bronze.append(row)
+            try:
+                row, contract = bronze_row(source, delivery)
+            except Rejected as exc:
+                quarantine.append(
+                    delivery.quarantine_row(source.source_id, str(exc))
+                )
+                continue
+            row_lsn = row["commit_lsn"]
+            if row_lsn is not None:
+                if lsn is not None and row_lsn < lsn:
+                    raise BoundaryError("CDC_LSN_REGRESSION")
+                lsn = row_lsn
+            if contract is not None:
+                observed = _fields(contract)
+                _check_fields(fields, observed)
+                fingerprint = row["schema_version"]
+                fields = observed
+            bronze.append(row)
+        except BoundaryError as exc:
+            raise _HardDeliveryError(_code(exc), delivery) from None
     return bronze, quarantine, lsn, fingerprint, fields
 
 
@@ -138,6 +158,8 @@ def _range(deliveries, broker, first):
     """一つの partition の連続した配送だけを確定対象にする。"""
     if not deliveries or len(deliveries) > _BATCH_LIMIT:
         raise BoundaryError("INVALID_BATCH_SIZE")
+    if sum(map(delivery_size, deliveries)) > MAX_BATCH_BYTES:
+        raise BoundaryError("CDC_IN_FLIGHT_LIMIT")
     for offset, delivery in enumerate(deliveries, start=first):
         p = delivery.position
         if (p.cluster_id, p.topic_id, p.topic, p.partition, p.offset) != (
@@ -164,6 +186,7 @@ class Ingestor:
         self.broker = broker
         self.owned = {}
         self.recovery = {}
+        self.raw_recovery = {}
 
     def _block(self, source, broker, generation, exc):
         """元の値を記録せず、修復が必要な状態を制御DBへ記録する。"""
@@ -195,6 +218,23 @@ class Ingestor:
             self.storage.verify("raw", cp.raw, guard)
             self.storage.verify("bronze", cp.bronze, guard)
 
+    def _verify_checkpoint_content(self, source, broker, cp, guard):
+        """起動時は確定末尾の原本・分類と、BronzeのLSNを照合する。"""
+        if cp.offset < 0:
+            return
+        last = self.storage.replay_deliveries(
+            broker.topic_id, broker.partition, cp.offset, cp.offset, guard
+        )
+        _range(last, broker, cp.offset)
+        self.storage.assert_present(
+            "raw", [x.raw_row(source.source_id) for x in last], guard
+        )
+        bronze, quarantine, _, _, _ = _event_rows(source, last, None, None)
+        self.storage.assert_present("bronze", bronze, guard)
+        if quarantine:
+            self.storage.assert_present("quarantine", quarantine, guard)
+        self.storage.verify_lsn(broker, cp.offset, cp.last_lsn, guard)
+
     def _recover_checkpointed(self, source, broker, cp, pending, guard):
         """コミット応答がない最終 batch だけを原本と照合し回復する。"""
         if pending.last_offset != cp.offset:
@@ -205,8 +245,8 @@ class Ingestor:
             self.control.advance_batch(
                 pending.batch_id,
                 cp.generation,
-                "checkpointed",
-                "kafka_committed",
+                _phase("checkpointed"),
+                _phase("kafka_committed"),
             )
             return
         if _committed(broker) != pending.first_offset:
@@ -239,8 +279,25 @@ class Ingestor:
             raise BoundaryError("UNSELECTED_TOPIC")
         key = (broker.topic, broker.partition)
         self.recovery.pop(key, None)
+        self.raw_recovery.pop(key, None)
         with self.control.writer_lock() as guard:
             guard.assert_held()
+            recorded = self.control.load_source(source.source_id)
+            if recorded is not None:
+                old = recorded.source
+                if (old.cluster_id, old.topic_id) != (
+                    broker.cluster_id,
+                    broker.topic_id,
+                ):
+                    self.control.record_identity_conflict(
+                        source.source_id,
+                        broker.partition,
+                        old.cluster_id,
+                        old.topic_id,
+                        broker.cluster_id,
+                        broker.topic_id,
+                    )
+                    raise BoundaryError("KAFKA_TOPIC_ID_CHANGED")
             self.control.register_source(_source(source, broker))
             cp = self.control.claim_generation(
                 source.source_id,
@@ -252,6 +309,7 @@ class Ingestor:
             try:
                 self._saved_check(cp, broker)
                 self._iceberg(cp, guard)
+                self._verify_checkpoint_content(source, broker, cp, guard)
                 expected = cp.offset + 1
                 if not broker.low <= expected <= broker.high:
                     raise BoundaryError("KAFKA_RETENTION_GAP_OR_RESET")
@@ -268,6 +326,22 @@ class Ingestor:
                     raise BoundaryError("KAFKA_CHECKPOINT_DIVERGED")
                 elif pending is not None and pending.first_offset != expected:
                     raise BoundaryError("BATCH_CHECKPOINT_MISMATCH")
+                if pending is not None and pending.phase in (
+                    "raw_committed",
+                    "bronze_committed",
+                ):
+                    if (
+                        pending.raw is None
+                        or pending.last_offset >= broker.high
+                    ):
+                        raise BoundaryError("BATCH_RAW_RECEIPT_UNVERIFIED")
+                    self.storage.verify("raw", pending.raw, guard)
+                    # 保持するのは範囲情報のみ。割当て後に1区画ずつ読む。
+                    self.raw_recovery[key] = (
+                        pending.first_offset,
+                        pending.last_offset,
+                    )
+                    expected = pending.last_offset + 1
             except Exception as exc:
                 code = self._block(source, broker, cp.generation, exc)
                 raise BoundaryError(code) from None
@@ -286,11 +360,25 @@ class Ingestor:
                     raise BoundaryError("STALE_CHECKPOINT_GENERATION")
                 self._iceberg(cp, guard)
                 guard.assert_held()
-                self.broker.commit(broker, cp.offset + 1)
+                self.broker.commit(
+                    broker, cp.offset + 1, prior=broker.committed
+                )
                 self.control.advance_batch(
-                    batch_id, generation, "checkpointed", "kafka_committed"
+                    batch_id,
+                    generation,
+                    _phase("checkpointed"),
+                    _phase("kafka_committed"),
                 )
                 del self.recovery[key]
+
+        for key, (first, last) in list(self.raw_recovery.items()):
+            _, broker, _ = self.owned[key]
+            with self.control.writer_lock() as guard:
+                deliveries = self.storage.replay_deliveries(
+                    broker.topic_id, broker.partition, first, last, guard
+                )
+            self.ingest(key, deliveries)
+            del self.raw_recovery[key]
 
     def _checkpoint(
         self, source, broker, batch, generation, deliveries, guard
@@ -302,17 +390,14 @@ class Ingestor:
         state = self.control.load_source(source.source_id)
         if state is None or state.status != "active":
             raise BoundaryError("SOURCE_NOT_ACTIVE")
-        bronze, quarantine, lsn, fingerprint, fields = _event_rows(
-            source, deliveries, state.schema_contract, cp.last_lsn
-        )
         raw = [event.raw_row(source.source_id) for event in deliveries]
         if batch.phase == "polled":
             raw_proof = _proof(self.storage.append("raw", raw, guard))
             self.control.advance_batch(
                 batch.batch_id,
                 generation,
-                "polled",
-                "raw_committed",
+                _phase("polled"),
+                _phase("raw_committed"),
                 proof=raw_proof,
             )
         else:
@@ -322,6 +407,51 @@ class Ingestor:
             self.storage.verify("raw", raw_proof, guard)
             self.storage.assert_present("raw", raw, guard)
 
+        try:
+            bronze, quarantine, lsn, fingerprint, fields = _event_rows(
+                source, deliveries, cp.schema_contract, cp.last_lsn
+            )
+        except _HardDeliveryError as exc:
+            self.storage.append(
+                "quarantine",
+                [exc.delivery.quarantine_row(source.source_id, _code(exc))],
+                guard,
+            )
+            raise
+
+        kwargs = {}
+        if fingerprint is not None and fingerprint != cp.schema_fingerprint:
+            kwargs["partition_schema_update"] = (
+                cp.schema_fingerprint,
+                fingerprint,
+                fields,
+            )
+        if fingerprint is not None and fields != state.schema_contract:
+            try:
+                _check_fields(state.schema_contract, fields)
+            except BoundaryError as exc:
+                try:
+                    _check_fields(fields, state.schema_contract)
+                    self.storage.verify_prior_schema(
+                        source.source_id, state.schema_fingerprint, lsn, guard
+                    )
+                except BoundaryError:
+                    self.storage.append(
+                        "quarantine",
+                        [
+                            item.quarantine_row(source.source_id, _code(exc))
+                            for item in deliveries
+                        ],
+                        guard,
+                    )
+                    raise exc from None
+            else:
+                kwargs["schema_update"] = (
+                    state.schema_fingerprint,
+                    fingerprint,
+                    fields,
+                )
+
         if batch.phase in ("polled", "raw_committed"):
             bronze_proof = _proof(self.storage.append("bronze", bronze, guard))
             if quarantine:
@@ -329,8 +459,8 @@ class Ingestor:
             self.control.advance_batch(
                 batch.batch_id,
                 generation,
-                "raw_committed",
-                "bronze_committed",
+                _phase("raw_committed"),
+                _phase("bronze_committed"),
                 proof=bronze_proof,
             )
         else:
@@ -342,13 +472,6 @@ class Ingestor:
             if quarantine:
                 self.storage.assert_present("quarantine", quarantine, guard)
         proof = _checkpoint_proof(lsn, raw_proof, bronze_proof)
-        kwargs = {}
-        if fingerprint is not None and fingerprint != state.schema_fingerprint:
-            kwargs["schema_update"] = (
-                state.schema_fingerprint,
-                fingerprint,
-                fields,
-            )
         self.control.checkpoint_batch(
             batch.batch_id, generation, proof, **kwargs
         )
@@ -393,13 +516,13 @@ class Ingestor:
                 )
                 stage = "checkpointed"
                 guard.assert_held()
-                self.broker.commit(broker, last + 1)
+                self.broker.commit(broker, last + 1, prior=current.committed)
                 committed = True
                 self.control.advance_batch(
                     batch.batch_id,
                     generation,
-                    "checkpointed",
-                    "kafka_committed",
+                    _phase("checkpointed"),
+                    _phase("kafka_committed"),
                 )
                 _LOG.info(
                     "CDC_BATCH_COMMITTED events=%s partition=%s",
@@ -419,7 +542,7 @@ class Ingestor:
                             self.control.record_failure(
                                 batch.batch_id,
                                 generation,
-                                active.phase,
+                                _phase(active.phase),
                                 code,
                                 code in _TRANSIENT or committed,
                             )
@@ -470,20 +593,34 @@ def run(
     )
     queue = defaultdict(list)
     pending = {}
+    bytes_used = 0
+
+    def remove(key):
+        """確定・再割当てされたバッファの容量を回収する。"""
+        nonlocal bytes_used
+        items = queue.pop(key, [])
+        bytes_used -= sum(map(delivery_size, items))
+        pending.pop(key, None)
+        return items
+
+    def flush(key):
+        """正常な確定処理を通し、容量確保を理由に配送を捨てない。"""
+        ingestor.ingest(key, remove(key))
 
     def assigned(partition):
         """以前のグループ割当てから取った未確定バッファを破棄する。"""
         key = (partition.topic, partition.partition)
-        queue.pop(key, None)
+        remove(key)
         offset = ingestor.assign(partition)
         return offset
 
     def revoked():
         """失った割当てのバッファから書き込まない。"""
-        queue.clear()
-        pending.clear()
+        for key in tuple(queue):
+            remove(key)
         ingestor.owned.clear()
         ingestor.recovery.clear()
+        ingestor.raw_recovery.clear()
 
     try:
         broker.subscribe(sources, assigned, ingestor.after_assign, revoked)
@@ -491,17 +628,30 @@ def run(
             event = broker.poll(poll_seconds)
             if event is not None:
                 key = (event.position.topic, event.position.partition)
+                size = delivery_size(event)
+                while size + bytes_used > MAX_BATCH_BYTES:
+                    # 未完了の再配送範囲を切らず、通常の連続 prefix を確定。
+                    candidate = next(
+                        (
+                            name
+                            for name in queue
+                            if queue[name] and pending[name] is None
+                        ),
+                        None,
+                    )
+                    if candidate is None:
+                        raise BoundaryError("CDC_IN_FLIGHT_LIMIT")
+                    flush(candidate)
                 if not queue[key]:
                     pending[key] = ingestor.pending_length(key)
                 queue[key].append(event)
+                bytes_used += size
                 if len(queue[key]) >= (pending[key] or batch_size):
-                    ingestor.ingest(key, queue.pop(key))
-                    pending.pop(key, None)
+                    flush(key)
             else:
                 for key in tuple(queue):
                     if queue[key] and pending[key] is None:
-                        ingestor.ingest(key, queue.pop(key))
-                        pending.pop(key, None)
+                        flush(key)
     except KeyboardInterrupt:
         _LOG.info("CDC_STOPPED")
     finally:
