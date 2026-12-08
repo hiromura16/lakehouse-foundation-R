@@ -86,6 +86,7 @@
 | --- | --- | --- | --- |
 | [変更する人のための読みやすさと検証規約](<../CONTRIBUTING.md>) | 読みやすいコード・コメント・CLI説明と、専用uv環境での品質検査規約を揃える。 | コードや文書を変更する前と、差分をレビューに出す前。 | active |
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<architecture/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 | WAN復旧時のGold外部配送を設計するとき。 | active |
+| [リポジトリのソフトウェア・スクリプト資産台帳](<architecture/REPOSITORY-SOFTWARE-CATALOG.md>) | 責務・由来・配備境界・未確認箇所を静的証跡からたどる。 | 構成変更、依存更新、初回の資産確認を行うとき。 | reference |
 | [Foundation R CDC Infrastructure](<reviews/cdc-infrastructure.md>) | Kafka、Connect、実行イメージの検証と復旧の境界を整理する。 | CDC基盤の隔離環境と配布物をレビューするとき。 | reference |
 | [内包CDCの受入と配布物の復旧](<reviews/cdc-self-contained-acceptance.md>) | 連結試験、成果物の復元、WAN断、後続PRの合格条件を定める。 | 試験やサイト受入を計画するとき。 | reference |
 | [ADR: Foundation Rに閉じたCDC取り込みを追加する](<reviews/cdc-self-contained-adr.md>) | 内包CDCを任意構成として追加する理由、代案、取り消し条件を整理する。 | 追加構成の採否と責務を設計するとき。 | reference |
@@ -151,6 +152,7 @@
 | [アーキテクチャと業務契約](<architecture/ARCHITECTURE.md>) | コンポーネントの役割と採用理由、業務契約と公開世代を確認します。 |
 | [レイクハウスの設計思想](<architecture/DESIGN.md>) | データの保存、品質、所有、AI利用の考え方をFoundation Rの実装と照らし合わせます。 |
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<architecture/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |
+| [リポジトリのソフトウェア・スクリプト資産台帳](<architecture/REPOSITORY-SOFTWARE-CATALOG.md>) | 責務・由来・配備境界・未確認箇所を静的証跡からたどる。 |
 | [Grafanaの稼働監視を設定ファイルで管理する](<monitoring/MONITORING.md>) | PrometheusとGrafanaの監視対象・パネルを変更します。 |
 | [基盤リソース監視とObservability比較PoC](<monitoring/OBSERVABILITY.md>) | 社内Linux VMをGrafanaとOpenObserveで監視し、隔離cgroupの指標と収集方式を比較する。 |
 | [データ閲覧と管理画面を追加する](<operations/GUI.md>) | 運用者がGoldと公開世代を確認する画面を用意します。 |
@@ -201,6 +203,7 @@
 | --- | --- |
 | [目的・読者から探す文書マニフェスト](<DOCUMENTATION-MANIFEST.md>) | 公開Markdown全件の固有の目的・読者・読む時点を、目的別と読者別に引く。 |
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<architecture/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |
+| [リポジトリのソフトウェア・スクリプト資産台帳](<architecture/REPOSITORY-SOFTWARE-CATALOG.md>) | 責務・由来・配備境界・未確認箇所を静的証跡からたどる。 |
 | [基盤リソース監視とObservability比較PoC](<monitoring/OBSERVABILITY.md>) | 社内Linux VMをGrafanaとOpenObserveで監視し、隔離cgroupの指標と収集方式を比較する。 |
 | [工場のシフト暦で公開結果を照合する](<operations/SHIFT-REPORT.md>) | 公開世代のSilverを工場の現地シフト暦と照合し、実績・停止報告の根拠を保存します。 |
 | [工場テレメトリの接続と受入](<operations/TELEMETRY.md>) | 設備のMQTTを集め、Kafka経由の再送とGreptimeDBの時系列検索を検証します。 |
@@ -230,6 +233,7 @@
 | [変更する人のための読みやすさと検証規約](<../CONTRIBUTING.md>) | 読みやすいコード・コメント・CLI説明と、専用uv環境での品質検査規約を揃える。 |
 | [目的・読者から探す文書マニフェスト](<DOCUMENTATION-MANIFEST.md>) | 公開Markdown全件の固有の目的・読者・読む時点を、目的別と読者別に引く。 |
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<architecture/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |
+| [リポジトリのソフトウェア・スクリプト資産台帳](<architecture/REPOSITORY-SOFTWARE-CATALOG.md>) | 責務・由来・配備境界・未確認箇所を静的証跡からたどる。 |
 | [構想と実装の対応](<architecture/ROADMAP.md>) | 設計上の目的と稼働する機能、評価候補を確認します。 |
 | [Foundation R CDC Infrastructure](<reviews/cdc-infrastructure.md>) | Kafka、Connect、実行イメージの検証と復旧の境界を整理する。 |
 | [内包CDCの受入と配布物の復旧](<reviews/cdc-self-contained-acceptance.md>) | 連結試験、成果物の復元、WAN断、後続PRの合格条件を定める。 |
