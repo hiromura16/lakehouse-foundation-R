@@ -22,6 +22,8 @@ class PgAdminTlsProbeTest(unittest.TestCase):
         ):
             prove("private-test-peer", context, b"pinned", deadline=20)
         self.assertEqual(tcp.call_count, 2)
+        for attempt in tcp.call_args_list:
+            self.assertEqual(attempt.kwargs["timeout"], 3)
         sleep.assert_called_once()
         self.assertEqual(
             context.wrap_socket.call_args.kwargs["server_hostname"],
@@ -112,7 +114,7 @@ class PgAdminTlsProbeTest(unittest.TestCase):
         self.assertEqual(tcp.call_count, 1)
         sleep.assert_called_once_with(0.5)
 
-    def test_late_tcp_success_retains_exact_three_second_tls_timeout(self):
+    def test_late_tcp_success_allows_one_fixed_fifteen_second_handshake(self):
         sock = MagicMock()
         context = MagicMock()
         tls = context.wrap_socket.return_value.__enter__.return_value
@@ -125,7 +127,7 @@ class PgAdminTlsProbeTest(unittest.TestCase):
         ):
             prove("private-test-peer", context, b"pinned", deadline=60)
         self.assertEqual(tcp.call_args.kwargs["timeout"], 0.25)
-        sock.settimeout.assert_called_once_with(3)
+        sock.settimeout.assert_called_once_with(15)
         context.wrap_socket.assert_called_once_with(
             sock, server_hostname="127.0.0.1"
         )

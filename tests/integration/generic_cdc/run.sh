@@ -658,8 +658,8 @@ phase="pgadmin-network-roles"
 "${diagnostics[@]}" run --rm -T --no-deps generic-pgadmin-probe     - "$CDC_PGADMIN_SUBNET" < "$suite/pgadmin_db_probe.py"
 phase="pgadmin-internal-tls"
 # pgAdminのコンテナーrunningとは別に、GunicornのTLS準備を内部IPv4で確認。
-# 内部探針の TCP 待機60秒 + TLS 3秒に Docker exec/DNS の余裕を残す。
-timeout 80 "${diagnostics[@]}" exec -T cdc-control-pgadmin /venv/bin/python3 -     < "$suite/pgadmin_tls_probe.py"
+# 内部探針の TCP 待機60秒 + 単発 TLS 15秒に Docker exec/DNS の余裕を残す。
+timeout 95 "${diagnostics[@]}" exec -T cdc-control-pgadmin /venv/bin/python3 -     < "$suite/pgadmin_tls_probe.py"
 phase="pgadmin-private-route"
 # 実製品と同じ専用TLS中継を使う。Composeからのホストport公開はない。
 python3 "$root/scripts/cdc_pgadmin_loopback.py" --project "$project" \

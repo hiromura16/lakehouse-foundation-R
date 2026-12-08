@@ -12,7 +12,9 @@ _PEER = "cdc-control-pgadmin"
 _PORT = 8443
 _PIN_NAME = "127.0.0.1"
 _LISTENER_WAIT = 60
-_SOCKET_TIMEOUT = 3
+_CONNECT_TIMEOUT = 3
+# Gunicorn のリスナーが先に開いても、ワーカーの起動完了まで待つ。
+_HANDSHAKE_TIMEOUT = 15
 
 
 class ProbeFailed(RuntimeError):
@@ -66,7 +68,7 @@ def prove(address: str, ctx, expected: bytes, *, deadline: float) -> int:
             raise ProbeFailed("TCP_LISTENER_NOT_READY", refused)
         try:
             sock = socket.create_connection(
-                (address, _PORT), timeout=min(_SOCKET_TIMEOUT, remaining)
+                (address, _PORT), timeout=min(_CONNECT_TIMEOUT, remaining)
             )
         except ConnectionRefusedError:
             refused += 1
@@ -80,7 +82,7 @@ def prove(address: str, ctx, expected: bytes, *, deadline: float) -> int:
         break
     with sock:
         try:
-            sock.settimeout(_SOCKET_TIMEOUT)
+            sock.settimeout(_HANDSHAKE_TIMEOUT)
             with ctx.wrap_socket(sock, server_hostname=_PIN_NAME) as tls:
                 actual = tls.getpeercert(binary_form=True)
         except ssl.SSLCertVerificationError:
