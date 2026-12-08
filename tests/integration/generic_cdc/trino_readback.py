@@ -70,7 +70,9 @@ class Trino:
         self.endpoint = endpoint.rstrip("/")
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
 
-    def query(self, sql: str) -> list[list[Any]]:
+    def query(
+        self, sql: str, deadline: float | None = None
+    ) -> list[list[Any]]:
         """1件の問合せを送信し、失敗時は固定ラベルだけを返す。"""
         next_url = self.endpoint + "/v1/statement"
         data = sql.encode("utf-8")
@@ -90,7 +92,14 @@ class Trino:
                 },
             )
             try:
-                with self.opener.open(request, timeout=10) as response:
+                remaining = (
+                    10 if deadline is None else deadline - time.monotonic()
+                )
+                if remaining <= 0:
+                    raise ReadbackError("Trinoの問合せ待機上限")
+                with self.opener.open(
+                    request, timeout=min(10, remaining)
+                ) as response:
                     body = response.read(8 * 1024 * 1024 + 1)
             except HTTPError as exc:
                 raise ReadbackError(f"TrinoのHTTPエラー {exc.code}") from None
@@ -120,11 +129,11 @@ def wait_for(
     """ストリーミング結果を制限時間内で待つ。"""
     while time.monotonic() < deadline:
         try:
-            if trino.query(sql) == expected:
+            if trino.query(sql, deadline=deadline) == expected:
                 return
-        except (ReadbackError, URLError):
+        except (ReadbackError, URLError, TimeoutError, ValueError):
             pass
-        time.sleep(2)
+        time.sleep(min(2, max(0, deadline - time.monotonic())))
     raise ReadbackError(f"待機上限: {label}")
 
 
@@ -500,6 +509,7 @@ def main() -> int:
         "phase",
         choices=(
             "snapshot",
+            "ready",
             "stream",
             "expanded",
             "mutations",
@@ -524,7 +534,15 @@ def main() -> int:
         parser.error("合成CDC専用のnamespaceが必要です")
     trino = Trino(args.endpoint)
     deadline = time.monotonic() + 240
-    if args.phase == "snapshot":
+    if args.phase == "ready":
+        wait_for(
+            trino,
+            "SELECT 1",
+            [[1]],
+            time.monotonic() + 90,
+            "Trinoの独立SQL疎通",
+        )
+    elif args.phase == "snapshot":
         assert_snapshot(trino, args.logical_server, args.namespace, deadline)
     elif args.phase == "stream":
         assert_stream(trino, args.logical_server, args.namespace, deadline)

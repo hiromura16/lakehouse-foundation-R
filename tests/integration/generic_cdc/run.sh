@@ -67,6 +67,19 @@ compose=(docker --context default compose --env-file "$stage/site.env" -p "$proj
     -f "$suite/compose.trino.generic-cdc-e2e.yaml" --profile generic-cdc-e2e)
 phase=preflight
 started=0
+safe_snapshot_state() {
+    # 失敗時もDocker/HTTPの生ログや環境変数は表示しない。
+    local service container observed
+    local allowed='^(created|running|paused|restarting|removing|exited|dead) [0-9]{1,3} (true|false)$'
+    for service in generic-connect native-cdc trino-generic-cdc; do
+        container=$("${compose[@]}" ps --all --quiet "$service" 2>/dev/null) || container=''
+        [[ "$container" =~ ^[a-f0-9]{12,64}$ ]] || continue
+        observed=$(docker --context default inspect --format '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}' "$container" 2>/dev/null) || continue
+        if [[ "$observed" =~ $allowed ]]; then
+            printf 'GENERIC_CDC_SERVICE_STATE service=%s state=%s\n' "$service" "$observed" >&2
+        fi
+    done
+}
 cleanup() {
     local rc=$?
     trap - EXIT
@@ -75,6 +88,9 @@ cleanup() {
         wait "$edge_pid" || :
     fi
     if [[ $started -eq 1 ]]; then
+        if ((rc)); then
+            case "$phase" in initial-*) safe_snapshot_state ;; esac
+        fi
         if [[ -v 'diagnostics[0]' ]]; then
             "${diagnostics[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || rc=1
         else
@@ -106,6 +122,15 @@ retry() {
     done
     return 1
 }
+retry_for() {
+    local until=$((SECONDS + $1))
+    shift
+    while ((SECONDS < until)); do
+        if "$@"; then return 0; fi
+        sleep 2
+    done
+    return 1
+}
 sql() {
     # パスワードはコンテナ内部のシェルだけで展開し、ホストのargvに渡さない。
     "${compose[@]}" exec -T generic-sqlserver bash -ec "
@@ -125,11 +150,52 @@ connect_curl() {
     "${compose[@]}" exec -T generic-connect curl --proto '=http'         -fsS --connect-timeout 4 --max-time 12 "$@"
 }
 status_connect() {
-    connect_curl http://127.0.0.1:8083/connectors/foundation-generic/status       2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); ts=d.get("tasks",[]); sys.exit(0 if d.get("connector",{}).get("state")=="RUNNING" and len(ts)==1 and ts[0].get("state")=="RUNNING" else 1)' 2>/dev/null
+    connect_curl http://127.0.0.1:8083/connectors/foundation-generic/status 2>/dev/null |
+        python3 "$suite/initial_status.py" connect --quiet 2>/dev/null
+}
+put_connect() {
+    local body="$stage/connect-put.reply" http transport=0
+    python3 "$suite/prepare_services.py" "$1" > "$stage/connect-request.json"
+    http=$("${compose[@]}" exec -T generic-connect curl --proto '=http' \
+        --silent --show-error --connect-timeout 4 --max-time 50 \
+        -X PUT -H 'Content-Type: application/json' --data-binary @- \
+        --write-out '%{http_code}' --output /tmp/generic-cdc-connect-put.reply \
+        http://127.0.0.1:8083/connectors/foundation-generic/config \
+        < "$stage/connect-request.json" 2>"$stage/connect-put.log") || transport=$?
+    if [[ "$transport" -ne 0 || ! "$http" =~ ^2[0-9][0-9]$ ]]; then
+        if [[ "$http" =~ ^[0-9]{3}$ ]]; then
+            printf 'GENERIC_CDC_CONNECT_PUT_HTTP=%s\n' "$http" >&2
+        fi
+        printf 'GENERIC_CDC_CONNECT_PUT_EXIT=%s\n' "$transport" >&2
+        if [[ "$transport" -eq 0 ]]; then
+            "${compose[@]}" exec -T generic-connect cat /tmp/generic-cdc-connect-put.reply \
+                > "$body" 2>/dev/null || :
+            python3 "$suite/initial_status.py" put < "$body" >&2
+        fi
+        return 1
+    fi
+}
+connect_status_wait() {
+    if retry_for 150 status_connect; then return 0; fi
+    connect_curl http://127.0.0.1:8083/connectors/foundation-generic/status \
+        2>/dev/null | python3 "$suite/initial_status.py" connect >&2 || :
+    return 1
 }
 configure() {
-    python3 "$suite/prepare_services.py" "$1" | connect_curl         -X PUT -H 'Content-Type: application/json' --data-binary @-         http://127.0.0.1:8083/connectors/foundation-generic/config         >/dev/null 2>&1
-    retry status_connect
+    put_connect "$1"
+    connect_status_wait
+}
+snapshot_broker() {
+    local table expected topic
+    for table in alerts channels meters; do
+        case "$table" in alerts) expected=1 ;; *) expected=2 ;; esac
+        topic="$prefix.cdc_generic_fixture.fresh.$table"
+        timeout 8 "${compose[@]}" exec -T generic-broker /opt/kafka/bin/kafka-get-offsets.sh \
+            --bootstrap-server generic-broker:9092 --topic "$topic" --time -1 \
+            </dev/null 2>/dev/null |
+            python3 "$suite/initial_status.py" offset --topic "$topic" \
+                --count "$expected" >/dev/null || return 1
+    done
 }
 readback() {
     python3 "$suite/trino_readback.py" "$1" --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix"
@@ -155,14 +221,26 @@ sql < "$suite/30-expand.sql" >/dev/null 2>&1
 sql < "$stage/reader-setup.sql" >/dev/null 2>&1
 phase=control
 "${compose[@]}" run --rm -T --no-deps     -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python     native-cdc - bootstrap < "$suite/control_probe.py"
-phase="initial-snapshot"
-"${compose[@]}" up -d generic-connect > "$stage/connect.log" 2>&1
+phase="initial-connect-start"
+timeout 150 "${compose[@]}" up -d generic-connect > "$stage/connect.log" 2>&1
+phase="initial-connect-rest"
 probe_connect() { connect_curl http://127.0.0.1:8083/ >/dev/null 2>&1; }
-retry probe_connect
-configure apply
-"${compose[@]}" up -d native-cdc > "$stage/native-cdc.log" 2>&1
+retry_for 120 probe_connect
+phase="initial-connect-put"
+put_connect apply
+phase="initial-connect-task"
+connect_status_wait
+phase="initial-kafka-snapshot-offsets"
+retry_for 240 snapshot_broker
+printf 'GENERIC_CDC_INITIAL_PASS=kafka-snapshot-offsets\n'
+phase="initial-consumer-start"
+"${compose[@]}" up -d --wait --wait-timeout 150 native-cdc > "$stage/native-cdc.log" 2>&1
+phase="initial-trino-port"
 trino=$("${compose[@]}" port trino-generic-cdc 8080)
 [[ "$trino" =~ ^127[.]0[.]0[.]1:[0-9]+$ ]]
+phase="initial-trino-ready"
+readback ready
+phase="initial-trino-snapshot"
 readback snapshot
 phase=stream
 sql < "$suite/20-stream.sql" >/dev/null 2>&1
