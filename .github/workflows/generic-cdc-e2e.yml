@@ -98,5 +98,9 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npx --no-install playwright install --with-deps chromium
+          nss_version=$(apt-cache policy libnss3-tools | awk '/Candidate:/ {print $2}')
+          test -n "$nss_version" && test "$nss_version" != '(none)'
+          sudo apt-get install --yes --no-install-recommends "libnss3-tools=$nss_version"
+          command -v certutil >/dev/null
       - name: 実SQL ServerからTrinoと専用制御DBの権限を確認
         run: bash tests/integration/generic_cdc/run.sh

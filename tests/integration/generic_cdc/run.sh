@@ -102,10 +102,18 @@ stop_pgadmin_forward() {
         pgadmin_forward_pid=''
     fi
 }
+stop_wrong_certificate_server() {
+    if [[ -n "${wrong_cert_pid:-}" ]]; then
+        kill "$wrong_cert_pid" >/dev/null 2>&1 || :
+        wait "$wrong_cert_pid" 2>/dev/null || :
+        wrong_cert_pid=''
+    fi
+}
 cleanup() {
     local rc=$?
     trap - EXIT
     stop_pgadmin_forward
+    stop_wrong_certificate_server
     if [[ -n "${snapshot_pid:-}" ]]; then
         kill "$snapshot_pid" >/dev/null 2>&1 || :
         wait "$snapshot_pid" || :
@@ -597,7 +605,21 @@ export CDC_PGADMIN_PASSWORD_FILE="$stage/pgadmin.password"
 export CDC_PGADMIN_TLS_CERT="$stage/pgadmin.cert"
 export CDC_PGADMIN_TLS_KEY="$stage/pgadmin.key"
 openssl rand -hex 32 > "$CDC_PGADMIN_PASSWORD_FILE"
-openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=127.0.0.1     -addext subjectAltName=IP:127.0.0.1 -keyout "$CDC_PGADMIN_TLS_KEY"     -out "$CDC_PGADMIN_TLS_CERT" > "$stage/cert.log" 2>&1
+make_pgadmin_tls_leaf() {
+    openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=127.0.0.1 \
+        -addext subjectAltName=IP:127.0.0.1 \
+        -addext basicConstraints=critical,CA:FALSE \
+        -addext keyUsage=critical,digitalSignature,keyEncipherment \
+        -addext extendedKeyUsage=serverAuth \
+        -keyout "$1" -out "$2" >> "$stage/cert.log" 2>&1
+}
+make_pgadmin_tls_leaf "$CDC_PGADMIN_TLS_KEY" "$CDC_PGADMIN_TLS_CERT"
+make_pgadmin_tls_leaf "$stage/pgadmin-wrong.key" "$stage/pgadmin-wrong.cert"
+if cmp -s "$CDC_PGADMIN_TLS_CERT" "$stage/pgadmin-wrong.cert"; then
+    echo 'GENERIC_CDC_PGADMIN_NEGATIVE_CERT_NOT_DISTINCT' >&2
+    exit 1
+fi
+chmod 0600 "$stage/pgadmin-wrong.key" "$stage/pgadmin-wrong.cert"
 cat > "$stage/pgadmin-servers.json" <<'JSON_SERVER'
 {"Servers":{"1":{"Name":"Synthetic CDC Reader","Group":"Servers","Host":"catalog-db-control-admin","Port":5432,"MaintenanceDB":"foundation_r_cdc_control","Username":"foundation_r_cdc_control_reader","SSLMode":"disable"}}}
 JSON_SERVER
@@ -645,8 +667,30 @@ printf '%s\n' "$pgadmin" | python3 "$suite/pgadmin_status.py" port
 phase="pgadmin-tls-readiness"
 probe_ui() { curl --noproxy '*' --cacert "$CDC_PGADMIN_TLS_CERT" -fsS "https://$pgadmin/login" >/dev/null 2>&1; }
 retry_for 150 probe_ui
+phase="pgadmin-browser-trust"
+# Chromium M146+ uses the private HOME NSS DB. P trusts only this exact TLS peer.
+chrome_home="$stage/chromium-home"
+nss="$chrome_home/.local/share/pki/nssdb"
+mkdir -p "$nss"
+certutil -N --empty-password -d "sql:$nss" > "$stage/certutil.log" 2>&1
+certutil -A -d "sql:$nss" -t 'P,,' -n synthetic-pgadmin-leaf \
+    -i "$CDC_PGADMIN_TLS_CERT" >> "$stage/certutil.log" 2>&1
+chmod 0600 "$nss"/*.db
+python3 "$suite/pgadmin_wrong_cert.py" "$stage" > "$stage/wrong-cert.ready" &
+wrong_cert_pid=$!
+wrong_cert_ready() {
+    kill -0 "$wrong_cert_pid" 2>/dev/null &&
+        [[ -s "$stage/wrong-cert.ready" ]]
+}
+retry_for 15 wrong_cert_ready
+wrong_endpoint=$(cat "$stage/wrong-cert.ready")
+printf '%s\n' "$wrong_endpoint" | python3 "$suite/pgadmin_status.py" port
 phase="pgadmin-reader-browser"
-node "$suite/pgadmin_browser.mjs" "https://$pgadmin" "$stage" "$CDC_PGADMIN_EMAIL"
+node "$suite/pgadmin_browser.mjs" "https://$pgadmin" "$stage" \
+    "$CDC_PGADMIN_EMAIL" "https://$wrong_endpoint"
+kill -0 "$wrong_cert_pid"
+[[ ! -e "$stage/wrong-cert-http-reached" ]]
+stop_wrong_certificate_server
 phase="pgadmin-off-cdc"
 kill -0 "$pgadmin_forward_pid"
 stop_pgadmin_forward

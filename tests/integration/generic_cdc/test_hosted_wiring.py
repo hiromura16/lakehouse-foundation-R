@@ -100,6 +100,26 @@ class HostedWiringTest(unittest.TestCase):
         self.assertNotIn("CDC_PGADMIN_PORT", runner)
         self.assertNotIn("ports:", compose)
 
+    def test_browser_pins_cert_before_accessing_any_password(self):
+        suite = ROOT / "tests/integration/generic_cdc"
+        runner = (suite / "run.sh").read_text()
+        browser = (suite / "pgadmin_browser.mjs").read_text()
+        self.assertIn("certutil -A", runner)
+        self.assertIn("-t 'P,,'", runner)
+        self.assertIn(".local/share/pki/nssdb", runner)
+        self.assertIn("HOME: home", browser)
+        self.assertIn("ERR_CERT_AUTHORITY_INVALID", browser)
+        self.assertNotIn("ignoreHTTPSErrors", browser)
+        self.assertNotIn("ignore-certificate-errors", browser)
+        self.assertLess(
+            browser.index("ERR_CERT_AUTHORITY_INVALID"),
+            browser.index('secret("pgadmin.password")'),
+        )
+        self.assertLess(
+            browser.index("GENERIC_CDC_PGADMIN_BROWSER_PINNED_CERT_TRUSTED"),
+            browser.index('secret("control-reader.password")'),
+        )
+
     def test_no_local_execution_and_no_stage_reuse(self):
         with self.assertRaises(ValueError):
             from_hosted({})

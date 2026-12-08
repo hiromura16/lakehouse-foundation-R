@@ -7,13 +7,24 @@ const require = createRequire(
   new URL("../duckdb-ui/package.json", import.meta.url),
 );
 const { chromium } = require("playwright");
-const [, , endpoint, stage, email] = process.argv;
-if (!/^https:\/\/127\.0\.0\.1:[0-9]+$/.test(endpoint || "")) {
+const [, , endpoint, stage, email, wrongEndpoint] = process.argv;
+const loopback = /^https:\/\/127\.0\.0\.1:[0-9]+$/;
+if (!loopback.test(endpoint || "") || !loopback.test(wrongEndpoint || "") ||
+    endpoint === wrongEndpoint) {
   throw new Error("FIXTURE_PGADMIN_LOOPBACK_REQUIRED");
 }
-const browser = await chromium.launch({ headless: true });
-// このコンテキストだけが、合成用1日証明書を使う。
-const context = await browser.newContext({ ignoreHTTPSErrors: true });
+const home = resolve(stage, "chromium-home");
+const browser = await chromium.launch({
+  headless: true,
+  env: {
+    ...process.env,
+    HOME: home,
+    XDG_CONFIG_HOME: resolve(home, ".config"),
+    XDG_DATA_HOME: resolve(home, ".local/share"),
+    XDG_CACHE_HOME: resolve(home, ".cache"),
+  },
+});
+const context = await browser.newContext();
 await context.route("**/*", async (route) => {
   const url = new URL(route.request().url());
   if (url.origin === endpoint) await route.continue();
@@ -21,12 +32,30 @@ await context.route("**/*", async (route) => {
 });
 const page = await context.newPage();
 const secret = (name) => readFileSync(resolve(stage, name), "utf8").trim();
-let phase = "anonymous";
+let phase = "wrong-certificate";
 try {
+  // Probe the unrelated certificate before reading either login password.
+  const wrongContext = await browser.newContext();
+  try {
+    const wrong = await wrongContext.newPage();
+    let rejected = false;
+    try {
+      await wrong.goto(wrongEndpoint + "/", { timeout: 15_000 });
+    } catch (error) {
+      rejected = /\bnet::ERR_CERT_AUTHORITY_INVALID\b/.test(error.message);
+    }
+    if (!rejected) throw new Error("FIXTURE_PGADMIN_WRONG_CERT_NOT_REFUSED");
+  } finally {
+    await wrongContext.close();
+  }
+  console.log("GENERIC_CDC_PGADMIN_BROWSER_WRONG_CERT_REJECTED");
+  phase = "anonymous";
+
   await page.goto(endpoint + "/browser/", { waitUntil: "domcontentloaded" });
   if (!new URL(page.url()).pathname.includes("/login")) {
     throw new Error("FIXTURE_PGADMIN_ANONYMOUS_ACCESS");
   }
+  console.log("GENERIC_CDC_PGADMIN_BROWSER_PINNED_CERT_TRUSTED");
   phase = "sign-in";
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="password"]').fill(secret("pgadmin.password"));

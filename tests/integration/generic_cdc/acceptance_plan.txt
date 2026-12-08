@@ -130,6 +130,8 @@ probeから固定DNSだけを読みます。
   その各時点で別系統の実SQL ServerからCDCが確定することを照合します。
 - pgAdminはホストへDockerのportを公開せず、製品と同じIPv4 loopback限定の
   短命TLS中継から匿名拒否とReaderのQuery Tool操作を確かめます。
+  Chromiumの使い捨てNSS DBには合成の自己署名leaf1枚だけを登録し、
+  同じSANを持つ無関係な証明書を拒否することを認証入力前に検査します。
   別の診断網コンテナからも実PostgreSQLのreader接続とLakekeeperへの
   拒否を確かめ、UIを止めた後にCDCが進むことを検査します。
 
