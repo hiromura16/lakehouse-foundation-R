@@ -2,6 +2,7 @@
 
 import errno
 import ipaddress
+import json
 import socket
 import ssl
 import stat
@@ -373,3 +374,32 @@ class TestPgAdminLoopback(unittest.TestCase):
         ids.assert_called_once()
         probe.assert_called_once()
         stop.wait.assert_not_called()
+
+    def test_full_docker_evidence_parsing_shares_startup_deadline(self):
+        stop = threading.Event()
+        deadline = 123.25
+
+        def inspect_response(fields):
+            return "".join(json.dumps(value) + "\n" for value in fields)
+
+        with patch.object(
+            relay,
+            "docker",
+            side_effect=[
+                _CID + "\n",
+                inspect_response(self.c),
+                inspect_response(self.n),
+            ],
+        ) as docker:
+            answer = relay.resolve_peer(_PROJECT, stop, deadline=deadline)
+        self.assertEqual(answer, relay.Peer(_CID, _STARTED, _NID, _IP))
+        self.assertEqual(
+            [c.args[0] for c in docker.call_args_list],
+            ["ps", "container", "network"],
+        )
+        for command in docker.call_args_list:
+            self.assertEqual(
+                command.kwargs, {"stopped": stop, "deadline": deadline}
+            )
+        self.assertEqual(docker.call_args_list[1].args[-1], _CID)
+        self.assertEqual(docker.call_args_list[2].args[-1], _NID)

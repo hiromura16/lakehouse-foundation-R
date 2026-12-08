@@ -160,7 +160,9 @@ def resolve_peer(project, stopped=None, *, deadline=None):
     ).strip()
     if not _HEX.fullmatch(container):
         raise Boundary("PGADMIN_CONTAINER_AMBIGUOUS")
-    evidence = _read_fields("container", container, _CONTAINER_FIELDS, stopped)
+    evidence = _read_fields(
+        "container", container, _CONTAINER_FIELDS, stopped, deadline
+    )
     cid, running, started, image, owner, service, ports, nets = evidence[:8]
     publish_all, actual_ports = evidence[8:]
     if (
