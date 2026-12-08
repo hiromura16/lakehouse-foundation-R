@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import ipaddress
 import json
 import os
@@ -28,6 +29,8 @@ _IMAGE = (
 )
 _SOCKET = "/run/docker.sock"
 _TLS_PORT = 8443
+_STARTUP_SECONDS = 20
+_STARTUP_INTERVAL = 0.25
 _IPV4_PRIVATE = tuple(
     ipaddress.ip_network(x)
     for x in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
@@ -71,7 +74,7 @@ class Peer:
     ip: str
 
 
-def docker(*args, stopped=None):
+def docker(*args, stopped=None, deadline=None):
     """ローカルUnixソケットだけに接続し、停止時は子も回収する。"""
     params = ("docker", "--host", "unix://" + _SOCKET, *args)
     try:
@@ -88,12 +91,14 @@ def docker(*args, stopped=None):
                 if name in os.environ
             },
         ) as child:
-            deadline = time.monotonic() + 5
+            process_deadline = time.monotonic() + 5
+            if deadline is not None:
+                process_deadline = min(deadline, process_deadline)
             try:
                 while True:
                     if stopped is not None and stopped.is_set():
                         raise Boundary("DOCKER_EVIDENCE_CANCELLED")
-                    remaining = deadline - time.monotonic()
+                    remaining = process_deadline - time.monotonic()
                     if remaining <= 0:
                         raise Boundary("DOCKER_EVIDENCE_UNAVAILABLE")
                     try:
@@ -114,11 +119,17 @@ def docker(*args, stopped=None):
         raise Boundary("DOCKER_EVIDENCE_UNAVAILABLE") from None
 
 
-def _read_fields(kind, identity, fields, stopped):
+def _read_fields(kind, identity, fields, stopped, deadline):
     """inspect全出力ではなく必要な属性だけをJSONとして取得する。"""
     template = "\n".join("{{json (" + value + ")}}" for value in fields)
     response = docker(
-        kind, "inspect", "--format", template, identity, stopped=stopped
+        kind,
+        "inspect",
+        "--format",
+        template,
+        identity,
+        stopped=stopped,
+        deadline=deadline,
     )
     lines = response.splitlines()
     if len(lines) != len(fields):
@@ -129,7 +140,7 @@ def _read_fields(kind, identity, fields, stopped):
         raise Boundary("DOCKER_EVIDENCE_INVALID") from None
 
 
-def resolve_peer(project, stopped=None):
+def resolve_peer(project, stopped=None, *, deadline=None):
     """Composeの所有を証明してから一台・一網・一宛先を選ぶ。"""
     if not isinstance(project, str) or not _PROJECT.fullmatch(project):
         raise Boundary("COMPOSE_PROJECT_INVALID")
@@ -145,6 +156,7 @@ def resolve_peer(project, stopped=None):
         "--format",
         "{{.ID}}",
         stopped=stopped,
+        deadline=deadline,
     ).strip()
     if not _HEX.fullmatch(container):
         raise Boundary("PGADMIN_CONTAINER_AMBIGUOUS")
@@ -178,7 +190,7 @@ def resolve_peer(project, stopped=None):
     if not isinstance(network, str) or not _HEX.fullmatch(network):
         raise Boundary("PGADMIN_NETWORK_BOUNDARY")
     nid, driver, scope, internal, pools, owner, role = _read_fields(
-        "network", network, _NETWORK_FIELDS, stopped
+        "network", network, _NETWORK_FIELDS, stopped, deadline
     )
     if (
         (nid, driver, scope, internal) != (network, "bridge", "local", True)
@@ -241,19 +253,70 @@ def _load_tls(path):
         ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
         return ctx, pinned
     except (OSError, ValueError):
-        raise Boundary("PGADMIN_TLS_UNVERIFIED") from None
+        raise Boundary("PGADMIN_TLS_CERT_FILE_UNVERIFIED") from None
 
 
-def _verify_tls(peer, trust):
-    """固定証明書・localhost SANに合う診断TLSか先に確かめる。"""
+def _verify_tls(peer, trust, *, timeout=3, deadline=None):
+    """TCP到達性とTLSの検査を分離。TLS側の拒否は再試行しない。"""
     ctx, pinned = trust
     try:
-        with socket.create_connection((peer.ip, _TLS_PORT), timeout=3) as sock:
+        sock = socket.create_connection((peer.ip, _TLS_PORT), timeout=timeout)
+    except OSError as exc:
+        if exc.errno == errno.ECONNREFUSED:
+            code = "PGADMIN_TLS_LISTENER_NOT_READY"
+        elif isinstance(exc, TimeoutError) or exc.errno in (
+            errno.EHOSTUNREACH,
+            errno.ENETUNREACH,
+            errno.ETIMEDOUT,
+        ):
+            code = "PGADMIN_HOST_ROUTE_UNREACHABLE"
+        else:
+            code = "PGADMIN_TCP_CONNECT_FAILED"
+        raise Boundary(code) from None
+    with sock:
+        try:
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise Boundary("PGADMIN_TLS_UNVERIFIED")
+                sock.settimeout(min(timeout, remaining))
             with ctx.wrap_socket(sock, server_hostname="127.0.0.1") as tls:
                 if tls.getpeercert(binary_form=True) != pinned:
-                    raise ValueError
-    except (OSError, ValueError):
-        raise Boundary("PGADMIN_TLS_UNVERIFIED") from None
+                    raise Boundary("PGADMIN_TLS_CERT_UNVERIFIED")
+        except ssl.SSLCertVerificationError:
+            raise Boundary("PGADMIN_TLS_CERT_UNVERIFIED") from None
+        except (OSError, ValueError):
+            raise Boundary("PGADMIN_TLS_UNVERIFIED") from None
+
+
+def _await_tls(project, expected, trust, stopped):
+    """起動時だけ、同じ相手のTCP接続拒否に限り短く再試行する。"""
+    deadline = time.monotonic() + _STARTUP_SECONDS
+    while not stopped.is_set():
+        if resolve_peer(project, stopped, deadline=deadline) != expected:
+            raise Boundary("PGADMIN_PEER_CHANGED")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise Boundary("PGADMIN_TLS_LISTENER_NOT_READY")
+        try:
+            _verify_tls(
+                expected, trust, timeout=min(3, remaining), deadline=deadline
+            )
+        except Boundary as exc:
+            if str(exc) != "PGADMIN_TLS_LISTENER_NOT_READY":
+                raise
+            remaining = deadline - time.monotonic()
+            # 次回の前に、期限が切れた接続拒否をそのまま報告する。
+            if remaining <= _STARTUP_INTERVAL:
+                raise
+            stopped.wait(_STARTUP_INTERVAL)
+            continue
+        if time.monotonic() >= deadline:
+            raise Boundary("PGADMIN_TLS_UNVERIFIED")
+        if resolve_peer(project, stopped, deadline=deadline) != expected:
+            raise Boundary("PGADMIN_PEER_CHANGED")
+        return
+    raise Boundary("DOCKER_EVIDENCE_CANCELLED")
 
 
 def _transfer(left, right, stopped):
@@ -440,9 +503,7 @@ def main():
             signal.signal(number, signal_stop)
         peer = resolve_peer(args.project, stopped)
         tls_trust = _load_tls(args.tls_cert)
-        _verify_tls(peer, tls_trust)
-        if resolve_peer(args.project, stopped) != peer:
-            raise Boundary("PGADMIN_PEER_CHANGED")
+        _await_tls(args.project, peer, tls_trust, stopped)
         with _Loopback(
             args.port, args.project, peer, stopped, tls_trust
         ) as relay:
