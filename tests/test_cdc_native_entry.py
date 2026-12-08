@@ -1,6 +1,7 @@
 """汎用CDC実行入口の配線・選択を、外部接続なしで検証する。"""
 
 import json
+import logging
 import os
 import sys
 import tempfile
@@ -100,7 +101,7 @@ class RuntimeEntryTest(unittest.TestCase):
             patch.dict(sys.modules, modules),
             patch.object(cdc, "SETTINGS", self.settings_path),
             patch.object(cdc, "TABLES", self.tables_path),
-            patch.object(cdc.logging, "disable"),
+            patch.object(cdc, "configure_diagnostics"),
             patch.object(cdc, "open_catalog", return_value=catalog),
         ):
             cdc.main()
@@ -198,3 +199,107 @@ class RuntimeEntryTest(unittest.TestCase):
             ):
                 cdc.run_replay((source,), control, "live")
             replay.assert_not_called()
+
+    def test_diagnostic_sink_logs_only_approved_event_fields(self):
+        """外部メッセージ、未知コード、例外詳細を表示しない。"""
+        sink = cdc.DiagnosticHandler()
+        outputs = (
+            ("CDC_BATCH_COMMITTED events=%s partition=%s", (2, 0)),
+            (
+                "CDC_BATCH_STOP code=%s stage=%s",
+                ("SCHEMA_CHANGE_REQUIRES_APPROVAL", "checkpointed"),
+            ),
+            (
+                "CDC_BATCH_STOP code=%s stage=%s",
+                ("SECRET_CUSTOMER_RECORD", "polled"),
+            ),
+            ("password=%s", ("sensitive-example",)),
+            ("CDC_BATCH_COMMITTED events=%s partition=%s", ("private", 0)),
+        )
+        with patch("builtins.print") as printed:
+            for message, fields in outputs:
+                sink.emit(
+                    logging.LogRecord(
+                        cdc.RUNTIME_LOGGER,
+                        logging.INFO,
+                        "/private/path",
+                        0,
+                        message,
+                        fields,
+                        None,
+                    )
+                )
+            sink.emit(
+                logging.LogRecord(
+                    "broker.thirdparty",
+                    logging.INFO,
+                    "untrusted",
+                    0,
+                    "CDC_STOPPED",
+                    (),
+                    None,
+                )
+            )
+        self.assertEqual(
+            [json.loads(call.args[0]) for call in printed.call_args_list],
+            [
+                {
+                    "event": "cdc.batch_committed",
+                    "events": 2,
+                    "partition": 0,
+                },
+                {
+                    "event": "cdc.batch_stopped",
+                    "code": "SCHEMA_CHANGE_REQUIRES_APPROVAL",
+                    "stage": "checkpointed",
+                },
+                {
+                    "event": "cdc.batch_stopped",
+                    "code": "CDC_DEPENDENCY_UNAVAILABLE",
+                    "stage": "polled",
+                },
+            ],
+        )
+
+    def test_top_level_only_trusts_approved_boundary_types_and_codes(self):
+        """既知コードでも外部SDKの例外は本文として処理しない。"""
+
+        class BoundaryError(RuntimeError):
+            """CDC本体だけが使用する型の代用。"""
+
+        class ControlError(RuntimeError):
+            """CDC制御だけが使用する型の代用。"""
+
+            code = "CONTROL_NAME_INVALID"
+
+        fake_modules = {
+            "infra.cdc.generic_contract": SimpleNamespace(
+                BoundaryError=BoundaryError,
+            ),
+            "infra.cdc_control.model": SimpleNamespace(
+                ControlError=ControlError,
+            ),
+        }
+        with patch.dict(sys.modules, fake_modules):
+            cases = (
+                (
+                    BoundaryError("CAPTURE_GENERATION_CHANGED"),
+                    "CAPTURE_GENERATION_CHANGED",
+                ),
+                (
+                    ValueError("CDC_SETTINGS_UNTRUSTED_FILE"),
+                    "CDC_SETTINGS_UNTRUSTED_FILE",
+                ),
+                (ControlError("private-value"), "CONTROL_NAME_INVALID"),
+                (
+                    OSError("CAPTURE_GENERATION_CHANGED"),
+                    "CDC_DEPENDENCY_UNAVAILABLE",
+                ),
+                (BoundaryError("SECRET_TOKEN"), "CDC_DEPENDENCY_UNAVAILABLE"),
+                (
+                    ValueError("user@example.invalid"),
+                    "CDC_DEPENDENCY_UNAVAILABLE",
+                ),
+            )
+            for error, expected in cases:
+                self.assertEqual(cdc.stop_code(error), expected)

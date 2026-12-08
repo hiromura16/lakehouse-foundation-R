@@ -181,3 +181,22 @@ jobs:
         docker compose --env-file "$site" --profile cdc-infrastructure \
           -f compose.cdc.infrastructure.yaml \
           -f compose.cdc.infrastructure.verified-tls.yaml config --quiet
+    - name: CDC実アダプター用のPythonを用意する
+      id: cdc-adapter-python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: '3.13'
+        update-environment: false
+    - name: CDCの実型とアダプターの境界を検査する
+      shell: bash
+      env:
+        CDC_ADAPTER_PYTHON: ${{ steps.cdc-adapter-python.outputs.python-path }}
+      run: |
+        set -Eeuo pipefail
+        venv="$RUNNER_TEMP/lakehouse-cdc-adapters"
+        uv venv --python "${CDC_ADAPTER_PYTHON:?Python 3.13 is required}" "$venv"
+        uv pip sync --python "$venv/bin/python" --require-hashes --only-binary :all: \
+          tests/cdc_adapters/requirements.lock
+        "$venv/bin/python" -c 'import confluent_kafka, pyarrow, pyiceberg'
+        test -f tests/cdc_adapters/test_generic_cdc_adapters.py
+        "$venv/bin/python" -m unittest discover -s tests/cdc_adapters

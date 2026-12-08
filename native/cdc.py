@@ -23,6 +23,253 @@ KAFKA_KEYS = {
 }
 
 
+# 起動入口で許可した固定コードだけを出す。外部例外の本文は通さない。
+PUBLIC_CODES = frozenset(
+    {
+        "BATCH_BRONZE_RECEIPT_UNVERIFIED",
+        "BATCH_CHECKPOINT_MISMATCH",
+        "BATCH_RAW_RECEIPT_UNVERIFIED",
+        "BATCH_REPLAY_RANGE_MISMATCH",
+        "BATCH_REVIEW_REQUIRED",
+        "CAPTURE_ATTESTATION_AMBIGUOUS",
+        "CAPTURE_ATTESTATION_MISSING",
+        "CAPTURE_ATTESTATION_REQUIRED",
+        "CAPTURE_GENERATION_CHANGED",
+        "CDC_COMMAND_INVALID",
+        "CDC_REPLAY_UNTRUSTED_FILE",
+        "CDC_SETTINGS_UNTRUSTED_FILE",
+        "CDC_CONTROL_MOUNT_REQUIRED",
+        "CDC_DEPENDENCY_UNAVAILABLE",
+        "CDC_IN_FLIGHT_LIMIT",
+        "CDC_KAFKA_CA_PATH_INVALID",
+        "CDC_KAFKA_PROTOCOL_REQUIRED",
+        "CDC_KAFKA_SASL_SETTINGS_INVALID",
+        "CDC_KAFKA_SETTINGS_INVALID",
+        "CDC_LSN_REGRESSION",
+        "CDC_PLAINTEXT_REQUIRES_ISOLATED_TEST",
+        "CDC_REPLAY_REQUEST_INVALID",
+        "CDC_REPLAY_SOURCE_NOT_SELECTED",
+        "CDC_RUNTIME_DUPLICATE_SETTING",
+        "CDC_RUNTIME_ISOLATION_REQUIRED",
+        "CDC_RUNTIME_SETTINGS_INVALID",
+        "CDC_RUNTIME_SOURCE_INVALID",
+        "CDC_SCHEMA_ORDER_UNVERIFIED",
+        "CHECKPOINT_LSN_UNVERIFIED",
+        "CHECKPOINT_RECEIPTS_UNVERIFIED",
+        "CONTROL_ADMIN_SSL_MODE_REQUIRED",
+        "CONTROL_ADMIN_TERMINAL_REQUIRED",
+        "CONTROL_ARCHIVE_INVALID",
+        "CONTROL_ARCHIVE_PATH_INVALID",
+        "CONTROL_ARCHIVE_SCOPE",
+        "CONTROL_ARCHIVE_TOO_LARGE",
+        "CONTROL_BACKUP_CONNECTION_INVALID",
+        "CONTROL_BACKUP_CONNECTION_NOT_IDLE",
+        "CONTROL_BACKUP_PATH_REQUIRED",
+        "CONTROL_BACKUP_WRONG_TARGET",
+        "CONTROL_BATCH_INCOMPLETE",
+        "CONTROL_BATCH_NOT_FOUND",
+        "CONTROL_BOOTSTRAP_ADMIN_REQUIRED",
+        "CONTROL_BOOTSTRAP_AUTOCOMMIT_REQUIRED",
+        "CONTROL_BOOTSTRAP_BUSY",
+        "CONTROL_BOOTSTRAP_DATABASE_COLLISION",
+        "CONTROL_BOOTSTRAP_ROLE_COLLISION",
+        "CONTROL_BOOTSTRAP_ROLE_MEMBERSHIP",
+        "CONTROL_CHECKPOINT_PROOF_MISMATCH",
+        "CONTROL_CHECKPOINT_REGRESSION",
+        "CONTROL_CONNECTION_SETTING_INVALID",
+        "CONTROL_DB_CONNECT_FAILED",
+        "CONTROL_DB_OPERATION_FAILED",
+        "CONTROL_DB_UNAVAILABLE",
+        "CONTROL_DIAGNOSTICS_NETWORK_OVERLAP",
+        "CONTROL_DIAGNOSTICS_NETWORK_UNKNOWN",
+        "CONTROL_DIAGNOSTICS_PROBE_REQUIRED",
+        "CONTROL_DIAGNOSTICS_SUBNET_INVALID",
+        "CONTROL_HBA_ACTIVE_UNVERIFIED",
+        "CONTROL_HBA_BOUNDARY_DATABASES_MISSING",
+        "CONTROL_HBA_ISOLATION_UNVERIFIED",
+        "CONTROL_HBA_PROBE_CONFIG_INVALID",
+        "CONTROL_HBA_PROBE_WINDOW_EXPIRED",
+        "CONTROL_HBA_RELOADED_DURING_PROBE",
+        "CONTROL_HBA_ROLLBACK_UNVERIFIED",
+        "CONTROL_HBA_UNEXPECTED_LOGIN",
+        "CONTROL_IDENTIFIERS_COLLIDE",
+        "CONTROL_IDENTITY_CONFLICT_NOT_OBSERVED",
+        "CONTROL_IDENTITY_CONFLICT_UNPROVEN",
+        "CONTROL_KEY_INVALID",
+        "CONTROL_LOGICAL_BACKUP_FAILED",
+        "CONTROL_LOGICAL_RESTORE_FAILED",
+        "CONTROL_LOGIN_ROLE_NOT_READY",
+        "CONTROL_METADATA_INVALID",
+        "CONTROL_MIGRATION_HISTORY_MISMATCH",
+        "CONTROL_MIGRATION_SCHEMA_OWNER",
+        "CONTROL_MIGRATION_WRONG_TARGET",
+        "CONTROL_NAME_INVALID",
+        "CONTROL_NUMBER_INVALID",
+        "CONTROL_OFFSET_RANGE_INVALID",
+        "CONTROL_PARTITION_INVALID",
+        "CONTROL_PARTITION_SCHEMA_CHANGED",
+        "CONTROL_PHASE_INVALID",
+        "CONTROL_RECEIPT_INVALID",
+        "CONTROL_RECEIPT_PATH_INVALID",
+        "CONTROL_REPLAY_NOT_RUNNING",
+        "CONTROL_REPLAY_OUTSIDE_CHECKPOINT",
+        "CONTROL_REPLAY_PENDING_MISMATCH",
+        "CONTROL_RESERVED_IDENTIFIER",
+        "CONTROL_RESTORE_CONFIRMATION_REQUIRED",
+        "CONTROL_RESTORE_CONTENT_MISMATCH",
+        "CONTROL_RESTORE_COUNTS_MISMATCH",
+        "CONTROL_RESTORE_EXCLUSIVE_REQUIRED",
+        "CONTROL_RESTORE_INSPECTION_FAILED",
+        "CONTROL_RESTORE_SCHEMA_MISMATCH",
+        "CONTROL_RESTORE_SCOPE_INVALID",
+        "CONTROL_RESTORE_TARGET_NOT_EMPTY",
+        "CONTROL_RESTORE_TARGET_PROOF_REQUIRED",
+        "CONTROL_RESTORE_WRONG_TARGET",
+        "CONTROL_SCHEMA_CHANGED",
+        "CONTROL_SCHEMA_CONTRACT_INVALID",
+        "CONTROL_SECRET_FILE_INVALID",
+        "CONTROL_SECRET_PATH_INVALID",
+        "CONTROL_SOURCE_IDENTITY_CHANGED",
+        "CONTROL_SOURCE_NOT_ACTIVE",
+        "CONTROL_STALE_GENERATION",
+        "CONTROL_TABLE_PROOF_INVALID",
+        "CONTROL_TABLE_PROOF_REQUIRED",
+        "CONTROL_TABLE_UUID_INVALID",
+        "CONTROL_TOPIC_IDENTITY_CHANGED",
+        "CONTROL_WRITER_BUSY",
+        "CONTROL_WRITER_LOCK_FAILED",
+        "CONTROL_WRITER_LOCK_LOST",
+        "DELIVERY_TOO_LARGE",
+        "ICEBERG_EVENTS_MISSING",
+        "ICEBERG_EVENT_CONTENT_MISMATCH",
+        "ICEBERG_EVENT_NOT_UNIQUE",
+        "ICEBERG_NON_APPEND_DESCENDANT",
+        "ICEBERG_PINNED_SNAPSHOT_UNAVAILABLE",
+        "ICEBERG_SCHEMA_OR_OWNER_MISMATCH",
+        "ICEBERG_SNAPSHOT_UNVERIFIED",
+        "ICEBERG_TABLE_UUID_CHANGED",
+        "INVALID_BATCH_SIZE",
+        "INVALID_DELIVERY",
+        "INVALID_ICEBERG_BATCH",
+        "INVALID_ICEBERG_NAMESPACE",
+        "INVALID_KAFKA_POSITION",
+        "INVALID_POLL_TIMEOUT",
+        "INVALID_PRIMARY_KEY_CONTRACT",
+        "INVALID_QUARANTINE_REASON",
+        "INVALID_REPLAY_RANGE",
+        "INVALID_REPLAY_REQUEST",
+        "INVALID_SOURCE_ALLOWLIST",
+        "INVALID_SOURCE_IDENTIFIER",
+        "INVALID_SOURCE_TOPIC",
+        "KAFKA_ASSIGNMENT_LOST",
+        "KAFKA_CHECKPOINT_DIVERGED",
+        "KAFKA_CLOSE_FAILED",
+        "KAFKA_COMMIT_NOT_CONFIRMED",
+        "KAFKA_COMMIT_POSITION_UNSAFE",
+        "KAFKA_DELIVERY_ERROR",
+        "KAFKA_DELIVERY_GAP_OR_TOPIC_DIFFERS",
+        "KAFKA_METADATA_UNAVAILABLE",
+        "KAFKA_OFFSET_UNVERIFIED",
+        "KAFKA_POLL_FAILED",
+        "KAFKA_RETENTION_GAP_OR_RESET",
+        "KAFKA_TOPIC_ID_CHANGED",
+        "PRIMARY_KEY_CONTRACT_CHANGED",
+        "PRIMARY_KEY_CONTRACT_MISMATCH",
+        "PRIMARY_KEY_CONTRACT_MISSING",
+        "PRIMARY_KEY_SCHEMA_UNVERIFIED",
+        "PRIMARY_KEY_UPDATE_REQUIRES_APPROVAL",
+        "RAW_REPLAY_BOUND_EXCEEDED",
+        "RAW_REPLAY_NOT_PROVEN",
+        "RECOVERY_LSN_MISMATCH",
+        "REPLAY_DESTINATION_SCOPE_MISMATCH",
+        "REPLAY_SOURCE_SCOPE_MISMATCH",
+        "ROW_SCHEMA_UNVERIFIED",
+        "ROW_SCHEMA_VALUE_MISMATCH",
+        "SCHEMA_CHANGE_REQUIRES_APPROVAL",
+        "SOURCE_CONTRACT_MISMATCH",
+        "SOURCE_NOT_ACTIVE",
+        "STALE_CHECKPOINT_GENERATION",
+        "TOPIC_ID_UNVERIFIED",
+        "UNEXPECTED_KEY_CONTRACT",
+        "UNSELECTED_TOPIC",
+    }
+)
+BATCH_PHASES = frozenset(
+    {"polled", "raw_committed", "bronze_committed", "checkpointed"}
+)
+RUNTIME_LOGGER = "infra.cdc.generic_runtime"
+
+
+def approved_code(code):
+    """承認済みの固定コードか、それ以外かを表す。"""
+    if isinstance(code, str) and code in PUBLIC_CODES:
+        return code
+    return "CDC_DEPENDENCY_UNAVAILABLE"
+
+
+def stop_code(error):
+    """入力値・秘密・第三者SDKの本文を出力に使わない。"""
+    try:
+        from infra.cdc.generic_contract import BoundaryError
+        from infra.cdc_control.model import ControlError
+    except ImportError:
+        return "CDC_DEPENDENCY_UNAVAILABLE"
+
+    if isinstance(error, ControlError):
+        return approved_code(error.code)
+    if type(error) is ValueError or isinstance(error, BoundaryError):
+        if len(error.args) == 1:
+            return approved_code(error.args[0])
+    return "CDC_DEPENDENCY_UNAVAILABLE"
+
+
+class DiagnosticHandler(logging.Handler):
+    """定型イベントの構造だけをプロセス出力へ通す。"""
+
+    def emit(self, record):
+        """フォーマット済み文字列や traceback を出力しない。"""
+        if record.name != RUNTIME_LOGGER or not isinstance(record.args, tuple):
+            return
+        fields = record.args
+        if record.msg == "CDC_BATCH_COMMITTED events=%s partition=%s" and (
+            len(fields) == 2
+            and type(fields[0]) is int
+            and 1 <= fields[0] <= 1000
+            and type(fields[1]) is int
+            and 0 <= fields[1] < (1 << 31)
+        ):
+            event = {
+                "event": "cdc.batch_committed",
+                "events": fields[0],
+                "partition": fields[1],
+            }
+        elif record.msg == "CDC_BATCH_STOP code=%s stage=%s" and (
+            len(fields) == 2
+            and isinstance(fields[1], str)
+            and fields[1] in BATCH_PHASES
+        ):
+            event = {
+                "event": "cdc.batch_stopped",
+                "code": approved_code(fields[0]),
+                "stage": str(fields[1]),
+            }
+        elif record.msg == "CDC_STOPPED" and not fields:
+            event = {"event": "cdc.stopped"}
+        else:
+            return
+        print(json.dumps(event), flush=True)
+
+
+def configure_diagnostics():
+    """CDCの定型イベントを許可し、外部ライブラリーの出力を消す。"""
+    root = logging.getLogger()
+    root.handlers[:] = [logging.NullHandler()]
+    logger = logging.getLogger(RUNTIME_LOGGER)
+    logger.handlers[:] = [DiagnosticHandler()]
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
+
 def kafka_settings(value):
     """配送保証を上書きする設定を拒み、接続に必要な項目だけ返す。"""
     if (
@@ -201,7 +448,7 @@ def main(command="consume"):
     from infra.cdc_control.config import ControlSettings
     from infra.cdc_control.store import PostgresControlStore
 
-    logging.disable(logging.CRITICAL)
+    configure_diagnostics()
     source, kafka, control = settings(SETTINGS)
     control_settings = ControlSettings.from_mapping(control)
     control_store = PostgresControlStore(connect=control_settings.connect)
@@ -241,7 +488,7 @@ if __name__ == "__main__":
             json.dumps(
                 {
                     "event": "cdc.runtime_stopped",
-                    "error_type": type(error).__name__,
+                    "code": stop_code(error),
                 }
             ),
             flush=True,

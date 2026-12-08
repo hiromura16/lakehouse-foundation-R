@@ -1,0 +1,4 @@
+# 本運用と同じABI・固定版で、秘密や外部接続なしにCDCの実型を検査する。
+confluent-kafka==2.16.1
+pyarrow==26.0.1
+pyiceberg==0.12.0

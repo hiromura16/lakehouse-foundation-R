@@ -43,6 +43,12 @@
 
 公開ソース検証は、Python単体、Shell・YAML・JSON、SQL、Composeの設定、秘密情報と公開履歴を確認します。実際にサービスを起動する試験は、関連するファイルが変わったときに走ります。
 
+汎用CDCの実型テストは同じ必須の公開ソース検証内で、汎用のPython 3.15単体検査とは
+別に実施します。実行イメージと同系列のPython 3.13で、固定ハッシュ付きの
+`tests/cdc_adapters/requirements.lock` からPyIceberg・PyArrow・Kafkaクライアントの
+実ライブラリーを導入します。依存関係や実アダプターのテストが失敗すればジョブも失敗します。
+ブローカーやデータベースとの疎通や実環境での運転確認の代わりではありません。
+
 | ワークフロー | 関連する変更で自動実行 | **Run workflow** で選べる追加の試験 |
 | --- | --- | --- |
 | 設備テレメトリ（`telemetry.yml`） | MQTT、OPC UA、Modbus TCPを各1件（`standard`） | `full` でModbus RTU仮想シリアルとNisshiを使う2件を加えた全6件 |
