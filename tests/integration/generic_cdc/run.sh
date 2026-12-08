@@ -470,13 +470,8 @@ restore_tool() {
 }
 restore_tool backup
 test -s "$stage/control-backup.bin" && test -s "$stage/control-receipt.json"
-sql <<'SQL' >/dev/null 2>&1
-USE [cdc_generic_fixture];
-INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
-VALUES (196,N'After control dump',2.625);
-GO
-SQL
-control_read "$backup_offset" restored
+# 受入専用に、アーカイブのバイト列から別のハッシュ照合値を用意する。
+sha256sum -- "$stage/control-backup.bin" | cut -d ' ' -f 1 > "$stage/control-authorized-archive.sha256"
 "${compose[@]}" stop native-cdc >/dev/null
 # Docker bindが参照するinodeはそのままに、合成HBAの規則順だけを更新する。
 chmod 0600 "$stage/pg-hba.conf"
@@ -496,6 +491,56 @@ PY_HBA
 chmod 0444 "$stage/pg-hba.conf"
 pg postgres -c 'SELECT pg_reload_conf()' | grep -qx t
 restore_tool restore
+observe_restore() {
+    "${compose[@]}" run --rm -T --no-deps \
+        -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python \
+        native-cdc - "$prefix" "$1" < "$suite/restore_observer.py"
+}
+restore_readonly() {
+    local expectation="$1" before after observed rc=0
+    before=$(observe_restore "$expectation")
+    CDC_SETTINGS_FILE="$stage/restore-reader-settings.json" \
+        CDC_CONTROL_PASSWORD_FILE="$stage/restore-reader.password" \
+        timeout 140 "${compose[@]}" run --rm -T --no-deps             -v "$stage/restore-completed.json:/run/cdc/restore-completed.json:ro"             native-cdc python -m native.cdc reconcile-restored \
+            > "$stage/restore-readonly.log" 2>&1 || rc=$?
+    after=$(observe_restore "$expectation")
+    if [[ "$before" != "$after" ]]; then
+        printf 'GENERIC_CDC_RESTORE_READONLY_CHANGED_EVIDENCE\n' >&2
+        return 1
+    fi
+    case "$expectation" in
+        matches)
+            [[ "$rc" -eq 0 ]]
+            grep -qx '{"event": "cdc.restore_reconciled", "partitions": 5}' \
+                "$stage/restore-readonly.log"
+            ;;
+        stale)
+            [[ "$rc" -eq 1 ]]
+            observed=$(PYTHONPATH="$root" python3 "$suite/initial_status.py" \
+                native < "$stage/restore-readonly.log")
+            grep -qx 'GENERIC_CDC_NATIVE_STATUS runtime-stopped code=KAFKA_CHECKPOINT_DIVERGED' \
+                <<< "$observed"
+            ;;
+        *) return 1 ;;
+    esac
+    printf 'GENERIC_CDC_RESTORE_READONLY_PASS=%s\n' "$expectation"
+}
+phase="postgres-readonly-restore-matches"
+restore_readonly matches
+phase="postgres-advance-original"
+"${compose[@]}" up -d native-cdc > "$stage/after-restore-start.log" 2>&1
+sql <<'SQL' >/dev/null 2>&1
+USE [cdc_generic_fixture];
+INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
+VALUES (196,N'After control dump',2.625);
+GO
+SQL
+control_read "$backup_offset" restored
+"${compose[@]}" stop native-cdc >/dev/null
+phase="postgres-readonly-restore-stale"
+restore_readonly stale
+phase="postgres-synthetic-restart-handoff"
+restore_tool handoff
 phase=postgres-outdated-reconciliation
 restore_result=0
 CDC_SETTINGS_FILE="$stage/restore-settings.json" CDC_CONTROL_PASSWORD_FILE="$stage/restore-app.password"     timeout 140 "${compose[@]}" run --rm -T --no-deps native-cdc     > "$stage/restore-reconcile.log" 2>&1 || restore_result=$?

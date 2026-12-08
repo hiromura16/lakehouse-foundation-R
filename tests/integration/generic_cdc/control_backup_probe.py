@@ -14,6 +14,7 @@ from pathlib import Path
 from infra.cdc_control.admin import activate_logins, apply_migration, bootstrap
 from infra.cdc_control.backup import (
     BackupReceipt,
+    RestoreTarget,
     backup,
     inspect_restore_target,
     restore,
@@ -23,6 +24,9 @@ from infra.cdc_control.config import ControlNames
 _STAGE = Path("/run/generic-cdc-bootstrap")
 _ARCHIVE = _STAGE / "control-backup.bin"
 _RECEIPT = _STAGE / "control-receipt.json"
+_TARGET_RECEIPT = _STAGE / "control-restore-target.json"
+_APPROVED_PROOF = _STAGE / "restore-completed.json"
+_ARCHIVE_AUTHORIZATION = _STAGE / "control-authorized-archive.sha256"
 _ORIGINAL = ControlNames()
 _TARGET = ControlNames(
     database="foundation_r_cdc_control_restore_check",
@@ -187,17 +191,28 @@ def prepare_disposable_reconciliation(
     print("GENERIC_CDC_RESTORE_SESSION_HANDOFF_PASS")
 
 
-def restore_control() -> None:
-    """別の空DBだけに復元し、その後に隔離したappの接続を解放する。"""
-    from psycopg import sql
-
+def original_receipt() -> BackupReceipt:
     fields = json.loads(_RECEIPT.read_text(encoding="utf-8"))
     fields["migration"] = tuple(fields["migration"])
-    receipt = BackupReceipt(**fields)
-    passwords = {
+    return BackupReceipt(**fields)
+
+
+def restore_passwords() -> dict[str, str]:
+    return {
         getattr(_TARGET, role): _secret("restore-" + role)
         for role in ("app", "migrator", "reader")
     }
+
+
+def restore_control() -> None:
+    """別の空DBへ復元し、単一sessionのreaderだけを有効化する。"""
+    from infra.cdc_control.reconcile import approved_restore
+    from psycopg import sql
+
+    from infra.cdc_control.backup_cli import _write
+
+    receipt = original_receipt()
+    passwords = restore_passwords()
     with _connect("postgres", "lakekeeper", _admin_secret()) as admin:
         bootstrap(admin, _TARGET, restore_target=True)
         for role, password in passwords.items():
@@ -228,25 +243,71 @@ def restore_control() -> None:
             expected_target=expected,
             confirmed=True,
         )
+    proof = approved_restore(
+        _TARGET,
+        _ARCHIVE,
+        receipt,
+        expected,
+        _ARCHIVE_AUTHORIZATION.read_text(encoding="ascii").strip(),
+    )
     with _connect("postgres", "lakekeeper", _admin_secret()) as admin:
-        # 復元専用接続を閉じ、全ロールを再検証する。
+        # 旧migrator接続を閉じてNOLOGINへ戻してから、readerだけを許可する。
         admin.execute(
             sql.SQL("ALTER ROLE {} NOLOGIN").format(
                 sql.Identifier(_TARGET.migrator)
             )
         )
         activate_logins(
+            admin,
+            _TARGET,
+            probe_connection=_connect,
+            role_passwords={_TARGET.reader: passwords[_TARGET.reader]},
+            restored_target_connection=lambda: _connect(
+                _TARGET.database, "lakekeeper", _admin_secret()
+            ),
+            restore_proof=proof,
+            write_restore_proof=lambda approved: _write(
+                _APPROVED_PROOF, approved
+            ),
+        )
+    fd = open_file(_TARGET_RECEIPT, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+    with fdopen(fd, "w", encoding="utf-8") as stream:
+        json.dump(asdict(expected), stream)
+
+
+def native_fixture_handoff() -> None:
+    """読取検査とは別に、旧来の再起動ブロックの合成専用境界を準備する。"""
+    from psycopg import sql
+
+    expected = RestoreTarget(**json.loads(_TARGET_RECEIPT.read_text()))
+    passwords = restore_passwords()
+    with _connect("postgres", "lakekeeper", _admin_secret()) as admin:
+        roles = dict(
+            admin.execute(
+                "SELECT rolname,rolcanlogin FROM pg_catalog.pg_roles "
+                "WHERE rolname=ANY(%s)",
+                (list(_TARGET.roles),),
+            ).fetchall()
+        )
+        if roles != {role: role == _TARGET.reader for role in _TARGET.roles}:
+            raise ValueError("FIXTURE_RESTORE_HANDOFF_READER_MODE_UNVERIFIED")
+        admin.execute(
+            sql.SQL("ALTER ROLE {} NOLOGIN").format(
+                sql.Identifier(_TARGET.reader)
+            )
+        )
+        activate_logins(
             admin, _TARGET, probe_connection=_connect, role_passwords=passwords
         )
         prepare_disposable_reconciliation(
-            admin, expected, receipt, passwords[_TARGET.app]
+            admin, expected, original_receipt(), passwords[_TARGET.app]
         )
 
 
 def main() -> int:
     """秘密や実表データを出力しない。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("backup", "restore"))
+    parser.add_argument("stage", choices=("backup", "restore", "handoff"))
     parser.add_argument("--fixture-prefix", required=True)
     args = parser.parse_args()
     from native import cdc
@@ -263,8 +324,10 @@ def main() -> int:
         raise ValueError("FIXTURE_RESTORE_SCOPE_INVALID")
     if args.stage == "backup":
         backup_control()
-    else:
+    elif args.stage == "restore":
         restore_control()
+    else:
+        native_fixture_handoff()
     print(f"GENERIC_CDC_CONTROL_BACKUP_PASS={args.stage}")
     return 0
 

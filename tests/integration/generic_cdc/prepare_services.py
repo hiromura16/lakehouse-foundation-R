@@ -103,6 +103,8 @@ GRANT SELECT ON SCHEMA::[cdc] TO [{SQL_READER}];
     updated["control"]["database"] = "foundation_r_cdc_control_restore_check"
     updated["control"]["app_role"] = "foundation_r_cdc_restore_app"
     _create(root / "restore-settings.json", json.dumps(updated) + "\n")
+    updated["control"]["app_role"] = "foundation_r_cdc_restore_reader"
+    _create(root / "restore-reader-settings.json", json.dumps(updated) + "\n")
     _create(
         root / "standalone.env",
         "GENERIC_CDC_CLUSTER_ID="

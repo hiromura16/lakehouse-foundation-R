@@ -102,7 +102,12 @@ probeから固定DNSだけを読みます。
   Kafkaと制御DBは未進行であることを確認します。
   DBAが実際に新capture instanceへ切り替えた検証は、この試験にはありません。
 - Postgresは製品の制御DB専用バックアップAPIを使い、復旧専用の空DBへ
-  別ロールで復元します。復元中は専用DBを1接続に限定します。合成テストの
+  別ロールで復元します。復元中と読取照合中は専用DBを1接続に限定します。
+  app/migratorはNOLOGIN、readerだけで照合し、全5区画が一致した場合と、
+  元のCDCを1件進めて不一致になる場合の両方で実コマンドを動かします。
+  両ケースとも元DBと復元DBの全管理表・checkpoint世代、実Kafka範囲と
+  consumer group位置、Raw/Bronze/QuarantineのUUIDとsnapshotが不変か
+  別の読取りで照合します。合成テストの
   一時的な照合時だけ、同じ専用DBに2接続（排他ロックと処理用）を許し、
   古い位置で実Consumerを起動します。整合しない場合は
   元のグループも元の制御DBも進みません。
