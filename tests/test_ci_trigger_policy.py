@@ -16,6 +16,7 @@ WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 STATIC = "validate"
 CORE = ("native", "cdc-infrastructure")
 PR_ONLY = ("influx-local",)
+HOSTED_ACCEPTANCE = ("generic-cdc-e2e",)
 STACKED_PR = ("archive-multipart", "recovery", "telemetry")
 FOCUSED = (
     "alerting",
@@ -178,9 +179,34 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertIn("workflow_dispatch", definition(STATIC)["on"])
         self.assertTrue(definition("cdc-ui")["on"]["schedule"][0]["cron"])
 
+    def test_generic_cdc_isolated_hosted_acceptance(self):
+        """汎用CDCは同一repoの指定baseか、手動実行だけに限定する。"""
+        doc = definition("generic-cdc-e2e")
+        self.assertEqual(set(doc["on"]), {"pull_request", "workflow_dispatch"})
+        pr = doc["on"]["pull_request"]
+        self.assertEqual(
+            pr["branches"], ["main", "codex/generic-cdc-pg-iceberg"]
+        )
+        paths = pr["paths"]
+        for changed in (
+            "native/cdc.py",
+            "infra/cdc/generic_runtime.py",
+            "infra/cdc_control/store.py",
+            "tests/integration/generic_cdc/run.sh",
+            "deploy/sources/compose.cdc.yaml",
+        ):
+            with self.subTest(changed=changed):
+                self.assertTrue(path_match(paths, changed))
+        self.assertFalse(path_match(paths, "README.md"))
+        self.assertEqual(set(doc["jobs"]), {"synthetic"})
+        job = doc["jobs"]["synthetic"]
+        self.assertEqual(job["runs-on"], "ubuntu-26.04")
+        self.assertIn("hiromura16/lakehouse-foundation-R", job["if"])
+        self.assertNotIn("secrets.", repr(job))
+
     def test_workflow_catalog_covers_every_file(self):
         """Actionsの表示名から分類と試験の目的を一意に辿れる。"""
-        names = (STATIC, *CORE, *PR_ONLY, *FOCUSED)
+        names = (STATIC, *CORE, *PR_ONLY, *HOSTED_ACCEPTANCE, *FOCUSED)
         self.assertCountEqual(
             names, [path.stem for path in WORKFLOWS.glob("*.yml")]
         )
@@ -202,7 +228,7 @@ class TriggerBoundaryTest(unittest.TestCase):
 
     def test_concurrency_permissions_and_trusted_pr(self):
         """ワークフローごとの取消、同一repoの通常PR、読取り権限だけ。"""
-        for name in (STATIC, *CORE, *PR_ONLY, *FOCUSED):
+        for name in (STATIC, *CORE, *PR_ONLY, *HOSTED_ACCEPTANCE, *FOCUSED):
             with self.subTest(workflow=name):
                 doc = definition(name)
                 self.assertEqual(doc["permissions"], {"contents": "read"})
