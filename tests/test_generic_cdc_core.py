@@ -1,0 +1,485 @@
+"""CDC 汎用契約と、確定前後の障害を合成原本で検証する。"""
+
+import json
+import unittest
+from contextlib import contextmanager
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from infra.cdc.generic_contract import (
+    BoundaryError,
+    Delivery,
+    Position,
+    Rejected,
+    Source,
+    bronze_row,
+    check_evolution,
+)
+from infra.cdc.generic_kafka import BrokerPartition
+from infra.cdc.generic_runtime import Ingestor, _event_rows
+from infra.cdc.generic_storage import Receipt, _expected, verify_ancestry
+
+SOURCE = Source("dev", "data", "業務", "明細", ("id", "line"), True, "sample")
+BROKER = BrokerPartition("cluster1", "topic1", "sample", 0, 0, 90, None)
+FIELDS = [
+    {"field": "id", "type": "int64", "optional": False},
+    {"field": "line", "type": "int32", "optional": False},
+]
+
+
+def _delivery(op="c", *, offset=0, fields=None, values=None, topic="sample"):
+    """表名に依存しない Debezium JSON の合成配送を作る。"""
+    fields = FIELDS if fields is None else fields
+    data = {"id": 8, "line": 2} if values is None else values
+    key = {"line": 2, "id": 8}
+    pos = Position("cluster1", "topic1", topic, 0, offset)
+    former = None
+    latter = data
+    if op == "d":
+        former, latter = data, None
+    if op == "u":
+        former = {"id": 8, "line": 2}
+    schema = {
+        "fields": [
+            {"field": side, "fields": fields, "type": "struct"}
+            for side in ("before", "after")
+        ]
+    }
+    envelope = {
+        "schema": schema,
+        "payload": {
+            "source": {
+                "name": "dev",
+                "db": "data",
+                "schema": "業務",
+                "table": "明細",
+                "commit_lsn": None if op == "r" else "00000000:00000000:000a",
+                "change_lsn": "00000000:00000000:0009",
+                "ts_ms": 100,
+                "event_serial_no": "1",
+            },
+            "op": op,
+            "before": former,
+            "after": latter,
+        },
+    }
+    value = None if op == "tombstone" else json.dumps(envelope).encode()
+    return Delivery(pos, json.dumps(key).encode(), value, 1000)
+
+
+class TestContract(unittest.TestCase):
+    """配送と業務列の境界を確認する。"""
+
+    def test_event_id_contains_cluster_topic_and_full_position(self):
+        p = _delivery().position
+        self.assertEqual(p.event_id, replace(p).event_id)
+        for field, value in (
+            ("cluster_id", "cluster2"),
+            ("topic_id", "topic2"),
+            ("partition", 1),
+            ("offset", 1),
+        ):
+            self.assertNotEqual(
+                p.event_id, replace(p, **{field: value}).event_id
+            )
+
+    def test_unknown_topic_id_is_not_fabricated(self):
+        with self.assertRaisesRegex(BoundaryError, "INVALID_KAFKA_POSITION"):
+            Position("cluster1", "AAAAAAAAAAAAAAAAAAAAAA", "sample", 0, 0)
+
+    def test_arbitrary_identifiers_do_not_use_a_business_mapping(self):
+        s = Source("west", "製造 DB", "schema.別", "table ]", (), False, "c")
+        self.assertEqual(len(s.source_id), 64)
+        self.assertNotEqual(s.source_id, replace(s, schema="別").source_id)
+
+    def test_selected_topic_only(self):
+        with self.assertRaisesRegex(BoundaryError, "UNSELECTED_TOPIC"):
+            bronze_row(SOURCE, _delivery(topic="other"))
+
+    def test_key_canonicalization_on_different_order(self):
+        ev = _delivery()
+        row, _ = bronze_row(SOURCE, ev)
+        again, _ = bronze_row(SOURCE, replace(ev, key=b'{"id":8,"line":2}'))
+        self.assertEqual(row["primary_key_json"], '{"id":8,"line":2}')
+        self.assertEqual(row, again)
+
+    def test_single_primary_key(self):
+        s = replace(SOURCE, primary_key=("id",))
+        row, _ = bronze_row(s, replace(_delivery(), key=b'{"id":8}'))
+        self.assertEqual(row["primary_key_json"], '{"id":8}')
+
+    def test_keyless_source_cannot_have_current_state(self):
+        with self.assertRaisesRegex(BoundaryError, "INVALID_PRIMARY_KEY"):
+            replace(SOURCE, primary_key=())
+        s = replace(SOURCE, primary_key=(), current_state=False)
+        delivery = replace(_delivery(), key=None)
+        row, _ = bronze_row(s, delivery)
+        self.assertIsNone(row["primary_key_json"])
+
+    def test_snapshot_insert_update_delete_and_tombstone(self):
+        for op in ("r", "c", "u", "d", "tombstone"):
+            with self.subTest(operation=op):
+                row, schema = bronze_row(SOURCE, _delivery(op))
+                self.assertEqual(row["operation"], op)
+                self.assertEqual(
+                    row["event_serial_no"], None if op == "tombstone" else 1
+                )
+                self.assertEqual(schema is None, op == "tombstone")
+                self.assertEqual(
+                    row["after_json"] is None, op in ("d", "tombstone")
+                )
+
+    def test_raw_empty_and_tombstone_are_distinct(self):
+        ev = _delivery("tombstone")
+        self.assertIsNone(ev.raw_row(SOURCE.source_id)["value_bytes"])
+        empty = replace(ev, value=b"").raw_row(SOURCE.source_id)
+        self.assertEqual(empty["value_bytes"], b"")
+        self.assertFalse(empty["is_tombstone"])
+
+    def test_poison_quarantined_with_original_binary(self):
+        ev = replace(_delivery(), value=b"\xff")
+        bronze, quarantine, *_ = _event_rows(SOURCE, [ev], None, None)
+        self.assertFalse(bronze)
+        self.assertEqual(quarantine[0]["value_bytes"], b"\xff")
+        self.assertEqual(quarantine[0]["reason_code"], "INVALID_JSON")
+
+    def test_duplicate_json_key_cannot_be_concealed(self):
+        ev = replace(_delivery(), key=b'{"id":7,"id":8,"line":2}')
+        with self.assertRaisesRegex(Rejected, "INVALID_JSON"):
+            bronze_row(SOURCE, ev)
+
+    def test_unsupported_operation_quarantined(self):
+        with self.assertRaisesRegex(Rejected, "UNKNOWN_OPERATION"):
+            bronze_row(SOURCE, _delivery("q"))
+
+    def test_schema_required(self):
+        ev = _delivery()
+        payload = json.loads(ev.value)["payload"]
+        with self.assertRaisesRegex(BoundaryError, "ROW_SCHEMA_UNVERIFIED"):
+            bronze_row(SOURCE, replace(ev, value=json.dumps(payload).encode()))
+
+    def test_nullable_addition_allowed_and_schema_hashed(self):
+        row, original = bronze_row(SOURCE, _delivery())
+        added = [
+            *FIELDS,
+            {"field": "多言語", "type": "string", "optional": True},
+        ]
+        new_row, updated = bronze_row(
+            SOURCE,
+            _delivery(
+                fields=added, values={"id": 8, "line": 2, "多言語": "例"}
+            ),
+        )
+        check_evolution(original, updated)
+        self.assertNotEqual(row["schema_version"], new_row["schema_version"])
+
+    def test_required_addition_removal_and_type_change_blocked(self):
+        _, original = bronze_row(SOURCE, _delivery())
+        for fields in (
+            FIELDS[:1],
+            [dict(FIELDS[0], type="string"), FIELDS[1]],
+            [*FIELDS, {"field": "new", "type": "string", "optional": False}],
+        ):
+            _, changed = bronze_row(SOURCE, _delivery(fields=fields))
+            with self.assertRaisesRegex(BoundaryError, "SCHEMA_CHANGE"):
+                check_evolution(original, changed)
+
+    def test_decimal_text_is_not_rounded_by_float(self):
+        ev = _delivery()
+        body = ev.value.replace(
+            b'"after": {"id": 8, "line": 2}',
+            b'"after": {"id": 8, "line": 2, "x": '
+            b"123456789.123456789123456789}",
+        )
+        row, _ = bronze_row(SOURCE, replace(ev, value=body))
+        self.assertIn("123456789.123456789123456789", row["after_json"])
+
+    def test_primary_key_change_needs_approval(self):
+        ev = _delivery("u")
+        with self.assertRaisesRegex(BoundaryError, "PRIMARY_KEY_CONTRACT"):
+            bronze_row(SOURCE, replace(ev, key=b'{"different":8,"line":2}'))
+
+    def test_lsn_regression_stops(self):
+        ev = _delivery()
+        with self.assertRaisesRegex(BoundaryError, "CDC_LSN_REGRESSION"):
+            _event_rows(SOURCE, [ev], None, "00000000:00000001:0000")
+
+    def test_invalid_structural_source_is_not_quarantined_and_committed(self):
+        ev = _delivery()
+        with self.assertRaisesRegex(BoundaryError, "SOURCE_CONTRACT_MISMATCH"):
+            bronze_row(replace(SOURCE, table="別"), ev)
+
+
+class _Lock:
+    """制御DBの writer lock を合成する。"""
+
+    def assert_held(self):
+        """テスト内では一つの writer だけが所有する。"""
+
+
+class _Control:
+    """段階遷移とチェックポイントの順序を記録する。"""
+
+    def __init__(self, trace):
+        self.trace = trace
+        self.state = SimpleNamespace(
+            status="active", schema_fingerprint=None, schema_contract=None
+        )
+        self.cp = SimpleNamespace(
+            offset=-1,
+            cluster_id="cluster1",
+            topic_id="topic1",
+            generation=0,
+            last_lsn=None,
+            raw=None,
+            bronze=None,
+        )
+        self.active = None
+        self.retryable = None
+        self.reject_checkpoint = False
+
+    @contextmanager
+    def writer_lock(self):
+        yield _Lock()
+
+    def register_source(self, source):
+        return source
+
+    def claim_generation(self, *_args):
+        self.cp.generation += 1
+        return self.cp
+
+    def load_checkpoint(self, *_args):
+        return self.cp
+
+    def load_source(self, _source):
+        return self.state
+
+    def load_pending(self, *_args):
+        return self.active
+
+    def begin_batch(self, _source, _partition, _generation, first, last):
+        self.trace.append("polled")
+        self.active = SimpleNamespace(
+            batch_id=1,
+            first_offset=first,
+            last_offset=last,
+            phase="polled",
+            raw=None,
+            bronze=None,
+        )
+        return self.active
+
+    def advance_batch(self, _batch, _generation, old, next_stage, proof=None):
+        if self.active.phase != old:
+            raise AssertionError("invalid test phase")
+        self.active.phase = next_stage
+        self.trace.append(next_stage)
+        if next_stage == "raw_committed":
+            self.active.raw = proof
+        elif next_stage == "bronze_committed":
+            self.active.bronze = proof
+        elif next_stage == "kafka_committed":
+            self.active = None
+
+    def checkpoint_batch(self, _batch, _generation, proof, **kwargs):
+        if self.reject_checkpoint:
+            raise OSError("dummy")
+        self.trace.append("checkpointed")
+        self.active.phase = "checkpointed"
+        self.cp.offset = self.active.last_offset
+        self.cp.last_lsn, self.cp.raw, self.cp.bronze = proof
+        self.schema_update = kwargs.get("schema_update")
+
+    def block_source(self, _source, _partition, _generation, code):
+        self.trace.append(code)
+
+    def record_failure(self, _batch, _generation, phase, code, retryable):
+        self.retryable = (phase, code, retryable)
+
+
+class _Storage:
+    """保存結果・確認済み原本・応答喪失を模擬する。"""
+
+    def __init__(self, trace):
+        self.trace = trace
+        self.error = None
+        self.replay = (_delivery(),)
+        self.data = {}
+
+    def append(self, kind, rows, _guard):
+        self.trace.append(kind)
+        if kind == self.error:
+            raise BoundaryError("ICEBERG_COMMIT_NOT_CONFIRMED")
+        self.data[kind] = rows
+        return Receipt(kind, 9)
+
+    def verify(self, _kind, _saved, _guard):
+        return None
+
+    def assert_present(self, kind, rows, _guard):
+        if self.data.get(kind) != rows:
+            raise BoundaryError("ICEBERG_EVENTS_MISSING")
+
+    def replay_deliveries(self, _topic_id, _part, _first, _last, _guard):
+        return self.replay
+
+
+class _Kafka:
+    """同期コミットの成功・失敗・応答消失を区別する。"""
+
+    def __init__(self, trace):
+        self.trace = trace
+        self.observed = BROKER
+        self.fail = False
+        self.lost = False
+
+    def assert_same_partition(self, _broker):
+        return self.observed
+
+    def commit(self, _broker, offset):
+        self.trace.append("kafka")
+        if not self.fail:
+            self.observed = replace(self.observed, committed=offset)
+        if self.fail or self.lost:
+            raise BoundaryError("KAFKA_COMMIT_NOT_CONFIRMED")
+
+
+class TestRuntime(unittest.TestCase):
+    """途中失敗時にオフセットを前進させない。"""
+
+    def setUp(self):
+        self.trace = []
+        self.ctrl = _Control(self.trace)
+        self.storage = _Storage(self.trace)
+        self.kafka = _Kafka(self.trace)
+        self.worker = Ingestor((SOURCE,), self.ctrl, self.storage, self.kafka)
+        for name, fn in (
+            ("_source", lambda s, _: s),
+            ("_proof", lambda p: p),
+            ("_checkpoint_proof", lambda *p: p),
+        ):
+            p = patch("infra.cdc.generic_runtime." + name, side_effect=fn)
+            p.start()
+            self.addCleanup(p.stop)
+        self.assertEqual(self.worker.assign(BROKER), 0)
+
+    def test_checkpoint_then_sync_commit(self):
+        self.worker.ingest(("sample", 0), (_delivery(),))
+        self.assertEqual(
+            self.trace,
+            [
+                "polled",
+                "raw",
+                "raw_committed",
+                "bronze",
+                "bronze_committed",
+                "checkpointed",
+                "kafka",
+                "kafka_committed",
+            ],
+        )
+        self.assertEqual(self.ctrl.schema_update[0], None)
+        self.assertEqual(self.kafka.observed.committed, 1)
+
+    def test_raw_and_bronze_failure_do_not_commit(self):
+        self.storage.error = "raw"
+        with self.assertRaisesRegex(BoundaryError, "ICEBERG_COMMIT"):
+            self.worker.ingest(("sample", 0), (_delivery(),))
+        self.assertNotIn("kafka", self.trace)
+        self.storage.error = "bronze"
+        with self.assertRaisesRegex(BoundaryError, "ICEBERG_COMMIT"):
+            self.worker.ingest(("sample", 0), (_delivery(),))
+        self.assertNotIn("kafka", self.trace)
+        self.assertEqual(self.ctrl.cp.offset, -1)
+        self.assertEqual(self.trace.count("raw"), 2)
+
+    def test_checkpoint_failure_does_not_commit(self):
+        self.ctrl.reject_checkpoint = True
+        with self.assertRaisesRegex(
+            BoundaryError, "CDC_DEPENDENCY_UNAVAILABLE"
+        ):
+            self.worker.ingest(("sample", 0), (_delivery(),))
+        self.assertNotIn("kafka", self.trace)
+        self.assertEqual(self.ctrl.active.phase, "bronze_committed")
+
+    def test_acknowledgement_loss_confirms_without_reappend(self):
+        self.kafka.lost = True
+        with self.assertRaisesRegex(BoundaryError, "KAFKA_COMMIT"):
+            self.worker.ingest(("sample", 0), (_delivery(),))
+        self.assertEqual(self.ctrl.active.phase, "checkpointed")
+        self.assertEqual(self.worker.assign(self.kafka.observed), 1)
+        self.assertIsNone(self.ctrl.active)
+        self.assertEqual(self.trace.count("raw"), 1)
+        self.assertEqual(self.trace.count("kafka"), 1)
+
+    def test_behind_broker_recovers_only_the_proven_pending_batch(self):
+        self.kafka.fail = True
+        with self.assertRaisesRegex(BoundaryError, "KAFKA_COMMIT"):
+            self.worker.ingest(("sample", 0), (_delivery(),))
+        self.assertEqual(self.worker.assign(BROKER), 1)
+        self.kafka.fail = False
+        self.worker.after_assign()
+        self.assertEqual(self.kafka.observed.committed, 1)
+        self.assertEqual(self.trace.count("raw"), 1)
+
+    def test_gap_never_advances_kafka(self):
+        with self.assertRaisesRegex(BoundaryError, "KAFKA_DELIVERY_GAP"):
+            self.worker.ingest(("sample", 0), (_delivery(offset=1),))
+        self.assertNotIn("kafka", self.trace)
+
+    def test_retention_gap_requires_operator(self):
+        with self.assertRaisesRegex(BoundaryError, "KAFKA_RETENTION"):
+            self.worker.assign(replace(BROKER, low=5))
+
+    def test_topic_recreated_requires_operator(self):
+        with self.assertRaisesRegex(BoundaryError, "KAFKA_TOPIC_ID_CHANGED"):
+            self.worker.assign(replace(BROKER, topic_id="replacement"))
+
+    def test_poison_is_durable_before_checkpoint(self):
+        ev = replace(_delivery(), value=b"\xff")
+        self.worker.ingest(("sample", 0), (ev,))
+        self.assertLess(
+            self.trace.index("quarantine"), self.trace.index("checkpointed")
+        )
+        self.assertEqual(self.storage.data["bronze"], [])
+        self.assertEqual(self.kafka.observed.committed, 1)
+
+    def test_old_consumer_generation_cannot_write(self):
+        self.ctrl.cp.generation += 1
+        with self.assertRaisesRegex(BoundaryError, "STALE_CHECKPOINT"):
+            self.worker.ingest(("sample", 0), (_delivery(),))
+        self.assertNotIn("raw", self.trace)
+
+
+class TestStorageProof(unittest.TestCase):
+    """スナップショット証跡と重複原本の拒否を確かめる。"""
+
+    def _table(self, table_uuid, ancestry):
+        snapshots = {
+            x: SimpleNamespace(snapshot_id=x, parent_snapshot_id=parent)
+            for x, parent in ancestry.items()
+        }
+        return SimpleNamespace(
+            metadata=SimpleNamespace(table_uuid=table_uuid),
+            current_snapshot=lambda: next(iter(snapshots.values()), None),
+            snapshot_by_id=snapshots.get,
+        )
+
+    def test_safety_proof_requires_same_table_uuid_and_ancestor(self):
+        t = self._table("one", {12: 8, 8: None})
+        verify_ancestry(t, Receipt("one", 8))
+        with self.assertRaisesRegex(BoundaryError, "UUID_CHANGED"):
+            verify_ancestry(t, Receipt("two", 8))
+        with self.assertRaisesRegex(BoundaryError, "SNAPSHOT_UNVERIFIED"):
+            verify_ancestry(t, Receipt("one", 7))
+
+    def test_duplicate_event_within_write_batch_is_not_silently_ignored(self):
+        row = _delivery().raw_row(SOURCE.source_id)
+        with self.assertRaisesRegex(BoundaryError, "INVALID_ICEBERG_BATCH"):
+            _expected("raw", (row, dict(row)))
+
+
+if __name__ == "__main__":
+    unittest.main()

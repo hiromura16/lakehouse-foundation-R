@@ -1,0 +1,330 @@
+"""新しい名前空間で CDC 履歴を追記し、Iceberg の確認証跡を返す。"""
+
+import re
+from dataclasses import dataclass
+
+from infra.cdc.generic_contract import BoundaryError
+
+_POSITION = (
+    ("event_id", "string"),
+    ("kafka_cluster_id", "string"),
+    ("kafka_topic", "string"),
+    ("kafka_topic_id", "string"),
+    ("kafka_partition", "int32"),
+    ("kafka_offset", "int64"),
+    ("source_id", "string"),
+)
+RAW_COLUMNS = (
+    *_POSITION,
+    ("key_bytes", "binary"),
+    ("value_bytes", "binary"),
+    ("is_tombstone", "bool_"),
+    ("received_at_ms", "int64"),
+)
+BRONZE_COLUMNS = (
+    *_POSITION,
+    ("source_logical_server", "string"),
+    ("source_database", "string"),
+    ("source_schema", "string"),
+    ("source_table", "string"),
+    ("primary_key_json", "string"),
+    ("operation", "string"),
+    ("before_json", "string"),
+    ("after_json", "string"),
+    ("commit_lsn", "string"),
+    ("change_lsn", "string"),
+    ("event_serial_no", "int64"),
+    ("source_timestamp_ms", "int64"),
+    ("transaction_id", "string"),
+    ("schema_version", "string"),
+    ("ingested_at_ms", "int64"),
+)
+QUARANTINE_COLUMNS = (*RAW_COLUMNS, ("reason_code", "string"))
+_COLUMNS = {
+    "raw": RAW_COLUMNS,
+    "bronze": BRONZE_COLUMNS,
+    "quarantine": QUARANTINE_COLUMNS,
+}
+_NAMES = {
+    "raw": ("raw_cdc", "delivery_history"),
+    "bronze": ("bronze_cdc", "change_events"),
+    "quarantine": ("quarantine_cdc", "invalid_events"),
+}
+_OWNER = "foundation-r.generic-cdc.owner"
+_RETRIES = "commit.retry.num-retries"
+_TIMESTAMP = {"received_at_ms", "ingested_at_ms"}
+
+
+@dataclass(frozen=True)
+class Receipt:
+    """Iceberg の実テーブルと main スナップショットを特定する。"""
+
+    table_uuid: str
+    snapshot_id: int | None
+
+
+def arrow_schema(kind):
+    """テーブル種別の固定 Arrow スキーマを返す。"""
+    import pyarrow as pa
+
+    return pa.schema(
+        [
+            (name, getattr(pa, data_type)())
+            for name, data_type in _COLUMNS[kind]
+        ]
+    )
+
+
+def _schema_matches(table, schema):
+    """Arrow の通常型と large 型の保存上同じ対応を比較する。"""
+    import pyarrow as pa
+
+    def normalized(data_type):
+        if pa.types.is_large_string(data_type):
+            return pa.string()
+        if pa.types.is_large_binary(data_type):
+            return pa.binary()
+        return data_type
+
+    actual = table.schema().as_arrow()
+    return actual.names == schema.names and [
+        (normalized(field.type), field.nullable) for field in actual
+    ] == [(normalized(field.type), field.nullable) for field in schema]
+
+
+def _receipt(table):
+    """現在の main スナップショットをテーブル実体と結びつける。"""
+    value = table.current_snapshot()
+    return Receipt(
+        str(table.metadata.table_uuid),
+        value.snapshot_id if value is not None else None,
+    )
+
+
+def verify_ancestry(table, saved):
+    """消失・差替え・履歴分岐を許さず、現行表が証跡を含むか確認する。"""
+    now = _receipt(table)
+    if saved.table_uuid != now.table_uuid:
+        raise BoundaryError("ICEBERG_TABLE_UUID_CHANGED")
+    if saved.snapshot_id is None:
+        return
+    cursor = table.current_snapshot()
+    visited = set()
+    while cursor is not None and cursor.snapshot_id not in visited:
+        if cursor.snapshot_id == saved.snapshot_id:
+            return
+        visited.add(cursor.snapshot_id)
+        cursor = (
+            table.snapshot_by_id(cursor.parent_snapshot_id)
+            if cursor.parent_snapshot_id is not None
+            else None
+        )
+    raise BoundaryError("ICEBERG_SNAPSHOT_UNVERIFIED")
+
+
+def _expected(kind, rows):
+    """同じ ID に異なる内容を関連付けず、列が揃った行だけ扱う。"""
+    out = {}
+    fields = {name for name, _ in _COLUMNS[kind]}
+    for row in rows:
+        event_id = row.get("event_id")
+        if (
+            set(row) != fields
+            or not isinstance(event_id, str)
+            or not re.fullmatch("[a-f0-9]{64}", event_id)
+            or event_id in out
+        ):
+            raise BoundaryError("INVALID_ICEBERG_BATCH")
+        out[event_id] = row
+    return out
+
+
+def _seen(table, expected):
+    """固定した同じ snapshot でのみ重複を調べる。"""
+    from pyiceberg.expressions import In
+
+    snapshot = table.current_snapshot()
+    if not expected or snapshot is None:
+        return set()
+    records = (
+        table.scan(
+            snapshot_id=snapshot.snapshot_id,
+            row_filter=In("event_id", list(expected)),
+        )
+        .to_arrow()
+        .to_pylist()
+    )
+    ids = set()
+    for record in records:
+        event_id = record.get("event_id")
+        if event_id in ids or event_id not in expected:
+            raise BoundaryError("ICEBERG_EVENT_NOT_UNIQUE")
+        if any(
+            record.get(key) != value
+            for key, value in expected[event_id].items()
+            if key not in _TIMESTAMP
+        ):
+            raise BoundaryError("ICEBERG_EVENT_CONTENT_MISMATCH")
+        ids.add(event_id)
+    return ids
+
+
+class IcebergHistory:
+    """照合した親が動いたら追記を拒否する、不変履歴の writer。"""
+
+    def __init__(self, catalog, prefix):
+        """既存の業務用名前空間とは分かれた固定境界を使う。"""
+        if not isinstance(prefix, str) or not re.fullmatch(
+            "[a-z][a-z0-9_]{0,43}", prefix
+        ):
+            raise BoundaryError("INVALID_ICEBERG_NAMESPACE")
+        self._catalog = catalog
+        self._prefix = prefix
+
+    def identifier(self, kind):
+        """この処理系が所有する完全修飾表名を返す。"""
+        ns, table = _NAMES[kind]
+        return f"{self._prefix}_{ns}", table
+
+    def _load(self, kind, guard, *, create):
+        """書込設定と完全なスキーマを照合し、異なる表を使わない。"""
+        cat = self._catalog
+        identifier = self.identifier(kind)
+        namespace = (identifier[0],)
+        schema = arrow_schema(kind)
+        if create and not cat.namespace_exists(namespace):
+            guard.assert_held()
+            cat.create_namespace(namespace)
+        if create and not cat.table_exists(identifier):
+            guard.assert_held()
+            cat.create_table(
+                identifier,
+                schema=schema,
+                properties={
+                    "format-version": "2",
+                    _OWNER: self._prefix,
+                    _RETRIES: "0",
+                },
+            )
+        table = cat.load_table(identifier)
+        if (
+            table.properties.get(_OWNER) != self._prefix
+            or table.properties.get(_RETRIES) != "0"
+            or not _schema_matches(table, schema)
+        ):
+            raise BoundaryError("ICEBERG_SCHEMA_OR_OWNER_MISMATCH")
+        return table
+
+    def verify(self, kind, saved, guard):
+        """再起動時に保存済みの UUID とスナップショットを確認する。"""
+        guard.assert_held()
+        verify_ancestry(self._load(kind, guard, create=False), saved)
+
+    def assert_present(self, kind, rows, guard):
+        """末尾確定済み batch が Iceberg に残っていることを確認する。"""
+        guard.assert_held()
+        table = self._load(kind, guard, create=False)
+        expected = _expected(kind, rows)
+        if _seen(table, expected) != set(expected):
+            raise BoundaryError("ICEBERG_EVENTS_MISSING")
+        return _receipt(table)
+
+    def append(self, kind, rows, guard):
+        """再読込と内容照合が成功した場合にだけ保存証跡を返す。
+
+        PyIceberg 0.12 の main 親チェックを使い、retry による親の差替えは
+        無効にする。同時作業や応答喪失下で、未確認の追加を繰り返さない。
+        """
+        import pyarrow as pa
+
+        expected = _expected(kind, rows)
+        guard.assert_held()
+        table = self._load(kind, guard, create=True)
+        parent = _receipt(table)
+        existing = _seen(table, expected)
+        remaining = [
+            row for key, row in expected.items() if key not in existing
+        ]
+        append_failed = False
+        if remaining:
+            arrow = pa.Table.from_pylist(remaining, schema=arrow_schema(kind))
+            # 照合と追記に同じ table を使い、途中で再取得しない。
+            guard.assert_held()
+            try:
+                table.append(arrow, branch="main")
+            except Exception:
+                # 例外本文は出力せず、保存結果のみ再照合する。
+                append_failed = True
+        guard.assert_held()
+        confirmed = self._load(kind, guard, create=False)
+        verify_ancestry(confirmed, parent)
+        if _seen(confirmed, expected) != set(expected):
+            code = (
+                "ICEBERG_COMMIT_NOT_CONFIRMED"
+                if append_failed
+                else "ICEBERG_EVENTS_MISSING"
+            )
+            raise BoundaryError(code)
+        return _receipt(confirmed)
+
+    def replay_deliveries(self, topic_id, partition, first, last, guard):
+        """指定された範囲だけを Raw から厳密に復元する。"""
+        from pyiceberg.expressions import (
+            And,
+            EqualTo,
+            GreaterThanOrEqual,
+            LessThanOrEqual,
+        )
+
+        from infra.cdc.generic_contract import Delivery, Position
+
+        if (
+            type(first) is not int
+            or type(last) is not int
+            or not 0 <= first <= last
+            or last - first >= 1000
+        ):
+            raise BoundaryError("INVALID_REPLAY_RANGE")
+        guard.assert_held()
+        table = self._load("raw", guard, create=False)
+        snapshot = table.current_snapshot()
+        if snapshot is None:
+            raise BoundaryError("RAW_REPLAY_NOT_PROVEN")
+        query = And(
+            EqualTo("kafka_topic_id", topic_id),
+            EqualTo("kafka_partition", partition),
+            GreaterThanOrEqual("kafka_offset", first),
+            LessThanOrEqual("kafka_offset", last),
+        )
+        rows = (
+            table.scan(snapshot_id=snapshot.snapshot_id, row_filter=query)
+            .to_arrow()
+            .to_pylist()
+        )
+        rows.sort(key=lambda item: item["kafka_offset"])
+        if [row["kafka_offset"] for row in rows] != list(
+            range(first, last + 1)
+        ):
+            raise BoundaryError("RAW_REPLAY_NOT_PROVEN")
+        result = []
+        for row in rows:
+            pos = Position(
+                row["kafka_cluster_id"],
+                row["kafka_topic_id"],
+                row["kafka_topic"],
+                partition,
+                row["kafka_offset"],
+            )
+            if pos.event_id != row["event_id"] or (
+                row["is_tombstone"] != (row["value_bytes"] is None)
+            ):
+                raise BoundaryError("RAW_REPLAY_NOT_PROVEN")
+            result.append(
+                Delivery(
+                    pos,
+                    row["key_bytes"],
+                    row["value_bytes"],
+                    row["received_at_ms"],
+                )
+            )
+        return tuple(result)
