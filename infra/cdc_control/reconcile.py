@@ -1,14 +1,25 @@
 """隔離復元済み制御DBと外部証跡を読み取りだけで照合する。"""
 
+import hashlib
 import json
+import zipfile
 from contextlib import contextmanager
+from dataclasses import asdict, dataclass
 
 from infra.cdc_control.backup import (
+    _BLOCK,
+    _MAX_ARCHIVE,
     _TABLES,
+    BackupReceipt,
+    RestoreTarget,
+    _canonical_copy,
     _counts,
     _identity,
     _migration,
+    _private_archive,
+    _read_manifest,
     _require_idle,
+    _verify_wire_schema,
 )
 from infra.cdc_control.config import ControlNames, namespace_identifier
 from infra.cdc_control.model import HEX, ControlError, checked
@@ -17,29 +28,132 @@ _LIMIT = 128
 _FORMAT = "foundation-r-cdc-restore-complete-v1"
 
 
-def restored_boundary(conn, *, reader, names=None):
-    """DB自身の恒久的な復元完了印と、対象・役割の現在境界を照合する。"""
+@dataclass(frozen=True, slots=True)
+class CompletedRestore:
+    """管理者の別経路に保管する、復元内容と接続先の読取証跡。"""
+
+    format: str
+    origin: str
+    origin_oid: int
+    target: str
+    target_oid: int
+    cluster: str
+    pg_major: int
+    migrator: str
+    app: str
+    reader: str
+    archive_sha256: str
+    migration: list
+    counts: dict
+    digests: dict
+
+
+def approved_restore(names, archive, receipt, target, authorized_digest):
+    """別経路の承認済みハッシュとアーカイブ全原本・復元先を結ぶ。"""
+    code = "CONTROL_RESTORE_PROOF_UNVERIFIED"
+    try:
+        checked(authorized_digest, HEX)
+        if (
+            not isinstance(receipt, BackupReceipt)
+            or not isinstance(target, RestoreTarget)
+            or not names.database.startswith(receipt.database + "_restore_")
+            or receipt.sha256 != authorized_digest
+            or target.database != names.database
+            or target.database_oid == receipt.database_oid
+            or target.cluster_id != receipt.cluster_id
+            or target.pg_major != receipt.pg_major
+            or target.role != names.migrator
+        ):
+            raise ControlError(code)
+        with _private_archive(archive) as handle:
+            if hashlib.file_digest(handle, "sha256").hexdigest() != (
+                authorized_digest
+            ):
+                raise ControlError(code)
+            handle.seek(0)
+            with zipfile.ZipFile(handle, "r") as package:
+                tables = _read_manifest(package, receipt, canonical=True)
+                digests = {}
+                for name in _TABLES:
+                    h = hashlib.sha256()
+                    size = 0
+                    with package.open(name + ".copy") as rows:
+                        for block in iter(lambda: rows.read(_BLOCK), b""):
+                            h.update(block)
+                            size += len(block)
+                    entry = tables[name]
+                    if (
+                        size != entry["bytes"]
+                        or h.hexdigest() != (entry["sha256"])
+                    ):
+                        raise ControlError(code)
+                    digests[name] = h.hexdigest()
+        return CompletedRestore(
+            _FORMAT,
+            receipt.database,
+            receipt.database_oid,
+            target.database,
+            target.database_oid,
+            target.cluster_id,
+            target.pg_major,
+            names.migrator,
+            names.app,
+            names.reader,
+            authorized_digest,
+            list(receipt.migration),
+            receipt.counts,
+            digests,
+        )
+    except Exception:
+        raise ControlError(code) from None
+
+
+def read_completed(path):
+    """復元DBから書き替えられない、別経路の管理者証跡だけを読む。"""
+    code = "CONTROL_RESTORE_PROOF_UNVERIFIED"
+    try:
+        with _private_archive(path) as handle:
+            blob = handle.read(16385)
+        if len(blob) > 16384:
+            raise ControlError(code)
+        return CompletedRestore(**json.loads(blob))
+    except Exception:
+        raise ControlError(code) from None
+
+
+def _matches_row_evidence(conn, expected):
+    """同数行の差替えも拒否する。元のbinary COPYと同じ順で読む。"""
+    size = 0
+    with conn.cursor() as cur:
+        for name in _TABLES:
+            h = hashlib.sha256()
+            with cur.copy(_canonical_copy(name)) as rows:
+                for block in rows:
+                    size += len(block)
+                    if size > _MAX_ARCHIVE:
+                        return False
+                    h.update(block)
+            if h.hexdigest() != expected[name]:
+                return False
+    return True
+
+
+def restored_boundary(conn, proof, *, reader, names=None):
+    """DB外証跡と、復元対象・内容・役割の現在境界を照合する。"""
     code = "CONTROL_RESTORED_BOUNDARY_UNVERIFIED"
     identity = _identity(conn, code)
     row = conn.execute(
         "SELECT d.datconnlimit, pg_catalog.pg_get_userbyid(d.datdba), "
-        "pg_catalog.obj_description(n.oid,'pg_namespace'), "
         "NOT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity "
         "WHERE datid=d.oid AND pid<>pg_catalog.pg_backend_pid()), "
         "pg_catalog.pg_get_userbyid(n.nspowner) "
         "FROM pg_catalog.pg_database d CROSS JOIN pg_catalog.pg_namespace n "
         "WHERE d.datname=current_database() AND n.nspname='cdc_control'"
     ).fetchone()
-    if (
-        row is None
-        or row[0] != 1
-        or row[3] is not True
-        or not isinstance(row[2], str)
-        or len(row[2]) > 4096
-    ):
+    if row is None or row[0] != 1 or row[2] is not True:
         raise ControlError(code)
     try:
-        proof = json.loads(row[2])
+        proof = asdict(proof)
         scoped = ControlNames(
             proof["target"], proof["migrator"], proof["app"], proof["reader"]
         )
@@ -63,6 +177,7 @@ def restored_boundary(conn, *, reader, names=None):
                 "archive_sha256",
                 "migration",
                 "counts",
+                "digests",
             }
             or proof["format"] != _FORMAT
             or type(proof["origin_oid"]) is not int
@@ -77,7 +192,7 @@ def restored_boundary(conn, *, reader, names=None):
             or proof["pg_major"] != identity.pg_major
             or scoped.database != identity.database
             or row[1] != scoped.migrator
-            or row[4] != scoped.migrator
+            or row[3] != scoped.migrator
             or (names is not None and names != scoped)
             or (reader and identity.role != scoped.reader)
             or not isinstance(parts, list)
@@ -85,8 +200,13 @@ def restored_boundary(conn, *, reader, names=None):
             or not isinstance(counts, dict)
             or set(counts) != set(_TABLES)
             or any(type(x) is not int or x < 0 for x in counts.values())
+            or not isinstance(proof["digests"], dict)
+            or set(proof["digests"]) != set(_TABLES)
         ):
             raise ControlError(code)
+        for digest in proof["digests"].values():
+            checked(digest, HEX)
+        _verify_wire_schema(conn)
         actual_origin = conn.execute(
             "SELECT oid::bigint FROM pg_catalog.pg_database WHERE datname=%s",
             (origin,),
@@ -119,6 +239,7 @@ def restored_boundary(conn, *, reader, names=None):
             or any(any(x[2:]) for x in login)
             or tuple(parts) != _migration(conn)
             or counts != _counts(conn)
+            or not _matches_row_evidence(conn, proof["digests"])
         ):
             raise ControlError(code)
     except (KeyError, ValueError, TypeError) as exc:
@@ -151,7 +272,68 @@ class EvidenceGuard:
             raise ControlError("CONTROL_RESTORED_BOUNDARY_UNVERIFIED")
 
 
-def reconcile(conn, sources, storage, broker):
+class PinnedIcebergEvidence:
+    """照合範囲の実体とheadを固定し、途中のappendも許容しない。"""
+
+    kinds = ("raw", "bronze", "quarantine")
+
+    def __init__(self, storage, guard):
+        self.storage = storage
+        self.guard = guard
+        self.head = {kind: self._current(kind) for kind in self.kinds}
+
+    def _current(self, kind):
+        from infra.cdc.generic_storage import _receipt
+
+        self.guard.assert_held()
+        if not self.storage._catalog.table_exists(
+            self.storage.identifier(kind)
+        ):
+            return None
+        table = self.storage._load(kind, self.guard, create=False)
+        return _receipt(table)
+
+    def _unchanged(self, kind):
+        if self._current(kind) != self.head[kind]:
+            raise ControlError("CONTROL_RESTORED_EVIDENCE_CHANGED")
+
+    def verify(self, kind, saved, guard):
+        """確定証跡が固定headの先祖にあることを確認する。"""
+        self._unchanged(kind)
+        self.storage.verify(kind, saved, guard)
+        self._unchanged(kind)
+
+    def replay_deliveries(self, *args, reference):
+        """専用の確定Rawから厳密な元配送を読む。"""
+        self._unchanged("raw")
+        return self.storage.replay_deliveries(*args, reference=reference)
+
+    def assert_present(self, kind, rows, guard, *, reference=None):
+        """既知の実体・同じsnapshotだけを照合する。"""
+        self._unchanged(kind)
+        selected = self.head[kind] if reference is None else reference
+        if selected is None:
+            raise ControlError("CONTROL_RESTORED_EVIDENCE_CHANGED")
+        return self.storage.assert_present(
+            kind, rows, guard, reference=selected
+        )
+
+    def verify_lsn(self, broker, offset, last_lsn, guard):
+        """LSNを別の現行snapshotから混ぜない。"""
+        self._unchanged("bronze")
+        if self.head["bronze"] is None:
+            raise ControlError("CONTROL_RESTORED_EVIDENCE_CHANGED")
+        self.storage.verify_lsn(
+            broker, offset, last_lsn, guard, reference=self.head["bronze"]
+        )
+
+    def compare_final(self):
+        """空表・不存在を含め最初と最後に差がないことを確認する。"""
+        for kind in self.kinds:
+            self._unchanged(kind)
+
+
+def reconcile(conn, proof, sources, storage, broker):
     """復元済み位置を照合する。再割当て・変更・昇格はしない。"""
     from infra.cdc.generic_contract import BoundaryError
     from infra.cdc.generic_runtime import Ingestor, _committed, _source
@@ -170,7 +352,7 @@ def reconcile(conn, sources, storage, broker):
         raise ControlError(code)
 
     with readonly(conn):
-        restored_boundary(conn, reader=True)
+        restored_boundary(conn, proof, reader=True)
         guard = EvidenceGuard(conn)
         state = conn.execute(
             f"SELECT {_SOURCE_FIELDS} FROM cdc_control.cdc_sources "
@@ -201,7 +383,8 @@ def reconcile(conn, sources, storage, broker):
         for key, source in chosen.items():
             if broker.partition_ids(source.topic) != partition_map[key]:
                 raise ControlError(code)
-        inspector = Ingestor(sources, None, storage, None)
+        pinned = PinnedIcebergEvidence(storage, guard)
+        inspector = Ingestor(sources, None, pinned, None)
         prior = []
         for row in cps:
             cp = _checkpoint(row)
@@ -230,6 +413,7 @@ def reconcile(conn, sources, storage, broker):
         for key, source in chosen.items():
             if broker.partition_ids(source.topic) != partition_map[key]:
                 raise ControlError("CONTROL_RESTORED_EVIDENCE_CHANGED")
+        pinned.compare_final()
         return len(prior)
 
 

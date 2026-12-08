@@ -391,6 +391,8 @@ def activate_logins(
     migrator_only: bool = False,
     occupied_subnets: tuple[str, ...] = (),
     restored_target_connection: Callable[[], Any] | None = None,
+    restore_proof: Any = None,
+    write_restore_proof: Callable[[Any], None] | None = None,
 ) -> None:
     """検証用ロールで稼働中HBAを証明後、実用ロールだけ開放する。"""
     _check_diagnostics_network(names, occupied_subnets)
@@ -403,15 +405,38 @@ def activate_logins(
     verify_hba(conn, names)
     stamp, server = _reload_stamp(conn), _server(conn)
     probe = _probe_role(names)
+    if any(
+        x is not None
+        for x in (
+            restored_target_connection,
+            restore_proof,
+            write_restore_proof,
+        )
+    ) and not all(
+        x is not None
+        for x in (
+            restored_target_connection,
+            restore_proof,
+            write_restore_proof,
+        )
+    ):
+        raise ControlError("CONTROL_RESTORE_PROOF_UNVERIFIED")
     if restored_target_connection is not None:
-        from infra.cdc_control.reconcile import readonly, restored_boundary
+        from infra.cdc_control.reconcile import (
+            CompletedRestore,
+            readonly,
+            restored_boundary,
+        )
+
+        if not isinstance(restore_proof, CompletedRestore):
+            raise ControlError("CONTROL_RESTORE_PROOF_UNVERIFIED")
 
         if migrator_only or names.diagnostics_subnet:
             raise ControlError("CONTROL_RESTORED_BOUNDARY_UNVERIFIED")
         with restored_target_connection() as target, readonly(target):
             if _server(target) != server:
                 raise ControlError("CONTROL_RESTORED_BOUNDARY_UNVERIFIED")
-            restored_boundary(target, reader=False, names=names)
+            restored_boundary(target, restore_proof, reader=False, names=names)
         enabled = (names.reader,)
     else:
         enabled = (names.migrator,) if migrator_only else names.roles
@@ -473,7 +498,9 @@ def activate_logins(
                 ) as reader,
                 readonly(reader),
             ):
-                restored_boundary(reader, reader=True, names=names)
+                restored_boundary(
+                    reader, restore_proof, reader=True, names=names
+                )
         for role in enabled:
             password = role_passwords[role]
             _probe_accept(
@@ -532,6 +559,8 @@ def activate_logins(
                 ).fetchone() != (True,):
                     raise ControlError("CONTROL_HBA_PROBE_WINDOW_EXPIRED")
                 _set_role_login(conn, role, True, original)
+        if write_restore_proof is not None:
+            write_restore_proof(restore_proof)
     except BaseException as exc:
         try:
             with conn.transaction():
@@ -624,6 +653,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--diagnostics-host")
     parser.add_argument("--reserved-subnet", action="append", default=[])
     parser.add_argument("--restore-target", action="store_true")
+    parser.add_argument("--restore-archive", type=Path)
+    parser.add_argument("--restore-receipt", type=Path)
+    parser.add_argument("--restore-target-proof", type=Path)
+    parser.add_argument("--restore-completed-proof", type=Path)
+    parser.add_argument("--confirm-archive-sha256")
     parser.add_argument("--migrator-only", action="store_true")
     parser.add_argument("--port", type=int, default=5432)
     parser.add_argument("--maintenance-database", default="postgres")
@@ -637,6 +671,21 @@ def main() -> int:
     """管理操作を明示選択し、生のドライバエラーは出さない。"""
     args = _parser().parse_args()
     try:
+        restored_arguments = (
+            args.restore_archive,
+            args.restore_receipt,
+            args.restore_target_proof,
+            args.restore_completed_proof,
+            args.confirm_archive_sha256,
+        )
+        if (
+            args.action == "activate-restore-reader"
+            and not all(restored_arguments)
+        ) or (
+            args.action != "activate-restore-reader"
+            and any(restored_arguments)
+        ):
+            raise ControlError("CONTROL_RESTORE_PROOF_UNVERIFIED")
         names = ControlNames(
             args.database, args.migrator, args.app, args.reader
         )
@@ -727,7 +776,27 @@ def main() -> int:
 
                     return connect
 
+                proof = None
+                publish = None
                 if restore_reader:
+                    from infra.cdc_control.backup import (
+                        BackupReceipt,
+                        RestoreTarget,
+                    )
+                    from infra.cdc_control.backup_cli import _read, _write
+                    from infra.cdc_control.reconcile import approved_restore
+
+                    proof = approved_restore(
+                        names,
+                        args.restore_archive,
+                        _read(args.restore_receipt, BackupReceipt),
+                        _read(args.restore_target_proof, RestoreTarget),
+                        args.confirm_archive_sha256,
+                    )
+
+                    def publish(value):
+                        _write(args.restore_completed_proof, value)
+
                     roles = (names.reader,)
                 else:
                     roles = (
@@ -760,6 +829,8 @@ def main() -> int:
                     restored_target_connection=(
                         restored_connection if restore_reader else None
                     ),
+                    restore_proof=proof,
+                    write_restore_proof=publish,
                 )
             else:
                 apply_migration(conn, names)

@@ -339,13 +339,13 @@ class IcebergHistory:
             raise BoundaryError(code)
         return _receipt(confirmed)
 
-    def verify_lsn(self, broker, offset, last_lsn, guard):
+    def verify_lsn(self, broker, offset, last_lsn, guard, *, reference=None):
         """同じ Kafka 実体に属する確定済み Bronze の最大 LSN を検証する。"""
         from pyiceberg.expressions import And, EqualTo, LessThanOrEqual
 
         guard.assert_held()
         table = self._load("bronze", guard, create=False)
-        snapshot = table.current_snapshot()
+        snapshot = _select_snapshot(table, reference)
         newest = None
         if snapshot is not None:
             query = And(

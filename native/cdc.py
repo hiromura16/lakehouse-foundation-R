@@ -13,6 +13,7 @@ from scripts.cdc_topic_layout import data_topic_name, topic_layout
 SETTINGS = Path("/run/cdc/settings.json")
 TABLES = Path("/run/cdc/cdc-tables.json")
 REPLAY = Path("/run/cdc/replay.json")
+RESTORE_PROOF = Path("/run/cdc/restore-completed.json")
 KAFKA_KEYS = {
     "bootstrap.servers",
     "security.protocol",
@@ -62,6 +63,7 @@ PUBLIC_CODES = frozenset(
         "CONTROL_RESTORED_BOUNDARY_UNVERIFIED",
         "CONTROL_RESTORED_EVIDENCE_CHANGED",
         "CONTROL_RESTORED_PENDING_BATCH",
+        "CONTROL_RESTORE_PROOF_UNVERIFIED",
         "CONTROL_RESTORED_SCOPE_UNVERIFIED",
         "CONTROL_ARCHIVE_INVALID",
         "CONTROL_ARCHIVE_PATH_INVALID",
@@ -451,15 +453,20 @@ def run_replay(sources, control, namespace):
 def run_reconciliation(sources, kafka, group_id, control_settings, namespace):
     """隔離復元に対する読取り確認。元のconsumerやDBを書き替えない。"""
     from infra.cdc.generic_storage import IcebergHistory
-    from infra.cdc_control.reconcile import inspection_broker, reconcile
+    from infra.cdc_control.reconcile import (
+        inspection_broker,
+        read_completed,
+        reconcile,
+    )
 
     if namespace.startswith("replay_"):
         raise ValueError("INVALID_ICEBERG_NAMESPACE")
+    proof = read_completed(RESTORE_PROOF)
     storage = IcebergHistory(open_catalog(), namespace)
     broker = inspection_broker(kafka, group_id)
     try:
         with control_settings.connect() as conn:
-            total = reconcile(conn, sources, storage, broker)
+            total = reconcile(conn, proof, sources, storage, broker)
     finally:
         broker.close()
     print(
