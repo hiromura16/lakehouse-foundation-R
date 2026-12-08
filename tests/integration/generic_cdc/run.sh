@@ -466,7 +466,7 @@ pg() {
 backup_offset=$(control_read 0 initial)
 [[ "$backup_offset" =~ ^[0-9]+$ ]]
 restore_tool() {
-    "${compose[@]}" run --rm -T --no-deps         -v "$stage:/run/generic-cdc-bootstrap" --entrypoint python         native-cdc - "$1" < "$suite/control_backup_probe.py"
+    "${compose[@]}" run --rm -T --no-deps         -v "$stage:/run/generic-cdc-bootstrap" --entrypoint python         native-cdc - "$1" --fixture-prefix "$prefix" < "$suite/control_backup_probe.py"
 }
 restore_tool backup
 test -s "$stage/control-backup.bin" && test -s "$stage/control-receipt.json"
@@ -499,7 +499,10 @@ restore_tool restore
 phase=postgres-outdated-reconciliation
 restore_result=0
 CDC_SETTINGS_FILE="$stage/restore-settings.json" CDC_CONTROL_PASSWORD_FILE="$stage/restore-app.password"     timeout 140 "${compose[@]}" run --rm -T --no-deps native-cdc     > "$stage/restore-reconcile.log" 2>&1 || restore_result=$?
+restored_native_status=$(PYTHONPATH="$root" python3 "$suite/initial_status.py"     native < "$stage/restore-reconcile.log")
+printf '%s\n' "$restored_native_status"
 [[ "$restore_result" -eq 1 ]]
+grep -qx 'GENERIC_CDC_NATIVE_STATUS runtime-stopped code=KAFKA_CHECKPOINT_DIVERGED'     <<< "$restored_native_status"
 actual=$(pg foundation_r_cdc_control_restore_check -c "
   SELECT b.reason_code
   FROM cdc_control.cdc_source_blocks b

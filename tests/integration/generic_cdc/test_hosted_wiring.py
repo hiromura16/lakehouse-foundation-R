@@ -69,6 +69,25 @@ class HostedWiringTest(unittest.TestCase):
         self.assertIn('trino-readback "$stage_name"', runner)
         self.assertNotIn("port trino-generic-cdc", runner)
 
+    def test_restore_handoff_preserves_maintenance_boundary(self):
+        suite = ROOT / "tests/integration/generic_cdc"
+        fixture = (suite / "control_backup_probe.py").read_text()
+        self.assertIn(
+            "bootstrap(admin, _TARGET, restore_target=True)", fixture
+        )
+        self.assertLess(
+            fixture.index("prove_session_capacity(app_password, 1)"),
+            fixture.index("ALTER DATABASE {} CONNECTION LIMIT 2"),
+        )
+        self.assertLess(
+            fixture.index("ALTER DATABASE {} CONNECTION LIMIT 2"),
+            fixture.index("prove_session_capacity(app_password, 2)"),
+        )
+        self.assertIn('error.sqlstate == "53300"', fixture)
+        runner = (suite / "run.sh").read_text()
+        self.assertIn("runtime-stopped code=KAFKA_CHECKPOINT_DIVERGED", runner)
+        self.assertIn('[[ "$actual" == KAFKA_CHECKPOINT_DIVERGED ]]', runner)
+
     def test_no_local_execution_and_no_stage_reuse(self):
         with self.assertRaises(ValueError):
             from_hosted({})

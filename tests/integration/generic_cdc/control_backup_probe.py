@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from dataclasses import asdict
 from os import O_CREAT, O_EXCL, O_WRONLY, fdopen
 from os import open as open_file
@@ -78,6 +79,77 @@ def backup_control() -> None:
         json.dump(asdict(receipt), stream)
 
 
+def prove_session_capacity(app_password: str, expected: int) -> None:
+    """排他ロックを保持したConsumerと同じく、同時に2接続を使う。"""
+    with _connect(_TARGET.database, _TARGET.app, app_password) as first:
+        first_pid = first.execute("SELECT pg_backend_pid()").fetchone()[0]
+        try:
+            with _connect(
+                _TARGET.database, _TARGET.app, app_password
+            ) as second:
+                second_pid = second.execute(
+                    "SELECT pg_backend_pid()"
+                ).fetchone()[0]
+        except psycopg.Error as error:
+            if expected == 1 and error.sqlstate == "53300":
+                return
+            raise ValueError(
+                "FIXTURE_RESTORE_SECOND_CONNECTION_FAILED"
+            ) from None
+        if expected != 2 or first_pid == second_pid:
+            raise ValueError("FIXTURE_RESTORE_SESSION_BOUNDARY_UNVERIFIED")
+
+
+def prepare_disposable_reconciliation(
+    admin, target, receipt, app_password: str
+) -> None:
+    """合成の復元先だけを、復元完了後に短時間の照合へ引き渡す。"""
+    matrix = admin.execute(
+        "SELECT d.oid::bigint,pg_catalog.pg_get_userbyid(d.datdba),"
+        "d.datconnlimit, c.system_identifier::text,"
+        "(current_setting('server_version_num')::integer / 10000), "
+        "NOT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity "
+        "WHERE datid=d.oid) "
+        "FROM pg_catalog.pg_database AS d "
+        "CROSS JOIN pg_catalog.pg_control_system() AS c "
+        "WHERE d.datname=%s",
+        (_TARGET.database,),
+    ).fetchone()
+    if (
+        target.database != _TARGET.database
+        or target.database_oid == receipt.database_oid
+        or target.cluster_id != receipt.cluster_id
+        or target.role != _TARGET.migrator
+        or target.host != "catalog-db"
+        or target.port != 5432
+        or matrix
+        != (
+            target.database_oid,
+            _TARGET.migrator,
+            1,
+            target.cluster_id,
+            target.pg_major,
+            True,
+        )
+    ):
+        raise ValueError("FIXTURE_RESTORE_HANDOFF_WRONG_TARGET")
+    prove_session_capacity(app_password, 1)
+    admin.execute(
+        sql.SQL("ALTER DATABASE {} CONNECTION LIMIT 2").format(
+            sql.Identifier(_TARGET.database)
+        )
+    )
+    actual = admin.execute(
+        "SELECT datconnlimit FROM pg_catalog.pg_database "
+        "WHERE datname=%s AND oid::bigint=%s",
+        (_TARGET.database, target.database_oid),
+    ).fetchone()
+    if actual != (2,):
+        raise ValueError("FIXTURE_RESTORE_TWO_SESSIONS_NOT_PINNED")
+    prove_session_capacity(app_password, 2)
+    print("GENERIC_CDC_RESTORE_SESSION_HANDOFF_PASS")
+
+
 def restore_control() -> None:
     """別の空DBだけに復元し、その後に隔離したappの接続を解放する。"""
     fields = json.loads(_RECEIPT.read_text(encoding="utf-8"))
@@ -127,13 +199,29 @@ def restore_control() -> None:
         activate_logins(
             admin, _TARGET, probe_connection=_connect, role_passwords=passwords
         )
+        prepare_disposable_reconciliation(
+            admin, expected, receipt, passwords[_TARGET.app]
+        )
 
 
 def main() -> int:
     """秘密や実表データを出力しない。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=("backup", "restore"))
+    parser.add_argument("--fixture-prefix", required=True)
     args = parser.parse_args()
+    from native import cdc
+
+    source, kafka, _ = cdc.settings(cdc.SETTINGS)
+    if (
+        re.fullmatch(
+            r"foundation-r-cdc-e2e-[0-9]+-[0-9]+", args.fixture_prefix
+        )
+        is None
+        or source["topic_prefix"] != args.fixture_prefix
+        or kafka["bootstrap.servers"] != "generic-broker:9092"
+    ):
+        raise ValueError("FIXTURE_RESTORE_SCOPE_INVALID")
     if args.stage == "backup":
         backup_control()
     else:
