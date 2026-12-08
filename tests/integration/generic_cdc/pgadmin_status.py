@@ -65,9 +65,17 @@ def binding_result(text: str) -> str:
     return "LOOPBACK_VERIFIED"
 
 
+def ready_binding(text: str) -> str:
+    """製品中継からの正確な1行以外をブラウザーの入口に使わない。"""
+    match = re.fullmatch(r"CDC_PGADMIN_LOOPBACK_READY=([^\r\n]+)\n", text)
+    if not match or binding_result(match[1]) != "LOOPBACK_VERIFIED":
+        raise ValueError("FIXTURE_PGADMIN_ROUTE_READY_UNVERIFIED")
+    return match[1]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("startup", "port"))
+    parser.add_argument("stage", choices=("startup", "port", "route", "ready"))
     args = parser.parse_args()
     content = sys.stdin.read(65537)
     if len(content) > 65536:
@@ -77,6 +85,19 @@ def main() -> int:
         print(
             f"GENERIC_CDC_PGADMIN_START_DIAGNOSTIC={classify_startup(content)}"
         )
+        return 0
+    if args.stage == "route":
+        # 製品CLIは公式の定型コードを出す。ただし受入は生本文を転送しない。
+        print("GENERIC_CDC_PGADMIN_ROUTE_NOT_READY")
+        return 1
+    if args.stage == "ready":
+        try:
+            print(ready_binding(content))
+        except ValueError:
+            print(
+                "GENERIC_CDC_PGADMIN_ROUTE_READY_UNVERIFIED", file=sys.stderr
+            )
+            return 1
         return 0
     result = binding_result(content)
     print(f"GENERIC_CDC_PGADMIN_PORT={result}")

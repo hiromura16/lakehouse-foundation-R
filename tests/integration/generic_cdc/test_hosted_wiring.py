@@ -88,6 +88,18 @@ class HostedWiringTest(unittest.TestCase):
         self.assertIn("runtime-stopped code=KAFKA_CHECKPOINT_DIVERGED", runner)
         self.assertIn('[[ "$actual" == KAFKA_CHECKPOINT_DIVERGED ]]', runner)
 
+    def test_pgadmin_fixture_uses_product_loopback_without_publish(self):
+        suite = ROOT / "tests/integration/generic_cdc"
+        runner = (suite / "run.sh").read_text()
+        compose = (suite / "compose.pgadmin.generic-cdc-e2e.yaml").read_text()
+        self.assertIn("scripts/cdc_pgadmin_loopback.py", runner)
+        self.assertIn("scripts/cdc_pgadmin_loopback.py", WORKFLOW.read_text())
+        self.assertIn('--tls-cert "$CDC_PGADMIN_TLS_CERT" --port 0', runner)
+        self.assertIn('--cacert "$CDC_PGADMIN_TLS_CERT"', runner)
+        self.assertNotIn("port cdc-control-pgadmin", runner)
+        self.assertNotIn("CDC_PGADMIN_PORT", runner)
+        self.assertNotIn("ports:", compose)
+
     def test_no_local_execution_and_no_stage_reuse(self):
         with self.assertRaises(ValueError):
             from_hosted({})

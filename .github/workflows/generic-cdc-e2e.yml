@@ -12,6 +12,7 @@ name: CDC / 汎用CDCのSQL ServerからTrinoまでの隔離受入
       - tests/integration/sqlserver/cdc_gate_diagnostics.py
       - scripts/cdc_infrastructure_images.py
       - scripts/cdc_table_config.py
+      - scripts/cdc_pgadmin_loopback.py
       - scripts/cdc_topic_layout.py
       - setup/initialize_platform.py
       - native/cdc.py

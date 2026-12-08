@@ -2,7 +2,7 @@
 
 import unittest
 
-from pgadmin_status import binding_result, classify_startup
+from pgadmin_status import binding_result, classify_startup, ready_binding
 
 
 class PgAdminStatusTest(unittest.TestCase):
@@ -32,3 +32,16 @@ class PgAdminStatusTest(unittest.TestCase):
         ):
             with self.subTest(value=value):
                 self.assertEqual(binding_result(value), expected)
+
+    def test_only_product_ready_line_can_supply_browser_endpoint(self):
+        correct = "CDC_PGADMIN_LOOPBACK_READY=127.0.0.1:18443\n"
+        self.assertEqual(ready_binding(correct), "127.0.0.1:18443")
+        for text in (
+            "127.0.0.1:18443\n",
+            correct + correct,
+            correct.replace("127.0.0.1", "0.0.0.0"),
+            correct.replace("18443", "0"),
+            correct.replace("\n", "\r\n"),
+        ):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                ready_binding(text)

@@ -95,9 +95,17 @@ safe_pgadmin_status() {
         --tail 80 cdc-control-pgadmin > "$stage/pgadmin-status.log" 2>&1 || :
     python3 "$suite/pgadmin_status.py" startup < "$stage/pgadmin-status.log" >&2
 }
+stop_pgadmin_forward() {
+    if [[ -n "${pgadmin_forward_pid:-}" ]]; then
+        kill "$pgadmin_forward_pid" >/dev/null 2>&1 || :
+        wait "$pgadmin_forward_pid" 2>/dev/null || :
+        pgadmin_forward_pid=''
+    fi
+}
 cleanup() {
     local rc=$?
     trap - EXIT
+    stop_pgadmin_forward
     if [[ -n "${snapshot_pid:-}" ]]; then
         kill "$snapshot_pid" >/dev/null 2>&1 || :
         wait "$snapshot_pid" || :
@@ -585,7 +593,6 @@ export CDC_PGADMIN_SUBNET
 # pgAdmin 9.19 rejects .invalid even without deliverability checks.
 # The reserved documentation domain is used only for the disposable login.
 export CDC_PGADMIN_EMAIL='synthetic-pgadmin@example.com'
-export CDC_PGADMIN_PORT=0
 export CDC_PGADMIN_PASSWORD_FILE="$stage/pgadmin.password"
 export CDC_PGADMIN_TLS_CERT="$stage/pgadmin.cert"
 export CDC_PGADMIN_TLS_KEY="$stage/pgadmin.key"
@@ -619,11 +626,21 @@ phase="pgadmin-compose-start"
 "${diagnostics[@]}" up -d --wait --wait-timeout 120 catalog-db cdc-control-pgadmin     > "$stage/pgadmin-start.log" 2>&1
 phase="pgadmin-network-roles"
 "${diagnostics[@]}" run --rm -T --no-deps generic-pgadmin-probe     - "$CDC_PGADMIN_SUBNET" < "$suite/pgadmin_db_probe.py"
-phase="pgadmin-loopback-port"
-if ! pgadmin=$("${diagnostics[@]}" port cdc-control-pgadmin 8443 2>"$stage/pgadmin-port.log"); then
-    printf 'GENERIC_CDC_PGADMIN_PORT=COMPOSE_REJECTED\n' >&2
+phase="pgadmin-private-route"
+# 実製品と同じ専用TLS中継を使う。Composeからのホストport公開はない。
+python3 "$root/scripts/cdc_pgadmin_loopback.py" --project "$project" \
+    --tls-cert "$CDC_PGADMIN_TLS_CERT" --port 0 --seconds 600 \
+    > "$stage/pgadmin-loop.ready" 2> "$stage/pgadmin-loop.log" &
+pgadmin_forward_pid=$!
+wait_pgadmin_forward() {
+    kill -0 "$pgadmin_forward_pid" 2>/dev/null &&
+        [[ -s "$stage/pgadmin-loop.ready" ]]
+}
+if ! retry_for 45 wait_pgadmin_forward; then
+    python3 "$suite/pgadmin_status.py" route < "$stage/pgadmin-loop.log" >&2 || :
     exit 1
 fi
+pgadmin=$(python3 "$suite/pgadmin_status.py" ready < "$stage/pgadmin-loop.ready")
 printf '%s\n' "$pgadmin" | python3 "$suite/pgadmin_status.py" port
 phase="pgadmin-tls-readiness"
 probe_ui() { curl --noproxy '*' --cacert "$CDC_PGADMIN_TLS_CERT" -fsS "https://$pgadmin/login" >/dev/null 2>&1; }
@@ -631,6 +648,8 @@ retry_for 150 probe_ui
 phase="pgadmin-reader-browser"
 node "$suite/pgadmin_browser.mjs" "https://$pgadmin" "$stage" "$CDC_PGADMIN_EMAIL"
 phase="pgadmin-off-cdc"
+kill -0 "$pgadmin_forward_pid"
+stop_pgadmin_forward
 "${diagnostics[@]}" stop cdc-control-pgadmin >/dev/null
 offset=$(control_read 0 initial)
 "${diagnostics[@]}" up -d native-cdc > "$stage/ui-off-cdc.log" 2>&1

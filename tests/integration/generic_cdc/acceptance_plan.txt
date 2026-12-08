@@ -128,7 +128,8 @@ probeから固定DNSだけを読みます。
   最後に適用し、それぞれの停止理由を確認します。
 - Edgeの送信先は合成fixtureですが、Outboxを実装どおり保留・再送し、
   その各時点で別系統の実SQL ServerからCDCが確定することを照合します。
-- pgAdminは匿名拒否とReaderのQuery Tool操作をブラウザーで確認します。
+- pgAdminはホストへDockerのportを公開せず、製品と同じIPv4 loopback限定の
+  短命TLS中継から匿名拒否とReaderのQuery Tool操作を確かめます。
   別の診断網コンテナからも実PostgreSQLのreader接続とLakekeeperへの
   拒否を確かめ、UIを止めた後にCDCが進むことを検査します。
 
