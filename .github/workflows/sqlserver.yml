@@ -12,7 +12,6 @@ on:  # yamllint disable-line rule:truthy
       - samples/generate-demo.py
       - setup/sqlserver/requirements.txt
       - poc/sqlserver/**
-      - poc/cdc-demo.py
       - tests/integration/sqlserver/**
   pull_request:
     branches: [main]

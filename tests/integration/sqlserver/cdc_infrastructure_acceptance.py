@@ -1,5 +1,6 @@
 """同一リポジトリの一時runnerだけでCDC基盤の実ソースと復旧を検査する。"""
 
+import hashlib
 import json
 import os
 import re
@@ -369,6 +370,15 @@ def require_reader_write_and_sibling_denial(admin, reader):
         require_sql_denial(reader, statement, {229})
 
 
+def fixture_generation(table):
+    """各合成表にだけ異なる再現可能な捕捉世代印を割り当てる。"""
+    check(table in TABLES)
+    digest = hashlib.sha256(
+        f"synthetic-capture-v1:{DATABASE}:{SCHEMA}:{table}".encode("ascii")
+    ).hexdigest()
+    return f"capture-{digest}"
+
+
 def write_fixture_selection(path, tables):
     """許可済みの合成選定だけを新規・モード0600で記録する。"""
     check(tuple(tables) in {(FIRST,), TABLES})
@@ -382,6 +392,7 @@ def write_fixture_selection(path, tables):
                 "enabled": True,
                 "primary_key": [PK],
                 "current_state": True,
+                "capture_generation": fixture_generation(table),
             }
             for table in sorted(tables)
         ],

@@ -10,6 +10,7 @@ from secrets import token_hex
 
 import cdc_infrastructure_acceptance as base
 import cdc_infrastructure_rest_probe as rest_probe
+from cdc_infrastructure import capture_headers
 from cdc_namespace_config import LEGACY_NAMESPACE, parse_namespace_config
 
 NAMESPACE_FIXTURE = Path(__file__).with_name("cdc_namespace_fixture.json")
@@ -544,18 +545,32 @@ def verify_selection(directory, port, site, *, poc, audit, managed=False):
             f"/connectors/{runtime.namespace.connector_name}/config"
         )
         selection_field = "table.include.list"
+        before_headers = capture_headers(
+            base.load_table_config(first_cfg), runtime.namespace
+        )
+        after_headers = capture_headers(
+            base.load_table_config(expanded_cfg), runtime.namespace
+        )
         base.check(
             set(running[selection_field].split(","))
             == {rf"{base.SCHEMA}\.{table}" for table in TABLES}
+            and all(
+                old_config.get(key) == value
+                for key, value in before_headers.items()
+            )
+            and all(
+                running.get(key) == value
+                for key, value in after_headers.items()
+            )
             and {
                 key: value
                 for key, value in running.items()
-                if key != selection_field
+                if key != selection_field and key not in after_headers
             }
             == {
                 key: value
                 for key, value in old_config.items()
-                if key != selection_field
+                if key != selection_field and key not in before_headers
             },
             "CDC_SELECTION_CONNECTOR_DRIFT",
         )
