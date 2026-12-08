@@ -1131,8 +1131,25 @@ def render(catalog: dict[str, Any]) -> str:
     """機械可読正本から日本語の概要と全資産表を同期する。"""
     index = load_index()
     index.setdefault(CATALOG_PATH, DOC_METADATA)
+    summary = catalog["summary"]
+    scope = summary["by_scope"]
+    no_edge = len(
+        catalog["review_queues"]["no_static_edges_not_proof_of_isolation"]
+    )
+    redactions = summary["evidence_redactions"]
     lines = [
         f"# {DOC_METADATA['title']}",
+        "",
+        "> **静的収集に基づく初回人手レビュー用ドラフト**",
+        "> 自動分類は確定判断ではありません。"
+        f" `review_status=needs-review` を含み、"
+        f"人手確認待ちは{summary['human_review_pending']}件です。",
+        "> 実行時の呼出関係と配備境界はどちらも未確認です。",
+        f"> 高権限候補{summary['high_privilege_candidates']}件と"
+        f"破壊的操作候補{summary['known_destructive_capable']}件は"
+        "人手レビュー対象です。",
+        f"> 自動呼出候補なし{no_edge}件は孤立と判定していません。",
+        "> 厳格な台帳CIは未有効。人手レビューと厳格CIは後続変更で実施します。",
         "",
         purpose_block(CATALOG_PATH, index),
         "",
@@ -1145,7 +1162,7 @@ def render(catalog: dict[str, Any]) -> str:
         "[JSON Schema](../reports/repository-software-catalog.schema.json)",
         "",
         "この台帳は実行や配備を伴わない初回レビューのたたき台です。ロックや構成の存在は、採用・稼働・許認可の確認ではありません。"
-        "ソースコミットは収集対象を識別し、後から追加する台帳自体のコミットは分けます。",
+        "ソースコミットは収集対象を識別し、表示用レンダラーと成果物の版はPRの最終コミットで識別します。",
         "",
         "## 使い方と判断の境界",
         "",
@@ -1156,7 +1173,7 @@ def render(catalog: dict[str, Any]) -> str:
         "3. 高リスク、破壊的操作、機微ファイル、読取制限の順に確認します。"
         " 判明していない作用・権限・担当・ライセンスは未確認です。",
         "4. 例外・誤検出・未対応構造を人手で確定後にだけ厳格CIを検討します。"
-        " 今回はローカル整合検査のみで、厳格CIゲートは追加しません。",
+        " 既存のリポジトリCIは使いますが、厳格な台帳CIは追加しません。",
         "",
         "収集では、システムに導入したPyYAML、または通常の仮想環境内の"
         "PyYAMLを使います。検証可能な範囲にパーサーがなければ"
@@ -1173,7 +1190,6 @@ def render(catalog: dict[str, Any]) -> str:
         "| 項目 | 件数 |",
         "| --- | ---: |",
     ]
-    summary = catalog["summary"]
     label = {
         "tracked_files": "追跡ファイル",
         "posix_executable_files": "POSIX実行bit",
@@ -1209,6 +1225,54 @@ def render(catalog: dict[str, Any]) -> str:
         [
             "",
             "検出したサービスは解析できた定義単位の件数です。合成オーバーレイと標準サービスを合算した数は稼働コンテナ数ではありません。",
+            "",
+            f"追跡ファイル{summary['evidence']['tracked_files']}件は"
+            "Gitで追跡された物理ファイルの件数です。"
+            f"台帳{summary['records']}件は物理ファイルに加え、外部製品、"
+            "Composeサービス、自作アプリケーション、比較評価"
+            "コンポーネント、生成物などを扱う資産レコードの件数です。"
+            "資産の種類によってはファイル自体の分類にも使うため、"
+            "追跡ファイル数と用途別件数を足した値ではありません。",
+            "件数の内訳は以下のとおりです。",
+            "",
+            "| IDの区分 | 件数 |",
+            "| --- | ---: |",
+            *(
+                f"| `{_cell(prefix)}` | {count} |"
+                for prefix, count in sorted(
+                    Counter(
+                        a["asset_id"].split(":", 1)[0]
+                        for a in catalog["assets"]
+                    ).items()
+                )
+            ),
+            "",
+            f"比較評価{scope.get('comparative-evaluation', 0)}件と"
+            f"隔離PoC{scope.get('isolated-poc', 0)}件は区分に重複があり、"
+            "単純合計できません。",
+            "",
+            "## 静的収集時の伏字・非掲載（redaction）",
+            "",
+            f"計{sum(redactions.values())}件は静的収集時に値・URL・パス"
+            "等を伏せた、または証跡に採らなかった回数です。"
+            "除外したファイルや台帳対象外資産の件数ではありません。"
+            "同じ対象で複数の理由を数えることがあります。"
+            "省いた元の値は掲載しません。",
+            "",
+            "| 理由コード | 件数 |",
+            "| --- | ---: |",
+            *(
+                f"| `{_cell(reason)}` | {count} |"
+                for reason, count in sorted(redactions.items())
+            ),
+            "",
+            "## 後続レビュー計画",
+            "",
+            "1. 高権限・破壊的操作の候補を先に確認し、作用と権限を記録する。",
+            "2. 台帳の未確認レコードを確認し、実行時の呼出と配備境界の"
+            "証跡を後続変更で記録する。候補なしは孤立ではなく未判定とする。",
+            "3. 誤検出・例外・未対応の構造を人手で整理してから、"
+            "厳格な台帳CIを別の変更で有効化する。",
             "",
             "## 用途から探す",
             "",
@@ -1279,7 +1343,6 @@ def render(catalog: dict[str, Any]) -> str:
     for gap in catalog["coverage_gaps"]:
         lines.append(f"- {_cell(gap)}")
     queues = catalog["review_queues"]
-    no_edge = len(queues["no_static_edges_not_proof_of_isolation"])
     legacy = len(queues["legacy_confirmed_paths"])
     lines.extend(
         [
