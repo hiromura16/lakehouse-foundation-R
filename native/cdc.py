@@ -57,6 +57,7 @@ def settings(path):
         max_bytes=64 * 1024,
         error_factory=ValueError,
         code_prefix="CDC_SETTINGS",
+        owner_only=True,
     )
     doc = json.loads(data, object_pairs_hook=unique_settings)
     if not isinstance(doc, dict) or doc.keys() != {

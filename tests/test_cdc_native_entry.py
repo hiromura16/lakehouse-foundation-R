@@ -45,6 +45,7 @@ class RuntimeEntryTest(unittest.TestCase):
         self.root = Path(tmp)
         self.settings_path = self.root / "settings.json"
         self.tables_path = self.root / "cdc-tables.json"
+        self.settings_path.touch(mode=0o600)
 
     def test_entry_uses_same_v2_selection_without_substituting_source(self):
         """無効行を渡さず、Kafka名とSQL Server名は区別する。"""
@@ -126,6 +127,15 @@ class RuntimeEntryTest(unittest.TestCase):
                 self.settings_path.write_text(json.dumps(doc))
                 with self.assertRaisesRegex(ValueError, "^CDC_"):
                     cdc.settings(self.settings_path)
+
+    def test_secret_settings_require_owner_mode(self):
+        """既存の資格情報が他ユーザーに読める場合に起動しない。"""
+        self.settings_path.write_text(json.dumps(runtime_settings()))
+        self.settings_path.chmod(0o640)
+        with self.assertRaisesRegex(
+            ValueError, "^CDC_SETTINGS_UNTRUSTED_FILE$"
+        ):
+            cdc.settings(self.settings_path)
 
     def test_plaintext_requires_explicit_isolation(self):
         """合成用例外を黙って有効化しない。"""

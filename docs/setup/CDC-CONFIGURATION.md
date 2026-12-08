@@ -57,7 +57,7 @@ Consumerは `deploy/sources/compose.cdc.yaml` を重ねた
 | 入力 | 用途 |
 | --- | --- |
 | `CDC_TABLE_CONFIG_FILE` | 選択表のv2 JSON。 |
-| `CDC_SETTINGS_FILE` | Kafka接続、名前空間、実行上限、CDC制御DBの非公開設定。 |
+| `CDC_SETTINGS_FILE` | Kafka接続等の非公開設定。ConsumerのUIDで所有し、mode 0600に限定。 |
 | `CDC_CONTROL_PASSWORD_FILE` | CDCアプリロールだけの秘密。 |
 | `CDC_HBA_FILE` | 既存のPostgreSQL接続条件を保存し、CDCロールを専用DBだけへ隔離したHBA。 |
 | `CDC_BROKER_CA_FILE` | 独自CAが必要なTLS接続の検証材料。 |

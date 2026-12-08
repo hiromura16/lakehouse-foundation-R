@@ -255,6 +255,7 @@ def read_config_bytes(
     error_factory: Callable[[str], ValueError],
     code_prefix: str,
     private_root: Path | None = None,
+    owner_only: bool = False,
 ) -> bytes:
     """通常ファイルを上限付きで読み、呼び出し側の診断規則を使う。"""
     path = Path(path)
@@ -271,6 +272,11 @@ def read_config_bytes(
             attributes = os.fstat(descriptor)
             if not stat.S_ISREG(attributes.st_mode):
                 raise error_factory(f"{code_prefix}_NOT_REGULAR")
+            if owner_only and (
+                attributes.st_uid != os.geteuid()
+                or stat.S_IMODE(attributes.st_mode) != 0o600
+            ):
+                raise error_factory(f"{code_prefix}_UNTRUSTED_FILE")
             if private_root is not None and (
                 attributes.st_uid != os.geteuid()
                 or bool(attributes.st_mode & 0o022)
