@@ -15,13 +15,13 @@
 <!-- doc-purpose:end -->
 
 > **静的収集に基づく初回人手レビュー用ドラフト**
-> 自動分類は確定判断ではありません。 `review_status=needs-review` を含み、人手確認待ちは706件です。
+> 自動分類は確定判断ではありません。 `review_status=needs-review` を含み、人手確認待ちは708件です。
 > 実行時の呼出関係と配備境界はどちらも未確認です。
 > 高権限候補4件と破壊的操作候補1件は人手レビュー対象です。
 > 自動呼出候補なし197件は孤立と判定していません。
 > 厳格な台帳CIは未有効。人手レビューと厳格CIは後続変更で実施します。
 
-対象ソースコミット: `0570eed719d46bce9266bccd340632cad87d3e68`
+対象ソースコミット: `2e1cec4154ac94ababa0bb4db3e569aeb64036cf`
 
 収集条件: クリーンな追跡済みソースのみ（dirty=false）。
 
@@ -44,9 +44,9 @@
 
 | 項目 | 件数 |
 | --- | ---: |
-| 追跡ファイル | 544 |
+| 追跡ファイル | 546 |
 | POSIX実行bit | 5 |
-| Pythonファイル | 242 |
+| Pythonファイル | 244 |
 | Shellファイル | 13 |
 | SQLファイル | 23 |
 | ブラウザーJavaScript | 4 |
@@ -57,26 +57,26 @@
 | 異なるサービス名 | 56 |
 | 異なる上流イメージ参照 | 25 |
 | 変数指定のイメージを持つ定義 | 17 |
-| 台帳レコード | 706 |
-| 高変更リスク候補 | 238 |
+| 台帳レコード | 708 |
+| 高変更リスク候補 | 239 |
 | 強い権限の確認候補（明示分） | 4 |
 | 破壊性を記載した資産（明示分） | 1 |
-| 初回人手確認待ち | 706 |
+| 初回人手確認待ち | 708 |
 
 検出したサービスは解析できた定義単位の件数です。合成オーバーレイと標準サービスを合算した数は稼働コンテナ数ではありません。
 
-追跡ファイル544件はGitで追跡された物理ファイルの件数です。台帳706件は物理ファイルに加え、外部製品、Composeサービス、自作アプリケーション、比較評価コンポーネント、生成物などを扱う資産レコードの件数です。資産の種類によってはファイル自体の分類にも使うため、追跡ファイル数と用途別件数を足した値ではありません。
+追跡ファイル546件はGitで追跡された物理ファイルの件数です。台帳708件は物理ファイルに加え、外部製品、Composeサービス、自作アプリケーション、比較評価コンポーネント、生成物などを扱う資産レコードの件数です。資産の種類によってはファイル自体の分類にも使うため、追跡ファイル数と用途別件数を足した値ではありません。
 件数の内訳は以下のとおりです。
 
 | IDの区分 | 件数 |
 | --- | ---: |
 | `bundle` | 1 |
 | `compose-service` | 92 |
-| `file` | 544 |
+| `file` | 546 |
 | `product` | 42 |
 | `workflow-job` | 27 |
 
-比較評価66件と隔離PoC337件は区分に重複があり、単純合計できません。
+比較評価66件と隔離PoC338件は区分に重複があり、単純合計できません。
 
 ## 静的収集時の伏字・非掲載（redaction）
 
@@ -104,17 +104,17 @@
 
 | 区分（重複あり） | 件数 |
 | --- | ---: |
-| acceptance | 140 |
-| cdc-runtime | 48 |
-| ci-only | 278 |
+| acceptance | 141 |
+| cdc-runtime | 49 |
+| ci-only | 279 |
 | comparative-evaluation | 66 |
 | demo-only | 30 |
 | development-only | 74 |
 | generated-only | 13 |
 | initial-setup | 12 |
-| isolated-poc | 337 |
+| isolated-poc | 338 |
 | legacy-compatibility | 2 |
-| operations | 185 |
+| operations | 186 |
 | recovery | 4 |
 | standard-runtime | 89 |
 
@@ -386,7 +386,7 @@
 | `examples/rill/project/dashboards/production_kpis.yaml` | configuration | 標準配備とは別に、合成入力と専用入口で連携方式を例示する。 | medium |
 | `examples/rill/project/rill.yaml` | configuration | 標準配備とは別に、合成入力と専用入口で連携方式を例示する。 | medium |
 
-### infra（52件）
+### infra（53件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
@@ -423,6 +423,7 @@
 | `infra/cdc_control/backup_cli.py` | first-party-application | CDC専用DBの論理退避と空の復旧先への復元を支える。 | high |
 | `infra/cdc_control/config.py` | first-party-application | 既存PostgreSQLの独立CDC DBで配送位置・世代・障害証跡を管理する。 | high |
 | `infra/cdc_control/model.py` | first-party-application | 既存PostgreSQLの独立CDC DBで配送位置・世代・障害証跡を管理する。 | high |
+| `infra/cdc_control/reconcile.py` | first-party-application | 既存PostgreSQLの独立CDC DBで配送位置・世代・障害証跡を管理する。 | high |
 | `infra/cdc_control/store.py` | first-party-application | 所有世代を照合し、CDCの位置・バッチ状態・障害などのメタデータを更新する。 | high |
 | `infra/duckdb-ui/Dockerfile` | configuration | コンテナ、接続設定、依存ロックを組み合わせる。 | high |
 | `infra/duckdb-ui/nginx.conf` | configuration | コンテナ、接続設定、依存ロックを組み合わせる。 | high |
@@ -624,7 +625,7 @@
 | `setup/preflight.py` | first-party-operations | セットアップ前に接続や構成条件を確認する。配備の代替ではない。 | high |
 | `setup/sqlserver/requirements.txt` | configuration | 初期化・容量／権限の事前検査・配置計画を運用環境から分ける。 | high |
 
-### tests（176件）
+### tests（177件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
@@ -759,6 +760,7 @@
 | `tests/test_cdc_native_entry.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_observe_selection.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_operator_config.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
+| `tests/test_cdc_restore_reconcile.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_selection_update.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_table_config.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_topic_layout.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
