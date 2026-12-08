@@ -15,13 +15,13 @@
 <!-- doc-purpose:end -->
 
 > **静的収集に基づく初回人手レビュー用ドラフト**
-> 自動分類は確定判断ではありません。 `review_status=needs-review` を含み、人手確認待ちは726件です。
+> 自動分類は確定判断ではありません。 `review_status=needs-review` を含み、人手確認待ちは706件です。
 > 実行時の呼出関係と配備境界はどちらも未確認です。
 > 高権限候補4件と破壊的操作候補1件は人手レビュー対象です。
-> 自動呼出候補なし200件は孤立と判定していません。
+> 自動呼出候補なし197件は孤立と判定していません。
 > 厳格な台帳CIは未有効。人手レビューと厳格CIは後続変更で実施します。
 
-対象ソースコミット: `776c052562d02d85f3b4c85e1ac5d581a6d7d1bb`
+対象ソースコミット: `ac8ac1938a8612285c05da37190b8413ac870ec2`
 
 収集条件: クリーンな追跡済みソースのみ（dirty=false）。
 
@@ -44,54 +44,54 @@
 
 | 項目 | 件数 |
 | --- | ---: |
-| 追跡ファイル | 562 |
+| 追跡ファイル | 544 |
 | POSIX実行bit | 5 |
-| Pythonファイル | 261 |
+| Pythonファイル | 242 |
 | Shellファイル | 13 |
-| SQLファイル | 22 |
+| SQLファイル | 23 |
 | ブラウザーJavaScript | 4 |
-| Python起点候補 | 148 |
-| Composeファイル候補 | 34 |
-| 解析できたComposeサービス | 93 |
-| 解析できたワークフロージョブ | 29 |
-| 異なるサービス名 | 55 |
+| Python起点候補 | 134 |
+| Composeファイル候補 | 33 |
+| 解析できたComposeサービス | 92 |
+| 解析できたワークフロージョブ | 27 |
+| 異なるサービス名 | 56 |
 | 異なる上流イメージ参照 | 25 |
 | 変数指定のイメージを持つ定義 | 17 |
-| 台帳レコード | 726 |
-| 高変更リスク候補 | 235 |
+| 台帳レコード | 706 |
+| 高変更リスク候補 | 238 |
 | 強い権限の確認候補（明示分） | 4 |
 | 破壊性を記載した資産（明示分） | 1 |
-| 初回人手確認待ち | 726 |
+| 初回人手確認待ち | 706 |
 
 検出したサービスは解析できた定義単位の件数です。合成オーバーレイと標準サービスを合算した数は稼働コンテナ数ではありません。
 
-追跡ファイル562件はGitで追跡された物理ファイルの件数です。台帳726件は物理ファイルに加え、外部製品、Composeサービス、自作アプリケーション、比較評価コンポーネント、生成物などを扱う資産レコードの件数です。資産の種類によってはファイル自体の分類にも使うため、追跡ファイル数と用途別件数を足した値ではありません。
+追跡ファイル544件はGitで追跡された物理ファイルの件数です。台帳706件は物理ファイルに加え、外部製品、Composeサービス、自作アプリケーション、比較評価コンポーネント、生成物などを扱う資産レコードの件数です。資産の種類によってはファイル自体の分類にも使うため、追跡ファイル数と用途別件数を足した値ではありません。
 件数の内訳は以下のとおりです。
 
 | IDの区分 | 件数 |
 | --- | ---: |
 | `bundle` | 1 |
-| `compose-service` | 93 |
-| `file` | 562 |
-| `product` | 41 |
-| `workflow-job` | 29 |
+| `compose-service` | 92 |
+| `file` | 544 |
+| `product` | 42 |
+| `workflow-job` | 27 |
 
-比較評価66件と隔離PoC359件は区分に重複があり、単純合計できません。
+比較評価66件と隔離PoC337件は区分に重複があり、単純合計できません。
 
 ## 静的収集時の伏字・非掲載（redaction）
 
-計670件は静的収集時に値・URL・パス等を伏せた、または証跡に採らなかった回数です。除外したファイルや台帳対象外資産の件数ではありません。同じ対象で複数の理由を数えることがあります。省いた元の値は掲載しません。
+計697件は静的収集時に値・URL・パス等を伏せた、または証跡に採らなかった回数です。除外したファイルや台帳対象外資産の件数ではありません。同じ対象で複数の理由を数えることがあります。省いた元の値は掲載しません。
 
 | 理由コード | 件数 |
 | --- | ---: |
 | `config-value-omitted` | 23 |
+| `image-value-omitted` | 1 |
 | `invalid-url` | 1 |
-| `non-allowlisted-host` | 464 |
+| `non-allowlisted-host` | 588 |
 | `non-public-or-credential-url` | 1 |
-| `self-repository-url` | 98 |
 | `sensitive-path-omitted` | 4 |
-| `sensitive-url-path` | 26 |
-| `url-fragment` | 46 |
+| `sensitive-url-path` | 24 |
+| `url-fragment` | 48 |
 | `url-query` | 7 |
 
 ## 後続レビュー計画
@@ -104,24 +104,25 @@
 
 | 区分（重複あり） | 件数 |
 | --- | ---: |
-| acceptance | 157 |
-| cdc-runtime | 50 |
-| ci-only | 303 |
+| acceptance | 140 |
+| cdc-runtime | 48 |
+| ci-only | 278 |
 | comparative-evaluation | 66 |
-| demo-only | 32 |
-| development-only | 71 |
+| demo-only | 30 |
+| development-only | 74 |
 | generated-only | 13 |
-| initial-setup | 10 |
-| isolated-poc | 359 |
-| legacy-compatibility | 3 |
-| operations | 173 |
-| recovery | 2 |
-| standard-runtime | 92 |
+| initial-setup | 12 |
+| isolated-poc | 337 |
+| legacy-compatibility | 2 |
+| operations | 185 |
+| recovery | 4 |
+| standard-runtime | 89 |
 
 ### プロファイルと起点候補
 
-- プロファイル (宣言なし): 定義76件
+- プロファイル (宣言なし): 定義74件
 - プロファイル accelerator: 定義1件
+- プロファイル cdc-control-diagnostics: 定義1件
 - プロファイル cdc-infrastructure: 定義2件
 - プロファイル distributed: 定義2件
 - プロファイル distributed-check: 定義1件
@@ -132,8 +133,8 @@
 - プロファイル telemetry: 定義3件
 - プロファイル timeseries: 定義1件
 - プロファイル tools-metrics: 定義1件
-- shell: 追跡済み起点候補18件
-- ci: 追跡済み起点候補81件
+- shell: 追跡済み起点候補17件
+- ci: 追跡済み起点候補76件
 - compose: 追跡済み起点候補2件
 - dockerfile: 追跡済み起点候補3件
 
@@ -169,7 +170,8 @@
 | [Nisshi](https://docs.nisshi.io/) | 隔離テレメトリのKafka互換比較。標準外。 | Apache-2.0・[参照](../../docs/reference/REFERENCES.md) | 代替の隔離バッファ構成を記録。採用は未確定。 再評価: 再起動、互換性、永続状態を比較する |
 | [Node Exporter](https://github.com/prometheus/node_exporter) | 任意のホストメトリクス。 | Apache-2.0・[参照](../../docs/reference/REFERENCES.md) | 比較資産としては未分類。 |
 | [OpenObserve OSS](https://github.com/openobserve/openobserve) | 運用ログ／メトリクスの任意調査。 | AGPL-3.0・[参照](../../docs/reference/REFERENCES.md) | 比較資産としては未分類。 |
-| [PostgreSQL](https://www.postgresql.org/) | LakekeeperのメタデータDB。 | PostgreSQL License・[参照](../../docs/reference/REFERENCES.md) | 比較資産としては未分類。 |
+| [pgAdmin 4](https://www.pgadmin.org/) | CDC制御DBをreaderで確認する任意の診断UI。内部のUI設定は専用volumeで、CDCの永続状態ではない。 | PostgreSQL License・[参照](../../infra/cdc_control/README.md) | 比較資産としては未分類。 |
+| [PostgreSQL](https://www.postgresql.org/) | 既存の同じインスタンスがLakekeeper DBと独立したCDC制御DBを担う。別DB・ロールに分離し、CDC原本や業務行は入れない。 | PostgreSQL License・[参照](../../docs/reference/REFERENCES.md) | 比較資産としては未分類。 |
 | [Prometheus](https://prometheus.io/) | 監視対象の時系列収集。 | Apache-2.0・[参照](../../docs/reference/REFERENCES.md) | 比較資産としては未分類。 |
 | [Python](https://www.python.org/) | 処理、スクリプト、受入の実行基盤。 | PSF License・[参照](../../docs/reference/REFERENCES.md) | 比較資産としては未分類。 |
 | [Redpanda Community](https://docs.redpanda.com/streaming/current/get-started/licensing/overview/) | Kafka互換の隔離比較ブローカー。権利条件からOSSの一括分類対象外。 | 専用Community Edition License（26.3.1、OSSとは区別）・[参照](../../docs/reference/REFERENCES.md) | ストリームとテレメトリ比較記録あり。配布条件はKafkaと異なる。 再評価: 互換性、復旧、費用・組織配布条件を再評価する |
@@ -192,15 +194,15 @@
 
 - `scripts/cdc_infrastructure_local.py`: ローカル隔離のConnectプローブを管理し、自身で作成した専用コンテナと付属ボリュームを終了時に破棄する。 [運用資料](../../docs/testing/CDC-CI.md)
 
-- 呼出候補なし: 200件。孤立とは断定しません。
-- 明示の旧互換パス: 3件。未使用だけでは追加しません。
+- 呼出候補なし: 197件。孤立とは断定しません。
+- 明示の旧互換パス: 2件。未使用だけでは追加しません。
 - 影響・秘密境界・維持の採否が未確認の項目はJSONで追跡します。
 
 ## 全追跡資産
 
 テーブルはファイルの分類候補です。サービス・CIジョブ・外部製品、入口、候補依存、版と境界の詳細は機械可読正本にあります。
 
-### .github（22件）
+### .github（20件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
@@ -208,9 +210,7 @@
 | `.github/workflows/alerting.yml` | ci-pipeline | 静的チェック、隔離受入または依存更新のワークフローを定義する。 | medium |
 | `.github/workflows/archive-multipart.yml` | ci-pipeline | 静的チェック、隔離受入または依存更新のワークフローを定義する。 | medium |
 | `.github/workflows/cdc-infrastructure.yml` | ci-pipeline | 静的チェック、隔離受入または依存更新のワークフローを定義する。 | medium |
-| `.github/workflows/cdc-recovery.yml` | ci-pipeline | 静的チェック、隔離受入または依存更新のワークフローを定義する。 | medium |
 | `.github/workflows/cdc-ui.yml` | ci-pipeline | 静的チェック、隔離受入または依存更新のワークフローを定義する。 | medium |
-| `.github/workflows/cdc.yml` | ci-pipeline | 静的チェック、隔離受入または依存更新のワークフローを定義する。 | medium |
 | `.github/workflows/duckdb-ui.yml` | ci-pipeline | 静的チェック、隔離受入または依存更新のワークフローを定義する。 | medium |
 | `.github/workflows/edge.yml` | ci-pipeline | 静的チェック、隔離受入または依存更新のワークフローを定義する。 | medium |
 | `.github/workflows/evaluation.yml` | ci-pipeline | 静的チェック、隔離受入または依存更新のワークフローを定義する。 | medium |
@@ -235,19 +235,20 @@
 | `contracts/native/data-products.json` | configuration | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 | `contracts/native/sensor-event-v1.json` | configuration | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 
-### deploy（7件）
+### deploy（8件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
 | `deploy/monitoring/compose.alerting.yaml` | configuration | 監視・公開境界・閲覧・CDCなどの任意の配備差分を定義する。 | high |
 | `deploy/monitoring/compose.host-metrics.yaml` | configuration | 監視・公開境界・閲覧・CDCなどの任意の配備差分を定義する。 | high |
 | `deploy/network/compose.cloudflare.yaml` | configuration | 監視・公開境界・閲覧・CDCなどの任意の配備差分を定義する。 | high |
+| `deploy/operations/compose.cdc-control-pgadmin.yaml` | configuration | 既存PostgreSQLへの内部接続だけを追加し、任意の診断UIをループバックに置く。 | high |
 | `deploy/operations/compose.gui.yaml` | configuration | 監視・公開境界・閲覧・CDCなどの任意の配備差分を定義する。 | high |
 | `deploy/operations/compose.influx.local.yaml` | configuration | 監視・公開境界・閲覧・CDCなどの任意の配備差分を定義する。 | high |
 | `deploy/operations/compose.tools.yaml` | configuration | 監視・公開境界・閲覧・CDCなどの任意の配備差分を定義する。 | high |
 | `deploy/sources/compose.cdc.yaml` | configuration | 監視・公開境界・閲覧・CDCなどの任意の配備差分を定義する。 | high |
 
-### docs（58件）
+### docs（61件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
@@ -255,6 +256,7 @@
 | `docs/architecture/ARCHITECTURE.md` | documentation | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 | `docs/architecture/DESIGN.md` | documentation | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 | `docs/architecture/GOLD-OUTBOX.md` | documentation | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
+| `docs/architecture/REPOSITORY-SOFTWARE-CATALOG.md` | documentation | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 | `docs/architecture/ROADMAP.md` | documentation | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 | `docs/documentation-manifest.json` | generated-artifact | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 | `docs/monitoring/MONITORING.md` | documentation | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
@@ -282,6 +284,8 @@
 | `docs/presentation/slides.js` | browser-runtime | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 | `docs/reference/API.md` | documentation | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 | `docs/reference/REFERENCES.md` | documentation | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
+| `docs/reports/repository-inventory-evidence.json` | configuration | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
+| `docs/reports/repository-software-catalog.json` | configuration | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 | `docs/reports/repository-software-catalog.schema.json` | configuration | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 | `docs/reviews/cdc-infrastructure.md` | documentation | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
 | `docs/reviews/cdc-self-contained-acceptance.md` | documentation | 版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。 | low |
@@ -382,11 +386,10 @@
 | `examples/rill/project/dashboards/production_kpis.yaml` | configuration | 標準配備とは別に、合成入力と専用入口で連携方式を例示する。 | medium |
 | `examples/rill/project/rill.yaml` | configuration | 標準配備とは別に、合成入力と専用入口で連携方式を例示する。 | medium |
 
-### infra（50件）
+### infra（52件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
-| `infra/cdc-infrastructure/config/examples/cdc-legacy-demo-map.json` | configuration | 旧固定デモの互換マッピング。通常取込の既定値にしない。 | high |
 | `infra/cdc-infrastructure/config/examples/cdc-namespace-example.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
 | `infra/cdc-infrastructure/config/examples/cdc-namespace-existing.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
 | `infra/cdc-infrastructure/config/examples/cdc-operator-example.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
@@ -394,7 +397,7 @@
 | `infra/cdc-infrastructure/config/examples/cdc-tables-multiple.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
 | `infra/cdc-infrastructure/config/schema/cdc-namespace-v1.schema.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
 | `infra/cdc-infrastructure/config/schema/cdc-operator-v1.schema.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/config/schema/cdc-tables-v1.schema.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/config/schema/cdc-tables-v2.schema.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
 | `infra/cdc-infrastructure/connect.Dockerfile` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
 | `infra/cdc-infrastructure/fedora-reviewed-rpms.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
 | `infra/cdc-infrastructure/fedora-rpms.lock` | repository-metadata | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
@@ -407,17 +410,20 @@
 | `infra/cdc-ui/ingress-operator.conf` | configuration | コンテナ、接続設定、依存ロックを組み合わせる。 | high |
 | `infra/cdc-ui/ingress-read-only.conf` | configuration | コンテナ、接続設定、依存ロックを組み合わせる。 | high |
 | `infra/cdc-ui/ingress.conf` | configuration | コンテナ、接続設定、依存ロックを組み合わせる。 | high |
-| `infra/cdc/cdc_replay.py` | first-party-orchestrator | 保存済みCDCイベントを再始動・再投入する経路。実データでは対象範囲の確認が必要。 | high |
-| `infra/cdc/config.py` | first-party-orchestrator | Connectの変更イベントを取り込み、原本・進捗・再処理を分離して管理する。 | high |
-| `infra/cdc/connector.py` | first-party-orchestrator | 変更イベントの取得元とConnectorの構成を扱う。 | high |
-| `infra/cdc/consumer.py` | first-party-orchestrator | Connectの変更イベントを取り込み、原本・進捗・再処理を分離して管理する。 | high |
-| `infra/cdc/consumer_runtime.py` | first-party-orchestrator | Connectの変更イベントを取り込み、原本・進捗・再処理を分離して管理する。 | high |
-| `infra/cdc/event_limits.py` | first-party-orchestrator | Connectの変更イベントを取り込み、原本・進捗・再処理を分離して管理する。 | high |
-| `infra/cdc/fixed_source.py` | first-party-orchestrator | Connectの変更イベントを取り込み、原本・進捗・再処理を分離して管理する。 | high |
-| `infra/cdc/raw_history.py` | first-party-orchestrator | Connectの変更イベントを取り込み、原本・進捗・再処理を分離して管理する。 | high |
-| `infra/cdc/raw_writer.py` | first-party-orchestrator | CDCから取得した業務変更を原本領域へ記録する。 | high |
-| `infra/cdc/runtime_control.py` | first-party-orchestrator | Connectの変更イベントを取り込み、原本・進捗・再処理を分離して管理する。 | high |
-| `infra/cdc/state.py` | first-party-orchestrator | CDC処理の進捗と復旧の状態を管理する。 | high |
+| `infra/cdc/generic_contract.py` | first-party-orchestrator | Kafka配送位置に基づくイベント識別と、Debeziumイベントの共通契約を扱う。 | high |
+| `infra/cdc/generic_kafka.py` | first-party-orchestrator | Kafkaの実体識別、配送位置、同期コミットを扱う。 | high |
+| `infra/cdc/generic_replay.py` | first-party-orchestrator | 保存済みの配送原本を選定契約と照合し、対象を限定して再処理する。 | high |
+| `infra/cdc/generic_runtime.py` | first-party-orchestrator | Icebergの確定、PostgreSQLの進捗、Kafkaの同期コミットの順序を管理する。 | high |
+| `infra/cdc/generic_storage.py` | first-party-orchestrator | Raw・Bronze・QuarantineのIceberg追記と確定結果の照合を扱う。 | high |
+| `infra/cdc_control/001_schema.sql` | first-party-data-processing | CDC専用の制御メタデータのスキーマと権限を定義する。 | high |
+| `infra/cdc_control/README.md` | documentation | 既存PostgreSQLの独立CDC DBで配送位置・世代・障害証跡を管理する。 | high |
+| `infra/cdc_control/__init__.py` | first-party-application | 既存PostgreSQLの独立CDC DBで配送位置・世代・障害証跡を管理する。 | high |
+| `infra/cdc_control/admin.py` | first-party-application | 既存PostgreSQL内のCDC専用DB・ロール・接続境界を明示的に初期化する。 | high |
+| `infra/cdc_control/backup.py` | first-party-application | 制御状態を論理退避し、既存本番データを上書きせず空の範囲へ復元する。 | high |
+| `infra/cdc_control/backup_cli.py` | first-party-application | CDC専用DBの論理退避と空の復旧先への復元を支える。 | high |
+| `infra/cdc_control/config.py` | first-party-application | 既存PostgreSQLの独立CDC DBで配送位置・世代・障害証跡を管理する。 | high |
+| `infra/cdc_control/model.py` | first-party-application | 既存PostgreSQLの独立CDC DBで配送位置・世代・障害証跡を管理する。 | high |
+| `infra/cdc_control/store.py` | first-party-application | 所有世代を照合し、CDCの位置・バッチ状態・障害などのメタデータを更新する。 | high |
 | `infra/duckdb-ui/Dockerfile` | configuration | コンテナ、接続設定、依存ロックを組み合わせる。 | high |
 | `infra/duckdb-ui/nginx.conf` | configuration | コンテナ、接続設定、依存ロックを組み合わせる。 | high |
 | `infra/duckdb-ui/relay.py` | first-party-application | 公式UIの固定済みブラウザー資材をローカル境界で中継する。 | high |
@@ -476,7 +482,7 @@
 | `monitoring/openobserve/dashboards/host-vms.json` | configuration | メトリクス収集、疎通、ダッシュボードまたは通知を定義する。 | medium |
 | `monitoring/tools-targets.yml` | configuration | メトリクス収集、疎通、ダッシュボードまたは通知を定義する。 | medium |
 
-### native（47件）
+### native（44件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
@@ -490,7 +496,6 @@
 | `native/catalog_objects.py` | first-party-application | 標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。 | high |
 | `native/catalog_schema.py` | first-party-application | 標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。 | high |
 | `native/cdc.py` | first-party-application | 標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。 | high |
-| `native/cdc_shadow.py` | first-party-application | 標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。 | high |
 | `native/check_contracts.py` | first-party-application | 版管理されたネイティブ契約を照合する。 | high |
 | `native/edge/Dockerfile` | configuration | Goldの外部接続用境界、送信ポリシー、Outboxや外部ストレージを管理する。 | high |
 | `native/edge/cloud_status.py` | first-party-application | Goldの外部接続用境界、送信ポリシー、Outboxや外部ストレージを管理する。 | high |
@@ -517,8 +522,6 @@
 | `native/network/read-api.conf` | configuration | 標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。 | high |
 | `native/openapi.json` | generated-artifact | 標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。 | high |
 | `native/private_files.py` | first-party-application | 設定や認証に関わるファイルの読み込み境界。 | high |
-| `native/requirements-shadow.in` | configuration | 標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。 | high |
-| `native/requirements-shadow.lock` | repository-metadata | 標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。 | high |
 | `native/requirements.in` | configuration | 標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。 | high |
 | `native/requirements.lock` | repository-metadata | 標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。 | high |
 | `native/sensor.py` | first-party-application | 標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。 | high |
@@ -544,13 +547,12 @@
 | `operations/portal/web/services.json` | configuration | 運用ポータルまたは監視確認。運用対象の起動権限とは分離する。 | medium |
 | `operations/portal/web/status.js` | browser-runtime | 定義済みの疎通表示をブラウザーで更新する。 | medium |
 
-### poc（23件）
+### poc（22件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
 | `poc/README.md` | documentation | 固定した合成データのデモと診断。標準配備の採用扱いにはしない。 | medium |
 | `poc/__init__.py` | first-party-application | 固定した合成データのデモと診断。標準配備の採用扱いにはしない。 | medium |
-| `poc/cdc-demo.py` | first-party-application | 固定した合成データのデモと診断。標準配備の採用扱いにはしない。 | medium |
 | `poc/checks/01-bronze-row-counts.sql` | first-party-data-processing | 固定した合成データのデモと診断。標準配備の採用扱いにはしない。 | medium |
 | `poc/checks/02-silver-row-counts.sql` | first-party-data-processing | 固定した合成データのデモと診断。標準配備の採用扱いにはしない。 | medium |
 | `poc/checks/03-quarantine-row-counts.sql` | first-party-data-processing | 固定した合成データのデモと診断。標準配備の採用扱いにはしない。 | medium |
@@ -580,7 +582,7 @@
 | `samples/generate-demo.py` | first-party-operations | デモ専用の合成入力を生成する。 | low |
 | `samples/source_scenarios.py` | first-party-application | 再現可能な合成データと例示シナリオを生成・定義する。 | low |
 
-### scripts（23件）
+### scripts（22件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
@@ -592,7 +594,6 @@
 | `scripts/cdc_infrastructure_records.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
 | `scripts/cdc_namespace_config.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
 | `scripts/cdc_operator_config.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
-| `scripts/cdc_sql_contract.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
 | `scripts/cdc_table_config.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
 | `scripts/cdc_topic_layout.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
 | `scripts/cdc_ui.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
@@ -623,11 +624,13 @@
 | `setup/preflight.py` | first-party-operations | セットアップ前に接続や構成条件を確認する。配備の代替ではない。 | high |
 | `setup/sqlserver/requirements.txt` | configuration | 初期化・容量／権限の事前検査・配置計画を運用環境から分ける。 | high |
 
-### tests（193件）
+### tests（176件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
-| `tests/cdc_fixtures.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
+| `tests/cdc_adapters/requirements.in` | test-fixture | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
+| `tests/cdc_adapters/requirements.lock` | repository-metadata | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
+| `tests/cdc_adapters/test_generic_cdc_adapters.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/compose/compose.duckdb-ui.yaml` | configuration | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/compose/compose.evaluation.yaml` | configuration | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/compose/compose.observability.yaml` | configuration | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
@@ -653,11 +656,6 @@
 | `tests/integration/edge/r2_wire_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/edge/run_live.sh` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/factory/__init__.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/factory/cdc_consumer_pause.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/factory/cdc_edge_outbox_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/factory/cdc_local_continuity.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/factory/cdc_poison_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/factory/cdc_storage_failure.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/factory/influx_equipment_fixture.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/factory/influx_local_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/iceberg/.dockerignore` | test-fixture | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
@@ -687,14 +685,8 @@
 | `tests/integration/native/acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/archive_multipart_unit.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/catalog_objects.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/native/cdc_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/native/cdc_checkpoint.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/native/cdc_replay_parity.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/native/cdc_shadow_unit.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/compose.archive-multipart.yaml` | configuration | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/compose.broker.yaml` | configuration | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/native/compose.cdc-continuity.yaml` | configuration | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/native/compose.cdc-storage-failure.yaml` | configuration | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/data_browser.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/explorer_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/gold_admission.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
@@ -703,7 +695,6 @@
 | `tests/integration/native/mcp_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/monitoring_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/network_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/native/prepare_cdc.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/runtime_boundary.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/rustfs_archive.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/native/rustfs_storage.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
@@ -751,10 +742,7 @@
 | `tests/test_backup_native_restore.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_config_layout.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_config_placement.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_consumer_pause.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_control.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_edge_outbox_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_fixed_state.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
+| `tests/test_cdc_control_store.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_gate_diagnostics.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_host_uid_probe.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_infrastructure.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
@@ -766,19 +754,12 @@
 | `tests/test_cdc_infrastructure_records.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_infrastructure_rest_probe.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_infrastructure_secret_gate.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_local_continuity.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_namespace_config.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_namespace_runtime.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
+| `tests/test_cdc_native_entry.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_observe_selection.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_operator_config.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_poison_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_raw_history.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_replay.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_runtime.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_selection_update.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_sql_contract.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_state.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/test_cdc_storage_failure.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_table_config.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_topic_layout.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_topic_reconciliation.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
@@ -802,6 +783,8 @@
 | `tests/test_extract_postgresql.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_extract_sqlserver.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_generate_demo.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
+| `tests/test_generic_cdc_core.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
+| `tests/test_generic_cdc_replay.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_image_security_scan.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_influx_equipment_fixture.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_influx_local_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
@@ -809,6 +792,7 @@
 | `tests/test_intake_spool.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_kafka_apk_gate.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_local_influx.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
+| `tests/test_native_data_product_contract.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_observability_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_preflight.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_raw_file_input.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
