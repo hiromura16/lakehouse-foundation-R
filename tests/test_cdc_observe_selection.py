@@ -19,7 +19,8 @@ class ObserveSelectionTest(unittest.TestCase):
         self.selected = parse_table_config(
             b'{"version":2,"database":"fixture","tables":['
             b'{"schema":"sample","table":"events","enabled":true,'
-            b'"primary_key":["id"],"current_state":true,"capture_generation":"capture-'
+            b'"primary_key":["id"],"current_state":true,'
+            b'"capture_generation":"capture-'
             + b"a" * 64
             + b'"}]}'
         )
@@ -35,7 +36,8 @@ class ObserveSelectionTest(unittest.TestCase):
         another = parse_table_config(
             b'{"version":2,"database":"fixture","tables":['
             b'{"schema":"other","table":"logs","enabled":true,'
-            b'"primary_key":[],"current_state":false,"capture_generation":"capture-'
+            b'"primary_key":[],"current_state":false,'
+            b'"capture_generation":"capture-'
             + b"a" * 64
             + b'"}]}'
         )

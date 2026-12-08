@@ -21,11 +21,13 @@ class SelectionUpdateTest(unittest.TestCase):
         self.selected = parse_table_config(
             b'{"version":2,"database":"fixture","tables":['
             b'{"schema":"sample","table":"a","enabled":true,'
-            b'"primary_key":["id"],"current_state":true,"capture_generation":"capture-'
+            b'"primary_key":["id"],"current_state":true,'
+            b'"capture_generation":"capture-'
             + b"a" * 64
             + b'"},'
             + b'{"schema":"sample","table":"b","enabled":true,'
-            b'"primary_key":["id"],"current_state":true,"capture_generation":"capture-'
+            b'"primary_key":["id"],"current_state":true,'
+            b'"capture_generation":"capture-'
             + b"a" * 64
             + b'"}]}'
         )
@@ -92,6 +94,27 @@ class SelectionUpdateTest(unittest.TestCase):
         ):
             cdc.update_selected_connector(self.runtime, self.selected)
         self.assertEqual(self.runtime.http.call_count, 1)
+        self.assertFalse(self.runtime.http.call_args.kwargs)
+
+    def test_changed_capture_marker_on_old_table_prevents_any_put(self):
+        """既存表の捕捉履歴を新しいマーカーで上書きしない。"""
+        actual = {
+            key: "capture-" + "f" * 64 if key.endswith(".value.literal")
+            else value
+            for key, value in self.preexisting.items()
+        }
+        self.runtime.http.return_value = (200, actual)
+        with (
+            patch.object(cdc, "ensure_selected_topics") as provision,
+            patch.object(cdc, "wait_until"),
+            patch.object(cdc, "require_own_connector", return_value=True),
+            self.assertRaisesRegex(cdc.StageError, "^CONNECTOR_CONFIG_DRIFT$"),
+        ):
+            cdc.update_selected_connector(self.runtime, self.selected)
+        provision.assert_called_once_with(
+            self.runtime, self.selected, initialize=False
+        )
+        self.runtime.http.assert_called_once()
         self.assertFalse(self.runtime.http.call_args.kwargs)
 
     def test_exact_addition_put_once_then_verifies_identity_and_position(self):

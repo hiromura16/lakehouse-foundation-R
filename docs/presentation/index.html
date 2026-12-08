@@ -79,7 +79,7 @@
           <figcaption>PowerPoint収録の全体構造図。画像を開くと2400×1350で確認できます。</figcaption>
         </figure>
         <dl class="definition-list">
-          <div><dt>入力</dt><dd>ファイル、SQLバッチ、任意の外部Kafka CDC</dd></div>
+          <div><dt>入力</dt><dd>ファイル、SQLバッチ、明示選択したSQL Server表のKafka CDC</dd></div>
           <div><dt>計算と保存</dt><dd>DuckDBのSQL、PyIceberg、Lakekeeper、SeaweedFS</dd></div>
           <div><dt>利用</dt><dd>Gold読取、業務GUI、定型処理、承認済み外部連携</dd></div>
           <div><dt>監視</dt><dd>計測と表示を分け、書込系ネットワークを隔離</dd></div>
@@ -470,7 +470,7 @@
       <p class="lead">混雑時の応答を決め、外部搬出は承認した世代だけ確定する。</p>
       <div class="slide-body">
         <div class="cards two">
-          <article class="proof-card"><h3>Goldの読取枠は既定で同時2件</h3><p>標準・SQL・CDCで枠を共有。満杯時は <code>503 GOLD_BUSY</code> と <code>Retry-After: 2</code>。絞り込み後の走査上限は10万行・Arrow 64 MiB。</p></article>
+          <article class="proof-card"><h3>Goldの読取枠は既定で同時2件</h3><p>標準・SQLで枠を共有。満杯時は <code>503 GOLD_BUSY</code> と <code>Retry-After: 2</code>。絞り込み後の走査上限は10万行・Arrow 64 MiB。</p></article>
           <article class="proof-card"><h3>R2の署名付き再送</h3><p>合成HTTPSへ実SDKで送信。不正な承認では通信0件。503や応答断から再開し、412またはバケットロックの特定409では既存内容を照合。</p></article>
         </div>
         <ol class="proof-track" aria-label="承認したR2搬出の確定順序">

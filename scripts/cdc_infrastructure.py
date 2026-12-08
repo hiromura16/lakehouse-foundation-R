@@ -316,7 +316,8 @@ def capture_headers(selection, namespace):
                 f"{transforms}.value.literal": row.capture_generation,
                 f"{transforms}.predicate": alias,
                 f"{predicates}.type": (
-                    "org.apache.kafka.connect.transforms.predicates.TopicNameMatches"
+                    "org.apache.kafka.connect.transforms.predicates."
+                    "TopicNameMatches"
                 ),
                 f"{predicates}.pattern": re.escape(topic),
             }
