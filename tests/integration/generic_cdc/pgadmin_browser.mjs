@@ -83,7 +83,12 @@ try {
   phase = "reader-server-connect-precheck";
   const readerName = "Synthetic CDC Reader";
   const readerRole = "foundation_r_cdc_control_reader";
-  const reader = treeText(readerName);
+  // pgAdmin 9.19 FileTreeX toggles a directory on one click of its chevron.
+  // The label is only identity; its entire hit box need not receive events.
+  const reader = explorer.locator(".file-entry.directory").filter({
+    has: page.locator(".file-name").getByText(readerName, { exact: true }),
+  });
+  const chevron = reader.locator(":scope > i.directory-toggle:not(.open)");
   const dialog = page.getByRole("dialog").filter({
     has: page.getByText("Connect to Server", { exact: true }),
   });
@@ -96,7 +101,10 @@ try {
   if (!(await opened(readerName).isVisible() && await databases.isVisible())) {
     phase = "reader-server-connect-action";
     try {
-      await reader.dblclick({ timeout: 10_000 });
+      if (await chevron.count() !== 1) {
+        throw new Error("FIXTURE_PGADMIN_READER_CHEVRON_UNVERIFIED");
+      }
+      await chevron.click({ timeout: 10_000 });
     } catch (error) {
       let reason = "ACTION_UNDETERMINED";
       // 固定版の既知ダイアログだけを探し、本文・DOM・例外は出力しない。
@@ -107,6 +115,8 @@ try {
       if (!page.isClosed() &&
           await master.isVisible().catch(() => false)) {
         reason = "MASTER_PASSWORD_DIALOG";
+      } else if (detail === "FIXTURE_PGADMIN_READER_CHEVRON_UNVERIFIED") {
+        reason = "READER_CHEVRON_UNVERIFIED";
       } else if (page.isClosed()) {
         reason = "BROWSER_PAGE_CLOSED";
       } else if (/intercepts pointer events/i.test(detail)) {
