@@ -551,6 +551,9 @@ def activate_logins(
         verify_hba(conn, names)
         if stamp != _reload_stamp(conn):
             raise ControlError("CONTROL_HBA_RELOADED_DURING_PROBE")
+        if write_restore_proof is not None:
+            # 強制終了やCOMMIT応答喪失でも、先に検査済み証跡が残る。
+            write_restore_proof(restore_proof)
         with conn.transaction():
             for role in enabled:
                 original, staged = windows[role]
@@ -558,16 +561,26 @@ def activate_logins(
                     "SELECT clock_timestamp()<%s::timestamptz", (staged,)
                 ).fetchone() != (True,):
                     raise ControlError("CONTROL_HBA_PROBE_WINDOW_EXPIRED")
-                _set_role_login(conn, role, True, original)
-        if write_restore_proof is not None:
-            write_restore_proof(restore_proof)
+                expiry = original
+                if restore_proof is not None:
+                    expiry = conn.execute(
+                        "SELECT least(%s::timestamptz,clock_timestamp() "
+                        "+ interval '15 minutes')::text",
+                        (original,),
+                    ).fetchone()[0]
+                _set_role_login(conn, role, True, expiry)
     except BaseException as exc:
         try:
             with conn.transaction():
                 for role in enabled:
                     _set_role_login(conn, role, False, windows[role][0])
         except BaseException:
-            raise ControlError("CONTROL_HBA_ROLLBACK_UNVERIFIED") from None
+            code = (
+                "CONTROL_RESTORE_READER_OUTCOME_UNVERIFIED"
+                if restore_proof is not None
+                else "CONTROL_HBA_ROLLBACK_UNVERIFIED"
+            )
+            raise ControlError(code) from None
         if not isinstance(exc, Exception):
             raise
         if isinstance(exc, ControlError):
@@ -656,7 +669,14 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--restore-archive", type=Path)
     parser.add_argument("--restore-receipt", type=Path)
     parser.add_argument("--restore-target-proof", type=Path)
-    parser.add_argument("--restore-completed-proof", type=Path)
+    parser.add_argument(
+        "--restore-completed-proof",
+        type=Path,
+        help=(
+            "私有完了証跡を先に保存。完全一致する既存証跡のみ再利用可。"
+            "復元readerの新規接続は最大15分。再試行はNOLOGIN確認後。"
+        ),
+    )
     parser.add_argument("--confirm-archive-sha256")
     parser.add_argument("--migrator-only", action="store_true")
     parser.add_argument("--port", type=int, default=5432)
@@ -783,8 +803,11 @@ def main() -> int:
                         BackupReceipt,
                         RestoreTarget,
                     )
-                    from infra.cdc_control.backup_cli import _read, _write
-                    from infra.cdc_control.reconcile import approved_restore
+                    from infra.cdc_control.backup_cli import _read
+                    from infra.cdc_control.reconcile import (
+                        approved_restore,
+                        write_completed,
+                    )
 
                     proof = approved_restore(
                         names,
@@ -795,7 +818,7 @@ def main() -> int:
                     )
 
                     def publish(value):
-                        _write(args.restore_completed_proof, value)
+                        write_completed(args.restore_completed_proof, value)
 
                     roles = (names.reader,)
                 else:
@@ -834,7 +857,10 @@ def main() -> int:
                 )
             else:
                 apply_migration(conn, names)
-        print("CDC制御DBの処理が完了しました。")
+        if args.action == "activate-restore-reader":
+            print("CONTROL_RESTORE_READER_WINDOW_READY_MAX_15_MINUTES")
+        else:
+            print("CDC制御DBの処理が完了しました。")
         return 0
     except KeyboardInterrupt:
         print("CONTROL_ADMIN_INTERRUPTED")

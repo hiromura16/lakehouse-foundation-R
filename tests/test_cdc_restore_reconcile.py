@@ -2,17 +2,20 @@
 
 import hashlib
 import json
+import os
+import stat
 import tempfile
 import unittest
 import zipfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from infra.cdc.generic_contract import BoundaryError, Source
 from infra.cdc.generic_kafka import BrokerPartition
+from infra.cdc_control import admin
 from infra.cdc_control.backup import (
     _TABLES,
     BackupReceipt,
@@ -28,6 +31,7 @@ from infra.cdc_control.reconcile import (
     approved_restore,
     reconcile,
     restored_boundary,
+    write_completed,
 )
 
 _NAMES = ControlNames("ctl_restore_fixture", "migrator", "app", "reader")
@@ -417,3 +421,182 @@ class TestAuthorizedEvidence(unittest.TestCase):
         heads["bronze"] = 3
         with self.assertRaisesRegex(ControlError, "EVIDENCE_CHANGED"):
             pinned.compare_final()
+
+
+class TestRestoreReaderActivation(unittest.TestCase):
+    """証跡の永続化が期限延長より必ず早いことを確認する。"""
+
+    def invoke(self, trace, *, restore=True, fault=None):
+        conn = MagicMock()
+        conn.autocommit = True
+        response = conn.execute.return_value
+        response.fetchall.return_value = [("lakekeeper",), ("postgres",)]
+
+        def execute(sql, args=None):
+            del args
+            if "least" in sql:
+                self.assertIn("interval '15 minutes'", sql)
+                return SimpleNamespace(fetchone=lambda: ("bounded",))
+            return response
+
+        response.fetchone.return_value = (True,)
+        conn.execute.side_effect = execute
+        windows = {role: ("infinity", "staged") for role in _NAMES.roles}
+        attempts = 0
+
+        @contextmanager
+        def transaction():
+            nonlocal attempts
+            attempts += 1
+            attempt = attempts
+            if attempt == 3 and fault in ("hard-stage", "ambiguous"):
+                raise OSError("no administrative connection")
+            yield
+            if attempt == 2 and fault in ("known-failure", "ambiguous"):
+                trace.append("final_commit_not_acknowledged")
+                raise OSError("synthetic final commit failure")
+            trace.append(("commit", attempt))
+
+        conn.transaction = transaction
+
+        def write(_proof):
+            trace.append("proof_attempt")
+            if fault == "file":
+                raise ControlError("CONTROL_RESTORE_PROOF_UNVERIFIED")
+            if fault == "hard-stage":
+                raise KeyboardInterrupt
+            trace.append("proof_durable")
+
+        def set_login(_, role, auth, until):
+            trace.append((role, auth, until))
+
+        with ExitStack() as stack:
+            patches = {
+                "verify_hba": {},
+                "_reload_stamp": {"return_value": 1},
+                "_server": {"return_value": ("12345", 1)},
+                "_owned_role_status": {"return_value": (True, False)},
+                "_prepare_probe": {},
+                "_probe_hba": {},
+                "_probe_accept": {},
+                "_probe_reject": {},
+                "_login_windows": {"return_value": windows},
+                "_set_role_login": {"side_effect": set_login},
+            }
+            for name, options in patches.items():
+                stack.enter_context(patch.object(admin, name, **options))
+            for name in ("readonly", "restored_boundary"):
+                stack.enter_context(
+                    patch("infra.cdc_control.reconcile." + name)
+                )
+            scope = (_NAMES.reader,) if restore else _NAMES.roles
+            kwargs = {}
+            if restore:
+                kwargs = {
+                    "restored_target_connection": MagicMock(),
+                    "restore_proof": CompletedRestore(**_MARK),
+                    "write_restore_proof": write,
+                }
+            admin.activate_logins(
+                conn,
+                _NAMES,
+                probe_connection=MagicMock(return_value=MagicMock()),
+                role_passwords={role: "synthetic" for role in scope},
+                **kwargs,
+            )
+
+    def test_durable_first_and_normal_valid_until_unchanged(self):
+        trace = []
+        self.invoke(trace)
+        self.assertLess(
+            trace.index("proof_durable"),
+            trace.index((_NAMES.reader, True, "bounded")),
+        )
+        self.assertNotIn((_NAMES.app, True, "bounded"), trace)
+        normal = []
+        self.invoke(normal, restore=False)
+        self.assertNotIn("proof_durable", normal)
+        for role in _NAMES.roles:
+            self.assertIn((role, True, "infinity"), normal)
+
+    def test_file_failure_and_hard_stop_only_stage_login(self):
+        for fault in ("file", "hard-stage"):
+            trace = []
+            with self.subTest(fault=fault):
+                with self.assertRaises((ControlError, KeyboardInterrupt)):
+                    self.invoke(trace, fault=fault)
+                self.assertIn((_NAMES.reader, True, "staged"), trace)
+                self.assertNotIn((_NAMES.reader, True, "bounded"), trace)
+                self.assertNotIn("proof_durable", trace)
+
+    def test_known_and_ambiguous_final_leave_durable_proof(self):
+        for fault in ("known-failure", "ambiguous"):
+            trace = []
+            with self.subTest(fault=fault):
+                with self.assertRaisesRegex(
+                    ControlError,
+                    "CONTROL_RESTORE_READER_OUTCOME_UNVERIFIED"
+                    if fault == "ambiguous"
+                    else "CONTROL_HBA_ACTIVE_UNVERIFIED",
+                ):
+                    self.invoke(trace, fault=fault)
+                self.assertLess(
+                    trace.index("proof_durable"),
+                    trace.index("final_commit_not_acknowledged"),
+                )
+                self.assertIn((_NAMES.reader, True, "bounded"), trace)
+                self.assertNotIn((_NAMES.reader, True, "infinity"), trace)
+                if fault == "known-failure":
+                    self.assertIn((_NAMES.reader, False, "infinity"), trace)
+
+    def test_proof_writer_protects_existing_target_and_exact_retry(self):
+        proof = CompletedRestore(**_MARK)
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            target = root / "completion.json"
+            write_completed(target, proof)
+            original = target.stat()
+            write_completed(target, proof)
+            self.assertEqual(target.stat().st_ino, original.st_ino)
+            with self.assertRaises(ControlError):
+                write_completed(target, replace(proof, origin_oid=700))
+            self.assertEqual(target.stat().st_ino, original.st_ino)
+            link = root / "other.json"
+            link.symlink_to(target)
+            with self.assertRaises(ControlError):
+                write_completed(link, proof)
+            self.assertTrue(link.is_symlink())
+            with self.assertRaises(ControlError):
+                write_completed(root, proof)
+            public = root / "public"
+            public.mkdir(mode=0o755)
+            public.chmod(0o755)
+            parent_link = public / "link"
+            parent_link.symlink_to(root)
+            with self.assertRaises(ControlError):
+                write_completed(parent_link / "completion.json", proof)
+            with self.assertRaises(ControlError):
+                write_completed(public / "completion", proof)
+            self.assertFalse((public / "completion").exists())
+
+    def test_directory_fsync_is_required_and_failed_attempt_retries(self):
+        proof = CompletedRestore(**_MARK)
+        sync = os.fsync
+
+        def fail_on_directory(fd):
+            if stat.S_ISDIR(os.fstat(fd).st_mode):
+                raise OSError("synthetic fsync failure")
+            sync(fd)
+
+        with tempfile.TemporaryDirectory() as work:
+            target = Path(work) / "completion.json"
+            with patch(
+                "infra.cdc_control.reconcile.os.fsync",
+                side_effect=fail_on_directory,
+            ):
+                with self.assertRaises(ControlError):
+                    write_completed(target, proof)
+            # DB finalization could not run. External proof may safely remain.
+            inode = target.stat().st_ino
+            write_completed(target, proof)
+            self.assertEqual(target.stat().st_ino, inode)

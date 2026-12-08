@@ -2,6 +2,9 @@
 
 import hashlib
 import json
+import os
+import secrets
+import stat
 import zipfile
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
@@ -106,6 +109,113 @@ def approved_restore(names, archive, receipt, target, authorized_digest):
         )
     except Exception:
         raise ControlError(code) from None
+
+
+def _proof_parent(path):
+    """rootから信頼できる実ディレクトリだけを開く。"""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    directory = os.open("/", flags)
+    try:
+        for name in path.parent.parts[1:]:
+            child = os.open(name, flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+            meta = os.fstat(directory)
+            if meta.st_uid not in (0, os.geteuid()) or (
+                meta.st_mode & 0o022
+                and not (meta.st_uid == 0 and meta.st_mode & stat.S_ISVTX)
+            ):
+                raise ControlError("CONTROL_RESTORE_PROOF_UNVERIFIED")
+        parent = os.fstat(directory)
+        if parent.st_uid != os.geteuid() or parent.st_mode & 0o077:
+            raise ControlError("CONTROL_RESTORE_PROOF_UNVERIFIED")
+        return directory
+    except BaseException:
+        os.close(directory)
+        raise
+
+
+def write_completed(path, proof):
+    """私有証跡を置換せず永続化。同じ内容だけ安全に再試行できる。"""
+    code = "CONTROL_RESTORE_PROOF_UNVERIFIED"
+    directory = None
+    temporary = None
+    created = None
+    try:
+        if (
+            not path.is_absolute()
+            or ".." in path.parts
+            or path.name in ("", ".")
+            or not isinstance(proof, CompletedRestore)
+        ):
+            raise ControlError(code)
+        flags = os.O_NOFOLLOW | os.O_CLOEXEC
+        directory = _proof_parent(path)
+        body = json.dumps(asdict(proof), sort_keys=True).encode("utf-8")
+        if not 0 < len(body) <= 16384:
+            raise ControlError(code)
+        temporary = ".restore-proof-" + secrets.token_hex(16)
+        with os.fdopen(
+            os.open(
+                temporary,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | flags,
+                0o600,
+                dir_fd=directory,
+            ),
+            "wb",
+        ) as out:
+            created = os.fstat(out.fileno())
+            out.write(body)
+            out.flush()
+            os.fsync(out.fileno())
+        try:
+            # 同じdirectory内で、新名だけを原子的に追加する。
+            os.link(
+                temporary,
+                path.name,
+                src_dir_fd=directory,
+                dst_dir_fd=directory,
+                follow_symlinks=False,
+            )
+        except FileExistsError:
+            pass
+        with os.fdopen(
+            os.open(
+                path.name,
+                os.O_RDONLY | os.O_NONBLOCK | flags,
+                dir_fd=directory,
+            ),
+            "rb",
+        ) as existing:
+            meta = os.fstat(existing.fileno())
+            if (
+                not stat.S_ISREG(meta.st_mode)
+                or meta.st_uid != os.geteuid()
+                or stat.S_IMODE(meta.st_mode) != 0o600
+                or existing.read(len(body) + 1) != body
+            ):
+                raise ControlError(code)
+            os.fsync(existing.fileno())
+        os.fsync(directory)
+    except Exception:
+        raise ControlError(code) from None
+    finally:
+        if directory is not None:
+            try:
+                if temporary is not None and created is not None:
+                    info = os.stat(
+                        temporary, dir_fd=directory, follow_symlinks=False
+                    )
+                    if (info.st_dev, info.st_ino) == (
+                        created.st_dev,
+                        created.st_ino,
+                    ):
+                        os.unlink(temporary, dir_fd=directory)
+            except OSError:
+                # 最終名は削除しない。失敗時にも別の証跡を置換しない。
+                pass
+            finally:
+                os.close(directory)
 
 
 def read_completed(path):
