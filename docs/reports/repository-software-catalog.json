@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "source_commit": "0570eed719d46bce9266bccd340632cad87d3e68",
+  "source_commit": "2e1cec4154ac94ababa0bb4db3e569aeb64036cf",
   "dirty": false,
   "review_status": "needs-review",
   "summary": {
     "evidence": {
-      "tracked_files": 544,
+      "tracked_files": 546,
       "posix_executable_files": 5,
-      "python_files": 242,
+      "python_files": 244,
       "shell_files": 13,
       "sql_files": 23,
       "browser_javascript_files": 4,
@@ -16,10 +16,10 @@
       "compose_services": 92,
       "compose_build_services": 32,
       "workflow_jobs": 27,
-      "needs_human_review": 414,
-      "published_file_records": 544
+      "needs_human_review": 416,
+      "published_file_records": 546
     },
-    "records": 706,
+    "records": 708,
     "deployment_candidates": {
       "unique_service_names": 56,
       "unique_external_image_references": 25,
@@ -54,7 +54,7 @@
         "docker-entrypoint": 2,
         "html-script": 2,
         "javascript-import": 1,
-        "python-import": 220,
+        "python-import": 241,
         "python-subprocess": 2,
         "shell-command": 23,
         "workflow-run": 99,
@@ -67,8 +67,8 @@
       "configuration": 238,
       "documentation": 48,
       "external-oss-component": 39,
-      "first-party-acceptance": 140,
-      "first-party-application": 86,
+      "first-party-acceptance": 141,
+      "first-party-application": 87,
       "first-party-data-processing": 21,
       "first-party-operations": 15,
       "first-party-orchestrator": 18,
@@ -79,7 +79,7 @@
       "vendored-third-party": 2
     },
     "by_record_type": {
-      "application": 89,
+      "application": 90,
       "compose": 33,
       "compose-service": 92,
       "configuration": 89,
@@ -94,37 +94,37 @@
       "operation": 11,
       "orchestration-wrapper": 18,
       "other": 1,
-      "test": 140,
+      "test": 141,
       "upstream-product": 42,
       "workflow": 19,
       "workflow-job": 27
     },
     "by_origin": {
-      "first-party": 585,
+      "first-party": 587,
       "generated": 13,
       "unknown-review-required": 64,
       "upstream": 42,
       "vendored": 2
     },
     "by_scope": {
-      "acceptance": 140,
-      "cdc-runtime": 48,
-      "ci-only": 278,
+      "acceptance": 141,
+      "cdc-runtime": 49,
+      "ci-only": 279,
       "comparative-evaluation": 66,
       "demo-only": 30,
       "development-only": 74,
       "generated-only": 13,
       "initial-setup": 12,
-      "isolated-poc": 337,
+      "isolated-poc": 338,
       "legacy-compatibility": 2,
-      "operations": 185,
+      "operations": 186,
       "recovery": 4,
       "standard-runtime": 89
     },
-    "high_change_risk": 238,
+    "high_change_risk": 239,
     "high_privilege_candidates": 4,
     "known_destructive_capable": 1,
-    "human_review_pending": 706,
+    "human_review_pending": 708,
     "evidence_redactions": {
       "config-value-omitted": 23,
       "image-value-omitted": 1,
@@ -16917,6 +16917,10 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:native/cdc.py",
           "mechanism": "python-import"
         },
@@ -16926,6 +16930,10 @@
         },
         {
           "asset_id": "file:tests/test_cdc_native_entry.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/test_cdc_restore_reconcile.py",
           "mechanism": "python-import"
         },
         {
@@ -16992,7 +17000,15 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:tests/cdc_adapters/test_generic_cdc_adapters.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/test_cdc_restore_reconcile.py",
           "mechanism": "python-import"
         },
         {
@@ -17128,6 +17144,10 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:native/cdc.py",
           "mechanism": "python-import"
         },
@@ -17208,7 +17228,19 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:native/cdc.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:tests/cdc_adapters/test_generic_cdc_adapters.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/test_cdc_restore_reconcile.py",
           "mechanism": "python-import"
         },
         {
@@ -17372,6 +17404,10 @@
         {
           "asset_id": "file:tests/test_cdc_control_store.py",
           "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/test_cdc_restore_reconcile.py",
+          "mechanism": "python-import"
         }
       ],
       "reviewed_called_by": [],
@@ -17426,11 +17462,23 @@
       "reviewed_called_by": [],
       "auto_calls": [
         {
+          "asset_id": "file:infra/cdc_control/backup.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/backup_cli.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:infra/cdc_control/config.py",
           "mechanism": "python-import"
         },
         {
           "asset_id": "file:infra/cdc_control/model.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
           "mechanism": "python-import"
         }
       ],
@@ -17478,7 +17526,20 @@
       "last_reviewed_commit": null,
       "review_status": "needs-review",
       "entrypoints": [],
-      "auto_called_by": [],
+      "auto_called_by": [
+        {
+          "asset_id": "file:infra/cdc_control/admin.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/test_cdc_restore_reconcile.py",
+          "mechanism": "python-import"
+        }
+      ],
       "reviewed_called_by": [],
       "auto_calls": [
         {
@@ -17536,7 +17597,12 @@
       "entrypoints": [
         "Pythonの静的mainガード"
       ],
-      "auto_called_by": [],
+      "auto_called_by": [
+        {
+          "asset_id": "file:infra/cdc_control/admin.py",
+          "mechanism": "python-import"
+        }
+      ],
       "reviewed_called_by": [],
       "auto_calls": [
         {
@@ -17610,11 +17676,19 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:native/cdc.py",
           "mechanism": "python-import"
         },
         {
           "asset_id": "file:tests/test_cdc_control_store.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/test_cdc_restore_reconcile.py",
           "mechanism": "python-import"
         }
       ],
@@ -17691,6 +17765,10 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:infra/cdc_control/store.py",
           "mechanism": "python-import"
         },
@@ -17700,6 +17778,10 @@
         },
         {
           "asset_id": "file:tests/test_cdc_control_store.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/test_cdc_restore_reconcile.py",
           "mechanism": "python-import"
         }
       ],
@@ -17720,6 +17802,99 @@
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
       "source_ref": "tracked:infra/cdc_control/model.py"
+    },
+    {
+      "asset_id": "file:infra/cdc_control/reconcile.py",
+      "path": "infra/cdc_control/reconcile.py",
+      "display_name": "reconcile.py",
+      "asset_kind": "first-party-application",
+      "record_type": "application",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "cdc-runtime",
+        "operations"
+      ],
+      "status": "needs-review",
+      "primary_responsibility": "既存PostgreSQLの独立CDC DBで配送位置・世代・障害証跡を管理する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CDC専用Control DBと限定ロール",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "CDC制御状態担当（候補）",
+      "change_risk": "high",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [
+        {
+          "asset_id": "file:infra/cdc_control/admin.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:native/cdc.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/test_cdc_restore_reconcile.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:infra/cdc/generic_contract.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc/generic_kafka.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc/generic_runtime.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc/generic_storage.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/backup.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/config.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/model.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/store.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "infra/cdc_control/README.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:infra/cdc_control/reconcile.py"
     },
     {
       "asset_id": "file:infra/cdc_control/store.py",
@@ -17750,6 +17925,10 @@
       "review_status": "needs-review",
       "entrypoints": [],
       "auto_called_by": [
+        {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
+          "mechanism": "python-import"
+        },
         {
           "asset_id": "file:native/cdc.py",
           "mechanism": "python-import"
@@ -21044,11 +21223,19 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:infra/cdc/generic_storage.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:infra/cdc_control/config.py",
           "mechanism": "python-import"
         },
         {
           "asset_id": "file:infra/cdc_control/model.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
           "mechanism": "python-import"
         },
         {
@@ -34447,6 +34634,87 @@
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
       "source_ref": "tracked:tests/test_cdc_operator_config.py"
+    },
+    {
+      "asset_id": "file:tests/test_cdc_restore_reconcile.py",
+      "path": "tests/test_cdc_restore_reconcile.py",
+      "display_name": "test_cdc_restore_reconcile.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:infra/cdc/generic_contract.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc/generic_kafka.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc/generic_storage.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/__init__.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/backup.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/config.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/model.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/test_cdc_restore_reconcile.py"
     },
     {
       "asset_id": "file:tests/test_cdc_selection_update.py",

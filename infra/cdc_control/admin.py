@@ -390,6 +390,9 @@ def activate_logins(
     diagnostics_connection: _Connection | None = None,
     migrator_only: bool = False,
     occupied_subnets: tuple[str, ...] = (),
+    restored_target_connection: Callable[[], Any] | None = None,
+    restore_proof: Any = None,
+    write_restore_proof: Callable[[Any], None] | None = None,
 ) -> None:
     """検証用ロールで稼働中HBAを証明後、実用ロールだけ開放する。"""
     _check_diagnostics_network(names, occupied_subnets)
@@ -402,7 +405,41 @@ def activate_logins(
     verify_hba(conn, names)
     stamp, server = _reload_stamp(conn), _server(conn)
     probe = _probe_role(names)
-    enabled = (names.migrator,) if migrator_only else names.roles
+    if any(
+        x is not None
+        for x in (
+            restored_target_connection,
+            restore_proof,
+            write_restore_proof,
+        )
+    ) and not all(
+        x is not None
+        for x in (
+            restored_target_connection,
+            restore_proof,
+            write_restore_proof,
+        )
+    ):
+        raise ControlError("CONTROL_RESTORE_PROOF_UNVERIFIED")
+    if restored_target_connection is not None:
+        from infra.cdc_control.reconcile import (
+            CompletedRestore,
+            readonly,
+            restored_boundary,
+        )
+
+        if not isinstance(restore_proof, CompletedRestore):
+            raise ControlError("CONTROL_RESTORE_PROOF_UNVERIFIED")
+
+        if migrator_only or names.diagnostics_subnet:
+            raise ControlError("CONTROL_RESTORED_BOUNDARY_UNVERIFIED")
+        with restored_target_connection() as target, readonly(target):
+            if _server(target) != server:
+                raise ControlError("CONTROL_RESTORED_BOUNDARY_UNVERIFIED")
+            restored_boundary(target, restore_proof, reader=False, names=names)
+        enabled = (names.reader,)
+    else:
+        enabled = (names.migrator,) if migrator_only else names.roles
     if (
         set(role_passwords) != set(enabled)
         or any(
@@ -454,6 +491,16 @@ def activate_logins(
         with conn.transaction():
             for role in enabled:
                 _set_role_login(conn, role, True, windows[role][1])
+        if restored_target_connection is not None:
+            with (
+                probe_connection(
+                    names.database, names.reader, role_passwords[names.reader]
+                ) as reader,
+                readonly(reader),
+            ):
+                restored_boundary(
+                    reader, restore_proof, reader=True, names=names
+                )
         for role in enabled:
             password = role_passwords[role]
             _probe_accept(
@@ -504,6 +551,9 @@ def activate_logins(
         verify_hba(conn, names)
         if stamp != _reload_stamp(conn):
             raise ControlError("CONTROL_HBA_RELOADED_DURING_PROBE")
+        if write_restore_proof is not None:
+            # 強制終了やCOMMIT応答喪失でも、先に検査済み証跡が残る。
+            write_restore_proof(restore_proof)
         with conn.transaction():
             for role in enabled:
                 original, staged = windows[role]
@@ -511,14 +561,26 @@ def activate_logins(
                     "SELECT clock_timestamp()<%s::timestamptz", (staged,)
                 ).fetchone() != (True,):
                     raise ControlError("CONTROL_HBA_PROBE_WINDOW_EXPIRED")
-                _set_role_login(conn, role, True, original)
+                expiry = original
+                if restore_proof is not None:
+                    expiry = conn.execute(
+                        "SELECT least(%s::timestamptz,clock_timestamp() "
+                        "+ interval '15 minutes')::text",
+                        (original,),
+                    ).fetchone()[0]
+                _set_role_login(conn, role, True, expiry)
     except BaseException as exc:
         try:
             with conn.transaction():
                 for role in enabled:
                     _set_role_login(conn, role, False, windows[role][0])
         except BaseException:
-            raise ControlError("CONTROL_HBA_ROLLBACK_UNVERIFIED") from None
+            code = (
+                "CONTROL_RESTORE_READER_OUTCOME_UNVERIFIED"
+                if restore_proof is not None
+                else "CONTROL_HBA_ROLLBACK_UNVERIFIED"
+            )
+            raise ControlError(code) from None
         if not isinstance(exc, Exception):
             raise
         if isinstance(exc, ControlError):
@@ -588,7 +650,13 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("render-hba", "bootstrap", "activate-logins", "migrate"),
+        choices=(
+            "render-hba",
+            "bootstrap",
+            "activate-logins",
+            "activate-restore-reader",
+            "migrate",
+        ),
     )
     defaults = ControlNames()
     for name in ("database", "migrator", "app", "reader"):
@@ -598,6 +666,18 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--diagnostics-host")
     parser.add_argument("--reserved-subnet", action="append", default=[])
     parser.add_argument("--restore-target", action="store_true")
+    parser.add_argument("--restore-archive", type=Path)
+    parser.add_argument("--restore-receipt", type=Path)
+    parser.add_argument("--restore-target-proof", type=Path)
+    parser.add_argument(
+        "--restore-completed-proof",
+        type=Path,
+        help=(
+            "私有完了証跡を先に保存。完全一致する既存証跡のみ再利用可。"
+            "復元readerの新規接続は最大15分。再試行はNOLOGIN確認後。"
+        ),
+    )
+    parser.add_argument("--confirm-archive-sha256")
     parser.add_argument("--migrator-only", action="store_true")
     parser.add_argument("--port", type=int, default=5432)
     parser.add_argument("--maintenance-database", default="postgres")
@@ -611,6 +691,21 @@ def main() -> int:
     """管理操作を明示選択し、生のドライバエラーは出さない。"""
     args = _parser().parse_args()
     try:
+        restored_arguments = (
+            args.restore_archive,
+            args.restore_receipt,
+            args.restore_target_proof,
+            args.restore_completed_proof,
+            args.confirm_archive_sha256,
+        )
+        if (
+            args.action == "activate-restore-reader"
+            and not all(restored_arguments)
+        ) or (
+            args.action != "activate-restore-reader"
+            and any(restored_arguments)
+        ):
+            raise ControlError("CONTROL_RESTORE_PROOF_UNVERIFIED")
         names = ControlNames(
             args.database, args.migrator, args.app, args.reader
         )
@@ -631,7 +726,11 @@ def main() -> int:
             or (args.sslmode == "verify-full" and not args.sslrootcert)
         ):
             raise ControlError("CONTROL_ADMIN_SSL_MODE_REQUIRED")
-        privileged = args.action in ("bootstrap", "activate-logins")
+        privileged = args.action in (
+            "bootstrap",
+            "activate-logins",
+            "activate-restore-reader",
+        )
         if privileged and (
             not args.maintenance_role
             or args.maintenance_role in names.roles
@@ -664,7 +763,12 @@ def main() -> int:
                     restore_target=args.restore_target,
                     occupied_subnets=tuple(args.reserved_subnet),
                 )
-            elif args.action == "activate-logins":
+            elif args.action in ("activate-logins", "activate-restore-reader"):
+                restore_reader = args.action == "activate-restore-reader"
+                if restore_reader and (
+                    args.migrator_only or args.diagnostics_host
+                ):
+                    raise ControlError("CONTROL_RESTORED_BOUNDARY_UNVERIFIED")
                 if bool(args.diagnostics_host) != bool(
                     names.diagnostics_subnet
                 ):
@@ -692,9 +796,43 @@ def main() -> int:
 
                     return connect
 
-                roles = (
-                    (names.migrator,) if args.migrator_only else names.roles
-                )
+                proof = None
+                publish = None
+                if restore_reader:
+                    from infra.cdc_control.backup import (
+                        BackupReceipt,
+                        RestoreTarget,
+                    )
+                    from infra.cdc_control.backup_cli import _read
+                    from infra.cdc_control.reconcile import (
+                        approved_restore,
+                        write_completed,
+                    )
+
+                    proof = approved_restore(
+                        names,
+                        args.restore_archive,
+                        _read(args.restore_receipt, BackupReceipt),
+                        _read(args.restore_target_proof, RestoreTarget),
+                        args.confirm_archive_sha256,
+                    )
+
+                    def publish(value):
+                        write_completed(args.restore_completed_proof, value)
+
+                    roles = (names.reader,)
+                else:
+                    roles = (
+                        (names.migrator,)
+                        if args.migrator_only
+                        else names.roles
+                    )
+
+                def restored_connection():
+                    return psycopg.connect(
+                        **{**params, "dbname": names.database}
+                    )
+
                 passwords = {
                     role: getpass.getpass(f"{role} の準備済みパスワード: ")
                     for role in roles
@@ -711,10 +849,18 @@ def main() -> int:
                     ),
                     migrator_only=args.migrator_only,
                     occupied_subnets=tuple(args.reserved_subnet),
+                    restored_target_connection=(
+                        restored_connection if restore_reader else None
+                    ),
+                    restore_proof=proof,
+                    write_restore_proof=publish,
                 )
             else:
                 apply_migration(conn, names)
-        print("CDC制御DBの処理が完了しました。")
+        if args.action == "activate-restore-reader":
+            print("CONTROL_RESTORE_READER_WINDOW_READY_MAX_15_MINUTES")
+        else:
+            print("CDC制御DBの処理が完了しました。")
         return 0
     except KeyboardInterrupt:
         print("CONTROL_ADMIN_INTERRUPTED")

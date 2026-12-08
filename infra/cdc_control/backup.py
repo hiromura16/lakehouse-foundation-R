@@ -26,7 +26,103 @@ _TABLES = (
     "cdc_replay_runs",
 )
 _SCHEMA = "cdc_control"
-_FORMAT = "foundation-r-cdc-control-copy-v1"
+_LEGACY_FORMAT = "foundation-r-cdc-control-copy-v1"
+_FORMAT = "foundation-r-cdc-control-copy-v2"
+_ORDER = {
+    "schema_migrations": "version",
+    "cdc_sources": 'source_id COLLATE "C"',
+    "cdc_partition_checkpoints": 'source_id COLLATE "C",partition',
+    "cdc_ingest_batches": 'batch_id COLLATE "C"',
+    "cdc_source_blocks": 'source_id COLLATE "C"',
+    "cdc_failures": "failure_id",
+    "cdc_replay_runs": 'replay_id COLLATE "C"',
+}
+_WIRE_COLUMNS = {
+    "schema_migrations": (
+        ("version", "int4"),
+        ("checksum", "text"),
+        ("applied_at", "timestamptz"),
+    ),
+    "cdc_sources": (
+        ("source_id", "text"),
+        ("logical_server", "text"),
+        ("source_database", "text"),
+        ("source_schema", "text"),
+        ("source_table", "text"),
+        ("topic", "text"),
+        ("cluster_id", "text"),
+        ("topic_id", "text"),
+        ("primary_key", "_text"),
+        ("current_state", "bool"),
+        ("capture_generation", "text"),
+        ("schema_fingerprint", "text"),
+        ("schema_contract", "jsonb"),
+        ("status", "text"),
+        ("updated_at", "timestamptz"),
+    ),
+    "cdc_partition_checkpoints": (
+        ("source_id", "text"),
+        ("partition", "int4"),
+        ("cluster_id", "text"),
+        ("topic_id", "text"),
+        ("applied_offset", "int8"),
+        ("last_lsn", "text"),
+        ("raw_table_uuid", "uuid"),
+        ("raw_snapshot_id", "int8"),
+        ("bronze_table_uuid", "uuid"),
+        ("bronze_snapshot_id", "int8"),
+        ("generation", "int8"),
+        ("schema_fingerprint", "text"),
+        ("schema_contract", "jsonb"),
+        ("updated_at", "timestamptz"),
+    ),
+    "cdc_ingest_batches": (
+        ("batch_id", "text"),
+        ("source_id", "text"),
+        ("partition", "int4"),
+        ("generation", "int8"),
+        ("first_offset", "int8"),
+        ("last_offset", "int8"),
+        ("phase", "text"),
+        ("raw_table_uuid", "uuid"),
+        ("raw_snapshot_id", "int8"),
+        ("bronze_table_uuid", "uuid"),
+        ("bronze_snapshot_id", "int8"),
+        ("created_at", "timestamptz"),
+        ("updated_at", "timestamptz"),
+    ),
+    "cdc_source_blocks": (
+        ("source_id", "text"),
+        ("partition", "int4"),
+        ("generation", "int8"),
+        ("reason_code", "text"),
+        ("blocked_at", "timestamptz"),
+        ("resolved_at", "timestamptz"),
+    ),
+    "cdc_failures": (
+        ("failure_id", "int8"),
+        ("batch_id", "text"),
+        ("phase", "text"),
+        ("generation", "int8"),
+        ("reason_code", "text"),
+        ("retryable", "bool"),
+        ("occurred_at", "timestamptz"),
+        ("resolved_at", "timestamptz"),
+    ),
+    "cdc_replay_runs": (
+        ("replay_id", "text"),
+        ("source_id", "text"),
+        ("partition", "int4"),
+        ("generation", "int8"),
+        ("first_offset", "int8"),
+        ("last_offset", "int8"),
+        ("pending_batch_id", "text"),
+        ("status", "text"),
+        ("reason_code", "text"),
+        ("started_at", "timestamptz"),
+        ("finished_at", "timestamptz"),
+    ),
+}
 _MAX_ARCHIVE = 512 * 1024 * 1024
 _MAX_META = 16384
 _BLOCK = 128 * 1024
@@ -170,6 +266,42 @@ def _manifest(identity: RestoreTarget, migration: tuple[int, str]) -> dict:
     }
 
 
+def _canonical_copy(name):
+    """照合可能な固定順でbinary COPYの原本を得る。"""
+    cols = [column for column, _ in _WIRE_COLUMNS[name]]
+    if name == "schema_migrations":
+        # 移行履歴自体はCOPY FROMせず、復元先で別の時刻に適用される。
+        cols.remove("applied_at")
+    projection = ",".join(cols)
+    return (
+        f"COPY (SELECT {projection} FROM cdc_control.{name} "
+        f"ORDER BY {_ORDER[name]}) TO STDOUT (FORMAT BINARY)"
+    )
+
+
+def _verify_wire_schema(conn):
+    """空表も列名・順序・PG組込み型が固定契約から外れないか検査する。"""
+    rows = conn.execute(
+        "SELECT c.relname,a.attname,tn.nspname,t.typname "
+        "FROM pg_catalog.pg_class c "
+        "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace "
+        "JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid "
+        "JOIN pg_catalog.pg_type t ON t.oid=a.atttypid "
+        "JOIN pg_catalog.pg_namespace tn ON tn.oid=t.typnamespace "
+        "WHERE n.nspname='cdc_control' AND c.relkind='r' "
+        "AND c.relname=ANY(%s) AND a.attnum>0 AND NOT a.attisdropped "
+        'ORDER BY c.relname COLLATE "C",a.attnum',
+        (list(_TABLES),),
+    ).fetchall()
+    expected = [
+        (name, column, "pg_catalog", kind)
+        for name in sorted(_WIRE_COLUMNS)
+        for column, kind in _WIRE_COLUMNS[name]
+    ]
+    if rows != expected:
+        raise ControlError("CONTROL_RESTORE_SCHEMA_MISMATCH")
+
+
 def _do_backup(
     conn: Any,
     names: ControlNames,
@@ -186,6 +318,7 @@ def _do_backup(
             names.reader,
         ):
             raise ControlError("CONTROL_BACKUP_WRONG_TARGET")
+        _verify_wire_schema(conn)
         migration, counts = _migration(conn), _counts(conn)
         manifest = _manifest(identity, migration)
         items = {}
@@ -197,10 +330,7 @@ def _do_backup(
                     digest = hashlib.sha256()
                     with (
                         package.open(name + ".copy", "w") as entry,
-                        cur.copy(
-                            f"COPY cdc_control.{name} TO STDOUT "
-                            "(FORMAT BINARY)"
-                        ) as source,
+                        cur.copy(_canonical_copy(name)) as source,
                     ):
                         for chunk in source:
                             size += len(chunk)
@@ -265,7 +395,9 @@ def backup(conn: Any, names: ControlNames, target: Path) -> BackupReceipt:
         raise ControlError("CONTROL_LOGICAL_BACKUP_FAILED") from None
 
 
-def _read_manifest(package: zipfile.ZipFile, receipt: BackupReceipt) -> dict:
+def _read_manifest(
+    package: zipfile.ZipFile, receipt: BackupReceipt, *, canonical=False
+) -> dict:
     names = ["manifest.json", *(name + ".copy" for name in _TABLES)]
     if sorted(package.namelist()) != sorted(names):
         raise ControlError("CONTROL_ARCHIVE_SCOPE")
@@ -287,6 +419,12 @@ def _read_manifest(package: zipfile.ZipFile, receipt: BackupReceipt) -> dict:
         0,
     )
     expected = _manifest(origin, receipt.migration)
+    if (
+        not canonical
+        and isinstance(manifest, dict)
+        and manifest.get("format") == _LEGACY_FORMAT
+    ):
+        expected["format"] = _LEGACY_FORMAT
     if (
         not isinstance(manifest, dict)
         or set(manifest) != {*expected, "tables"}

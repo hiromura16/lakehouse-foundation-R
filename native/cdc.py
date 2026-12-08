@@ -13,6 +13,7 @@ from scripts.cdc_topic_layout import data_topic_name, topic_layout
 SETTINGS = Path("/run/cdc/settings.json")
 TABLES = Path("/run/cdc/cdc-tables.json")
 REPLAY = Path("/run/cdc/replay.json")
+RESTORE_PROOF = Path("/run/cdc/restore-completed.json")
 KAFKA_KEYS = {
     "bootstrap.servers",
     "security.protocol",
@@ -59,6 +60,11 @@ PUBLIC_CODES = frozenset(
         "CHECKPOINT_RECEIPTS_UNVERIFIED",
         "CONTROL_ADMIN_SSL_MODE_REQUIRED",
         "CONTROL_ADMIN_TERMINAL_REQUIRED",
+        "CONTROL_RESTORED_BOUNDARY_UNVERIFIED",
+        "CONTROL_RESTORED_EVIDENCE_CHANGED",
+        "CONTROL_RESTORED_PENDING_BATCH",
+        "CONTROL_RESTORE_PROOF_UNVERIFIED",
+        "CONTROL_RESTORED_SCOPE_UNVERIFIED",
         "CONTROL_ARCHIVE_INVALID",
         "CONTROL_ARCHIVE_PATH_INVALID",
         "CONTROL_ARCHIVE_SCOPE",
@@ -444,6 +450,31 @@ def run_replay(sources, control, namespace):
     )
 
 
+def run_reconciliation(sources, kafka, group_id, control_settings, namespace):
+    """隔離復元に対する読取り確認。元のconsumerやDBを書き替えない。"""
+    from infra.cdc.generic_storage import IcebergHistory
+    from infra.cdc_control.reconcile import (
+        inspection_broker,
+        read_completed,
+        reconcile,
+    )
+
+    if namespace.startswith("replay_"):
+        raise ValueError("INVALID_ICEBERG_NAMESPACE")
+    proof = read_completed(RESTORE_PROOF)
+    storage = IcebergHistory(open_catalog(), namespace)
+    broker = inspection_broker(kafka, group_id)
+    try:
+        with control_settings.connect() as conn:
+            total = reconcile(conn, proof, sources, storage, broker)
+    finally:
+        broker.close()
+    print(
+        json.dumps({"event": "cdc.restore_reconciled", "partitions": total}),
+        flush=True,
+    )
+
+
 def main(command="consume"):
     """合成・本運用とも同じ入口で、許可した資源だけを起動する。"""
     from infra.cdc_control.config import ControlSettings
@@ -459,6 +490,11 @@ def main(command="consume"):
     namespace = source["iceberg_namespace"]
     if command == "replay":
         run_replay(sources, control_store, namespace)
+        return
+    if command == "reconcile-restored":
+        run_reconciliation(
+            sources, kafka, source["group_id"], control_settings, namespace
+        )
         return
     if command != "consume":
         raise ValueError("CDC_COMMAND_INVALID")
@@ -480,7 +516,7 @@ def main(command="consume"):
 def cli(args):
     """CLIの停止理由を、固定コードだけのJSONで返す。"""
     try:
-        if args not in ([], ["replay"]):
+        if args not in ([], ["replay"], ["reconcile-restored"]):
             raise ValueError("CDC_COMMAND_INVALID")
         main(args[0] if args else "consume")
     except Exception as error:
