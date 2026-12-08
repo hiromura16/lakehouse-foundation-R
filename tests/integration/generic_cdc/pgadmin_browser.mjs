@@ -80,7 +80,7 @@ try {
   phase = "reader-server-group";
   await expand("Synthetic CDC Sources", "Synthetic CDC Reader");
   console.log("GENERIC_CDC_PGADMIN_BROWSER_SERVER_TREE_READY");
-  phase = "reader-server-connect";
+  phase = "reader-server-connect-precheck";
   const readerName = "Synthetic CDC Reader";
   const readerRole = "foundation_r_cdc_control_reader";
   const reader = treeText(readerName);
@@ -94,7 +94,35 @@ try {
   // An already open target has no password dialog and must never read a secret.
   const databases = treeText("Databases");
   if (!(await opened(readerName).isVisible() && await databases.isVisible())) {
-    await reader.dblclick({ timeout: 10_000 });
+    phase = "reader-server-connect-action";
+    try {
+      await reader.dblclick({ timeout: 10_000 });
+    } catch (error) {
+      let reason = "ACTION_UNDETERMINED";
+      // 固定版の既知ダイアログだけを探し、本文・DOM・例外は出力しない。
+      const master = page.getByRole("dialog").filter({
+        has: page.getByText("Set Master Password", { exact: true }),
+      });
+      const detail = typeof error?.message === "string" ? error.message : "";
+      if (!page.isClosed() &&
+          await master.isVisible().catch(() => false)) {
+        reason = "MASTER_PASSWORD_DIALOG";
+      } else if (page.isClosed()) {
+        reason = "BROWSER_PAGE_CLOSED";
+      } else if (/intercepts pointer events/i.test(detail)) {
+        reason = "POINTER_INTERCEPTED";
+      } else if (/element is not stable/i.test(detail)) {
+        reason = "TREE_NODE_NOT_STABLE";
+      } else if (/element was detached|element is not attached/i.test(detail)) {
+        reason = "TREE_NODE_DETACHED";
+      } else if (/element is not visible/i.test(detail)) {
+        reason = "TREE_NODE_NOT_VISIBLE";
+      } else if (error?.name === "TimeoutError") {
+        reason = "ACTION_TIMEOUT";
+      }
+      console.error("GENERIC_CDC_PGADMIN_BROWSER_CONNECT_ACTION=" + reason);
+      throw new Error("FIXTURE_PGADMIN_READER_CONNECT_ACTION_FAILED");
+    }
     phase = "reader-connect-outcome";
     await Promise.any([
       dialog.waitFor({ state: "visible", timeout: 20_000 }),
