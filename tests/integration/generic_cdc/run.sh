@@ -81,16 +81,29 @@ safe_snapshot_state() {
         fi
     done
 }
+safe_native_status() {
+    # 最後の合成Consumerのログだけを非公開領域に収める。生ログは送らない。
+    timeout 8 "${compose[@]}" logs --no-color --no-log-prefix --tail 120 native-cdc \
+        > "$stage/native-status.log" 2>&1 || :
+    PYTHONPATH="$root" python3 "$suite/initial_status.py" native \
+        < "$stage/native-status.log" >&2
+}
 cleanup() {
     local rc=$?
     trap - EXIT
+    if [[ -n "${snapshot_pid:-}" ]]; then
+        kill "$snapshot_pid" >/dev/null 2>&1 || :
+        wait "$snapshot_pid" || :
+    fi
     if [[ -n "${edge_pid:-}" ]]; then
         kill "$edge_pid" >/dev/null 2>&1 || :
         wait "$edge_pid" || :
     fi
     if [[ $started -eq 1 ]]; then
         if ((rc)); then
-            case "$phase" in initial-*) safe_snapshot_state ;; esac
+            case "$phase" in
+                initial-*) safe_snapshot_state || :; safe_native_status || : ;;
+            esac
         fi
         if [[ -v 'diagnostics[0]' ]]; then
             "${diagnostics[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || rc=1
@@ -206,6 +219,32 @@ readback() {
         --isolated-network --namespace "$ns" --logical-server "$prefix" \
         "$@" < "$evidence"
 }
+check_native_live() {
+    local container state
+    container=$(timeout 5 "${compose[@]}" ps --all --quiet native-cdc 2>/dev/null) || return 1
+    [[ "$container" =~ ^[a-f0-9]{12,64}$ ]] || return 1
+    state=$(timeout 5 docker --context default inspect --format '{{.State.Status}} {{.RestartCount}}' "$container" 2>/dev/null) || return 1
+    # Dockerの自動再起動で最初の停止を隠さない。
+    [[ "$state" == 'running 0' ]]
+}
+read_initial_checked() {
+    local result=0
+    check_native_live || return 1
+    readback "$1" /dev/null &
+    snapshot_pid=$!
+    while kill -0 "$snapshot_pid" >/dev/null 2>&1; do
+        if ! check_native_live; then
+            printf 'GENERIC_CDC_NATIVE_LIVENESS=STOPPED_RESTARTED_OR_UNVERIFIED\n' >&2
+            # EXIT trapで読取probeの終了と診断を行う。
+            return 1
+        fi
+        sleep 2
+    done
+    wait "$snapshot_pid" || result=$?
+    snapshot_pid=''
+    if ((result)); then return "$result"; fi
+    check_native_live
+}
 phase=services
 started=1
 "${compose[@]}" up -d --build catalog-db catalog storage generic-sqlserver     generic-broker lakehouse trino-generic-cdc > "$stage/start.log" 2>&1
@@ -242,9 +281,9 @@ printf 'GENERIC_CDC_INITIAL_PASS=kafka-snapshot-offsets\n'
 phase="initial-consumer-start"
 "${compose[@]}" up -d --wait --wait-timeout 150 native-cdc > "$stage/native-cdc.log" 2>&1
 phase="initial-trino-ready"
-readback ready /dev/null
+read_initial_checked ready
 phase="initial-trino-snapshot"
-readback snapshot /dev/null
+read_initial_checked snapshot
 phase=stream
 sql < "$suite/20-stream.sql" >/dev/null 2>&1
 readback stream /dev/null

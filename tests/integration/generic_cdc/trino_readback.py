@@ -42,6 +42,10 @@ _INTERNAL_PORT = 8080
 _INTERNAL_ENDPOINT = f"http://{_INTERNAL_HOST}:{_INTERNAL_PORT}"
 
 
+class MissingIceberg(ReadbackError):
+    """明示されたIceberg名前空間・表がまだ見えない。"""
+
+
 def checked_origin(
     url: str, *, isolated_network: bool = False
 ) -> tuple[str, int]:
@@ -129,6 +133,13 @@ class Trino:
             reply = json.loads(body)
             if "error" in reply:
                 details = reply["error"]
+                if isinstance(details, dict) and details.get("errorName") in (
+                    "TABLE_NOT_FOUND",
+                    "SCHEMA_NOT_FOUND",
+                ):
+                    raise MissingIceberg(
+                        "Trinoに対象Iceberg表がまだありません"
+                    )
                 code = (
                     details.get("errorCode")
                     if isinstance(details, dict)
@@ -161,6 +172,8 @@ def wait_for(
             if trino.query(sql, deadline=deadline) == expected:
                 return
             outcome = "ROWS_NOT_YET_EXPECTED"
+        except MissingIceberg:
+            outcome = "ICEBERG_TABLE_OR_SCHEMA_NOT_FOUND"
         except ReadbackError:
             outcome = "SQL_OR_PROTOCOL"
         except (URLError, TimeoutError):

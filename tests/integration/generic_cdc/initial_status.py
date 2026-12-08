@@ -72,14 +72,56 @@ def exact_offset(text: str, topic: str, count: int) -> bool:
     return count in (1, 2) and text == f"{topic}:0:{count}\n"
 
 
+def native_summary(text: str) -> list[str]:
+    """実装と同じ固定コード・位相だけを通し、行そのものは出さない。"""
+    from native.cdc import BATCH_PHASES, PUBLIC_CODES
+
+    result = []
+    for line in text.splitlines():
+        if not line.startswith("{") or len(line) > 1024:
+            continue
+        try:
+            row = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(row, dict):
+            continue
+        event = row.get("event")
+        code = row.get("code")
+        if not isinstance(code, str) or code not in PUBLIC_CODES:
+            continue
+        if event == "cdc.runtime_stopped" and set(row) == {"event", "code"}:
+            result.append(f"runtime-stopped code={code}")
+        elif event == "cdc.batch_stopped" and set(row) == {
+            "event",
+            "code",
+            "stage",
+        }:
+            stage = row["stage"]
+            if isinstance(stage, str) and stage in BATCH_PHASES:
+                result.append(f"batch-stopped code={code} stage={stage}")
+    return list(dict.fromkeys(result))[-8:] or ["NO_APPROVED_STOP_EVENT"]
+
+
 def main() -> int:
     """探針は閉じた語彙だけを出力し、不合格時は非ゼロを返す。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("put", "connect", "offset"))
+    parser.add_argument(
+        "stage", choices=("put", "connect", "offset", "native")
+    )
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--topic")
     parser.add_argument("--count", type=int)
     args = parser.parse_args()
+    if args.stage == "native":
+        text = sys.stdin.read(262145)
+        for event in (
+            native_summary(text)
+            if len(text) <= 262144
+            else ("LOG_INPUT_TOO_LARGE",)
+        ):
+            print(f"GENERIC_CDC_NATIVE_STATUS {event}")
+        return 0
     raw = sys.stdin.read(65537)
     if len(raw) > 65536:
         return 1
