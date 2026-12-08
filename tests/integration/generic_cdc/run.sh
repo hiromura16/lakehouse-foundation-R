@@ -763,10 +763,27 @@ phase=isolated-offset-reset-baseline
 initial=$(control_read 0 initial meters)
 [[ "$initial" =~ ^[0-9]+$ && "$initial" -gt 1 ]]
 reset_topic="$prefix.cdc_generic_fixture.fresh.meters"
+reset_group="$prefix-generic-consumer"
+phase=isolated-offset-reset-group-empty
+reset_group_empty() {
+    # --state is read-only. An active group can make --reset-offsets return
+    # zero without applying anything; never retry the mutation.
+    timeout 8 "${compose[@]}" exec -T generic-broker \
+        /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server generic-broker:9092 \
+        --group "$reset_group" --describe --state </dev/null \
+        > "$stage/reset-state.log" 2> "$stage/reset-state.err" || return 1
+    python3 "$suite/initial_status.py" empty-group --group "$reset_group" \
+        < "$stage/reset-state.log"
+}
+retry_for 45 reset_group_empty
+echo 'GENERIC_CDC_KAFKA_RESET_GROUP_EMPTY_VERIFIED'
 phase=isolated-offset-reset-write
-"${compose[@]}" exec -T generic-broker     /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server generic-broker:9092     --group "$prefix-generic-consumer" --topic "$reset_topic:0"     --reset-offsets --to-offset "$((initial-1))" --execute </dev/null     > "$stage/reset.log" 2>&1
+"${compose[@]}" exec -T generic-broker     /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server generic-broker:9092     --group "$reset_group" --topic "$reset_topic:0"     --reset-offsets --to-offset "$((initial-1))" --execute </dev/null     > "$stage/reset.log" 2>&1
 phase=isolated-offset-reset-readback
-control_read "$initial" reset meters
+if ! control_read "$initial" reset meters; then
+    echo 'GENERIC_CDC_KAFKA_RESET_NOT_PROVEN' >&2
+    exit 1
+fi
 phase=isolated-offset-reset-config
 only_table meters
 phase=isolated-offset-reset-native

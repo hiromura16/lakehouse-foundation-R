@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 import sys
 
 _STATES = {
@@ -72,6 +73,30 @@ def exact_offset(text: str, topic: str, count: int) -> bool:
     return count in (1, 2) and text == f"{topic}:0:{count}\n"
 
 
+def empty_group_status(text: str, group: str) -> bool:
+    """Kafka 4.3.2 の非詳細 --describe --state を厳密に判定する。"""
+    if (
+        re.fullmatch(
+            r"foundation-r-cdc-e2e-[0-9]+-[0-9]+-generic-consumer", group
+        )
+        is None
+    ):
+        return False
+    lines = [line.split() for line in text.splitlines() if line.strip()]
+    header = "GROUP COORDINATOR (ID) ASSIGNMENT-STRATEGY STATE #MEMBERS"
+    if len(lines) != 2 or lines[0] != header.split():
+        return False
+    row = lines[1]
+    return (
+        len(row) == 6
+        and row[0] == group
+        and row[1] == "generic-broker:9092"
+        and re.fullmatch(r"\([0-9]+\)", row[2]) is not None
+        and re.fullmatch(r"[-a-zA-Z0-9_]+", row[3]) is not None
+        and row[4:] == ["Empty", "0"]
+    )
+
+
 def native_summary(text: str) -> list[str]:
     """実装と同じ固定コード・位相だけを通し、行そのものは出さない。"""
     from native.cdc import BATCH_PHASES, PUBLIC_CODES
@@ -107,10 +132,11 @@ def main() -> int:
     """探針は閉じた語彙だけを出力し、不合格時は非ゼロを返す。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "stage", choices=("put", "connect", "offset", "native")
+        "stage", choices=("put", "connect", "offset", "native", "empty-group")
     )
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--topic")
+    parser.add_argument("--group", default="")
     parser.add_argument("--count", type=int)
     args = parser.parse_args()
     if args.stage == "native":
@@ -125,6 +151,8 @@ def main() -> int:
     raw = sys.stdin.read(65537)
     if len(raw) > 65536:
         return 1
+    if args.stage == "empty-group":
+        return 0 if empty_group_status(raw, args.group) else 1
     if args.stage == "put":
         print(f"GENERIC_CDC_CONNECT_PUT_REASON={classify(raw)}")
         return 0
