@@ -6,7 +6,6 @@ import os
 import re
 from pathlib import Path
 
-from native import api
 from scripts.cdc_table_config import load_table_config, read_config_bytes
 from scripts.cdc_topic_layout import data_topic_name, topic_layout
 
@@ -148,6 +147,13 @@ def sources_from_config(config, prefix):
     )
 
 
+def open_catalog():
+    """既存カタログ設定を、静的設定検査と分離して読み込む。"""
+    from native import storage
+
+    return storage.catalog()
+
+
 def main():
     """合成・本運用とも同じ入口で、許可した資源だけを起動する。"""
     from infra.cdc.generic_runtime import run
@@ -165,7 +171,7 @@ def main():
         group_id=source["group_id"],
         poll_seconds=source["poll_seconds"],
         batch_size=source["batch_size"],
-        catalog=api.core_module().catalog(),
+        catalog=open_catalog(),
         control=PostgresControlStore(connect=control_settings.connect),
         namespace=source["iceberg_namespace"],
     )
@@ -175,5 +181,14 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as error:
-        api.report_error(error)
+        # 例外の本文・設定値・原本本文をプロセス出力へ流さない。
+        print(
+            json.dumps(
+                {
+                    "event": "cdc.runtime_stopped",
+                    "error_type": type(error).__name__,
+                }
+            ),
+            flush=True,
+        )
         raise SystemExit(1) from None
