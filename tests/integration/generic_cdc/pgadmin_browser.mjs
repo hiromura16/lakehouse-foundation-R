@@ -121,6 +121,31 @@ try {
         reason = "BROWSER_PAGE_CLOSED";
       } else if (/intercepts pointer events/i.test(detail)) {
         reason = "POINTER_INTERCEPTED";
+        // 現在の中心ヒットだけを固定分類する。失敗時の要素と同一とは限らない。
+        // DOM本文、属性、座標、元のPlaywrightエラーは公開しない。
+        const center = await chevron.evaluate((target) => {
+          const box = target.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          const y = box.top + box.height / 2;
+          if (box.width < 1 || box.height < 1 || x < 0 || y < 0 ||
+              x >= innerWidth || y >= innerHeight) return "OUT_OF_VIEW";
+          const hit = document.elementFromPoint(x, y);
+          if (!hit) return "NO_HIT";
+          if (target === hit || target.contains(hit)) return "TARGET_CLEAR_NOW";
+          if (hit.closest("[role='dialog']")) return "DIALOG_CONTENT";
+          if (hit.closest(".MuiBackdrop-root")) return "MUI_BACKDROP";
+          if (hit.closest(".MuiDialog-root")) return "DIALOG_FRAME";
+          if (hit.closest("[role='menu']")) return "MENU";
+          if (hit.closest("[role='alert']")) return "ALERT";
+          if (hit.closest("#id-object-explorer .file-entry")) {
+            return target.parentElement?.contains(hit) ? "SAME_TREE_ROW" :
+              "OTHER_TREE_ROW";
+          }
+          if (hit.closest("#id-object-explorer")) return "EXPLORER_SURFACE";
+          if (hit.closest("iframe")) return "FRAME";
+          return "OTHER_SURFACE";
+        }, null, { timeout: 1_500 }).catch(() => "UNAVAILABLE");
+        console.error("GENERIC_CDC_PGADMIN_BROWSER_CENTER=" + center);
       } else if (/element is not stable/i.test(detail)) {
         reason = "TREE_NODE_NOT_STABLE";
       } else if (/element was detached|element is not attached/i.test(detail)) {
