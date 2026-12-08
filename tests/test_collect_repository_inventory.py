@@ -53,7 +53,8 @@ def setup_repo(tmp_path):
         repo,
         "docs.txt",
         "https://github.com/sample-id/sample-repo/blob/main/x\n"
-        "https://registry.corp.invalid/private?credential=synthetic-123#private\n"
+        "https://registry.corp.invalid/private?"
+        "credential=synthetic-123#private\n"
         "https://docs.python.org/3/?tracking=synthetic-456#private\n",
     )
     put(
