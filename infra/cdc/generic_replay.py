@@ -161,6 +161,7 @@ def replay_history(*, source, request, control, catalog, live_namespace):
                 request.first_offset,
                 request.last_offset,
                 guard,
+                reference=cp.raw,
             )
             original = BrokerPartition(
                 request.cluster_id,
@@ -178,6 +179,7 @@ def replay_history(*, source, request, control, catalog, live_namespace):
                 "raw",
                 [item.raw_row(source.source_id) for item in deliveries],
                 guard,
+                reference=cp.raw,
             )
             bronze, quarantine, lsn, _, _ = _event_rows(
                 source, deliveries, None, None

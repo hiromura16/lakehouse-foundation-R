@@ -326,10 +326,15 @@ class _Control:
         self.schema_update = kwargs.get("schema_update")
 
     def block_source(self, _source, _partition, _generation, code):
+        if self.state.status != "active":
+            raise BoundaryError("CONTROL_SOURCE_NOT_ACTIVE")
+        self.state.status = "blocked"
         self.trace.append(code)
 
     def record_failure(self, _batch, _generation, phase, code, retryable):
         self.retryable = (phase, code, retryable)
+        if not retryable:
+            self.state.status = "blocked"
 
     def begin_replay(self, *_args, pending_batch_id=None):
         self.trace.append(("replay_begin", pending_batch_id))
@@ -357,11 +362,13 @@ class _Storage:
     def verify(self, _kind, _saved, _guard):
         return None
 
-    def assert_present(self, kind, rows, _guard):
+    def assert_present(self, kind, rows, _guard, *, reference=None):
         if self.data.get(kind) != rows:
             raise BoundaryError("ICEBERG_EVENTS_MISSING")
 
-    def replay_deliveries(self, _topic_id, _part, _first, _last, _guard):
+    def replay_deliveries(
+        self, _topic_id, _part, _first, _last, _guard, *, reference=None
+    ):
         return self.replay
 
     def verify_lsn(self, _broker, _offset, lsn, _guard):
@@ -567,6 +574,33 @@ class TestRuntime(unittest.TestCase):
                     SOURCE, replace(_delivery(), capture_headers=records)
                 )
 
+    def test_recovery_journal_does_not_complete_before_downstream(self):
+        self.storage.error = "bronze"
+        with self.assertRaisesRegex(BoundaryError, "ICEBERG_COMMIT"):
+            self.worker.ingest(("sample", 0), (_delivery(),))
+        self.assertEqual(self.worker.assign(self.kafka.observed), 1)
+        with self.assertRaisesRegex(BoundaryError, "ICEBERG_COMMIT"):
+            self.worker.after_assign()
+        self.assertIn(("replay_begin", 1), self.trace)
+        self.assertIn(
+            ("replay_finish", "ICEBERG_COMMIT_NOT_CONFIRMED"), self.trace
+        )
+        self.assertNotIn(("replay_finish", None), self.trace)
+        self.assertIsNone(self.kafka.observed.committed)
+
+    def test_nonretryable_record_does_not_block_twice_or_replace_error(self):
+        event = replace(_delivery(), capture_headers=())
+        with self.assertRaisesRegex(
+            BoundaryError, "CAPTURE_ATTESTATION_MISSING"
+        ):
+            self.worker.ingest(("sample", 0), (event,))
+        self.assertEqual(self.ctrl.state.status, "blocked")
+        self.assertEqual(
+            self.ctrl.retryable,
+            ("raw_committed", "CAPTURE_ATTESTATION_MISSING", False),
+        )
+        self.assertNotIn("CAPTURE_ATTESTATION_MISSING", self.trace)
+
     def test_old_consumer_generation_cannot_write(self):
         self.ctrl.cp.generation += 1
         with self.assertRaisesRegex(BoundaryError, "STALE_CHECKPOINT"):
@@ -623,6 +657,30 @@ class TestRuntimeBuffer(unittest.TestCase):
         self.assertEqual(
             flushed, [(("sample", 0), (first,)), (("sample", 1), (second,))]
         )
+
+
+class TestSchemaWindows(unittest.TestCase):
+    """同じソースの複数版について、途中の版を飛ばさない。"""
+
+    def test_three_versions_reject_old_version_after_intermediate_change(self):
+        from infra.cdc.generic_storage import _verify_schema_window
+
+        observed = {"v1": (10, 17), "v2": (20, 26), "v3": (30, 34)}
+        _verify_schema_window(observed, "v1", "v3", 15)
+        _verify_schema_window(observed, "v2", "v3", 25)
+        for version, lsn in (("v1", 25), ("v2", 27), ("unknown", 12)):
+            with self.assertRaisesRegex(BoundaryError, "CDC_SCHEMA_ORDER"):
+                _verify_schema_window(observed, version, "v3", lsn)
+
+    def test_overlap_or_unproven_latest_is_not_a_schema_interval(self):
+        from infra.cdc.generic_storage import _verify_schema_window
+
+        with self.assertRaisesRegex(BoundaryError, "CDC_SCHEMA_ORDER"):
+            _verify_schema_window(
+                {"v1": (10, 21), "v2": (20, 25)}, "v1", "v2", 12
+            )
+        with self.assertRaisesRegex(BoundaryError, "CDC_SCHEMA_ORDER"):
+            _verify_schema_window({"v1": (10, 15)}, "v1", "v2", 12)
 
 
 class TestStorageProof(unittest.TestCase):

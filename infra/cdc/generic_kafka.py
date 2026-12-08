@@ -1,5 +1,6 @@
 """Kafka を同一グループ内で読み、実 Topic ID と同期確定を照合する。"""
 
+import logging
 import time
 from dataclasses import dataclass
 
@@ -9,6 +10,9 @@ from infra.cdc.generic_contract import (
     Delivery,
     Position,
 )
+
+_RDKAFKA_LOG = logging.Logger("foundation_r.cdc.suppressed_kafka")
+_RDKAFKA_LOG.disabled = True
 
 
 @dataclass(frozen=True)
@@ -33,10 +37,15 @@ class KafkaDeliveries:
         from confluent_kafka.admin import AdminClient
 
         self._timeout = timeout
-        self._admin = AdminClient(dict(settings))
+        safe_settings = {
+            **settings,
+            "logger": _RDKAFKA_LOG,
+            "log_level": 0,
+        }
+        self._admin = AdminClient(safe_settings)
         self._consumer = Consumer(
             {
-                **settings,
+                **safe_settings,
                 "group.id": group_id,
                 "partition.assignment.strategy": "range",
                 "enable.auto.commit": False,

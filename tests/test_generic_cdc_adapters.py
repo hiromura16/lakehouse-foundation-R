@@ -31,6 +31,7 @@ class TestIcebergWriter(unittest.TestCase):
         self.next_snapshot = self.snapshot
         self.scanned = []
         self.current_rows = []
+        self.snapshot_rows = {}
         self.events = []
         self.schema = arrow_schema("raw")
         self.error_mode = None
@@ -60,13 +61,14 @@ class TestIcebergWriter(unittest.TestCase):
     def _scan(self, *, snapshot_id, row_filter):
         """実 Arrow の結果を返す簡易 snapshot scan。"""
         import pyarrow as pa
-        from pyiceberg.expressions import EqualTo, In
+        from pyiceberg.expressions import And, EqualTo, In
 
-        self.assertIsInstance(row_filter, (EqualTo, In))
+        self.assertIsInstance(row_filter, (And, EqualTo, In))
         self.scanned.append(snapshot_id)
         return SimpleNamespace(
             to_arrow_batch_reader=lambda: pa.Table.from_pylist(
-                self.current_rows, schema=self.schema
+                self.snapshot_rows.get(snapshot_id, self.current_rows),
+                schema=self.schema,
             ).to_reader()
         )
 
@@ -122,6 +124,36 @@ class TestIcebergWriter(unittest.TestCase):
             self.writer.append("raw", [self.row], _Guard())
         self.assertFalse(self.events)
 
+    def test_replay_reads_authorized_snapshot_not_current_delta(self):
+        from infra.cdc.generic_storage import Receipt
+
+        self.snapshot_rows[1] = [self.row]
+        self.current_rows = [dict(self.row, value_bytes=b"other")]
+        self.next_snapshot = SimpleNamespace(
+            snapshot_id=2, parent_snapshot_id=1
+        )
+        reference = Receipt("one", 1)
+        items = self.writer.replay_deliveries(
+            "topic", 0, 0, 0, _Guard(), reference=reference
+        )
+        self.assertEqual(items[0].value, b"y")
+        self.writer.assert_present(
+            "raw", [self.row], _Guard(), reference=reference
+        )
+        self.assertEqual(self.scanned, [1, 1])
+        with self.assertRaisesRegex(
+            BoundaryError, "PINNED_SNAPSHOT_UNAVAILABLE"
+        ):
+            self.writer.replay_deliveries(
+                "topic", 0, 0, 0, _Guard(), reference=Receipt("one", 3)
+            )
+        with self.assertRaisesRegex(
+            BoundaryError, "ICEBERG_TABLE_UUID_CHANGED"
+        ):
+            self.writer.replay_deliveries(
+                "topic", 0, 0, 0, _Guard(), reference=Receipt("other", 1)
+            )
+
     def test_retry_property_disables_parent_replacement(self):
         self.table.properties["commit.retry.num-retries"] = "4"
         with self.assertRaisesRegex(BoundaryError, "SCHEMA_OR_OWNER_MISMATCH"):
@@ -166,6 +198,8 @@ class TestBrokerTypes(unittest.TestCase):
             self.adapter = KafkaDeliveries({}, "cdc-test-group")
             cfg = c.call_args.args[0]
         self.assertIs(cfg["enable.auto.commit"], False)
+        self.assertEqual(cfg["log_level"], 0)
+        self.assertTrue(cfg["logger"].disabled)
         self.assertEqual(cfg["auto.offset.reset"], "error")
 
     def _commit(self, *, offsets, asynchronous):

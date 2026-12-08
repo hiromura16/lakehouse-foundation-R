@@ -63,9 +63,9 @@ class TestOperatorReplay(unittest.TestCase):
         if namespace == "live":
             return SimpleNamespace(
                 verify=lambda *args: self.events.append(("verify", args[0])),
-                replay_deliveries=lambda *_: self.delivery,
-                assert_present=lambda *args: self.events.append(
-                    ("assert", args[0])
+                replay_deliveries=lambda *_, **kw: self._pinned(kw),
+                assert_present=lambda *args, **kw: self.events.append(
+                    ("assert", args[0], kw["reference"])
                 ),
             )
 
@@ -78,6 +78,10 @@ class TestOperatorReplay(unittest.TestCase):
             return Receipt("audit", 3)
 
         return SimpleNamespace(append=append)
+
+    def _pinned(self, kwargs):
+        self.events.append(("read", kwargs["reference"]))
+        return self.delivery
 
     def _run(self, request=None, live="live"):
         with patch("infra.cdc.generic_replay.IcebergHistory", self._history):
@@ -106,7 +110,8 @@ class TestOperatorReplay(unittest.TestCase):
             [
                 ("verify", "raw"),
                 ("begin",),
-                ("assert", "raw"),
+                ("read", self.cp.raw),
+                ("assert", "raw", self.cp.raw),
                 ("append", "bronze"),
                 ("finish", None),
             ]

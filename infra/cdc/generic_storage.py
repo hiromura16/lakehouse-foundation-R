@@ -147,11 +147,41 @@ def _expected(kind, rows):
     return out
 
 
-def _seen(table, expected):
+def _select_snapshot(table, reference):
+    """任意指定の証跡は現在の snapshot で代用しない。"""
+    if reference is None:
+        return table.current_snapshot()
+    if str(table.metadata.table_uuid) != reference.table_uuid:
+        raise BoundaryError("ICEBERG_TABLE_UUID_CHANGED")
+    if reference.snapshot_id is None:
+        return None
+    snapshot = table.snapshot_by_id(reference.snapshot_id)
+    if snapshot is None or snapshot.snapshot_id != reference.snapshot_id:
+        raise BoundaryError("ICEBERG_PINNED_SNAPSHOT_UNAVAILABLE")
+    return snapshot
+
+
+def _verify_schema_window(observed, prior, latest, lsn):
+    """各版の観測区間が重ならず、旧版の範囲内である場合だけ許す。"""
+    if prior == latest or prior not in observed or latest not in observed:
+        raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+    windows = sorted(
+        (bounds[0], bounds[1], version) for version, bounds in observed.items()
+    )
+    if windows[-1][2] != latest or any(
+        newer[0] <= old[1] for old, newer in zip(windows, windows[1:])
+    ):
+        raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+    first, last = observed[prior]
+    if not first <= lsn <= last:
+        raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+
+
+def _seen(table, expected, reference=None):
     """固定した同じ snapshot でのみ重複を調べる。"""
     from pyiceberg.expressions import In
 
-    snapshot = table.current_snapshot()
+    snapshot = _select_snapshot(table, reference)
     if not expected or snapshot is None:
         return set()
     batches = table.scan(
@@ -225,14 +255,14 @@ class IcebergHistory:
         guard.assert_held()
         verify_ancestry(self._load(kind, guard, create=False), saved)
 
-    def assert_present(self, kind, rows, guard):
+    def assert_present(self, kind, rows, guard, *, reference=None):
         """末尾確定済み batch が Iceberg に残っていることを確認する。"""
         guard.assert_held()
         table = self._load(kind, guard, create=False)
         expected = _expected(kind, rows)
-        if _seen(table, expected) != set(expected):
+        if _seen(table, expected, reference) != set(expected):
             raise BoundaryError("ICEBERG_EVENTS_MISSING")
-        return _receipt(table)
+        return _receipt(table) if reference is None else reference
 
     def append(self, kind, rows, guard):
         """再読込と内容照合が成功した場合にだけ保存証跡を返す。
@@ -303,38 +333,42 @@ class IcebergHistory:
         if newest != last_lsn:
             raise BoundaryError("CHECKPOINT_LSN_UNVERIFIED")
 
-    def verify_prior_schema(self, source_id, schema_version, lsn, guard):
-        """別 partition の旧 schema を、切替より前のLSNにだけ許す。"""
-        from pyiceberg.expressions import And, EqualTo
+    def verify_prior_schema(self, source_id, prior, latest, lsn, guard):
+        """旧 schema は、複数版の非重複な観測区間からのみ確認する。"""
+        from pyiceberg.expressions import EqualTo
 
-        if schema_version is None or lsn is None:
+        if prior is None or latest is None or lsn is None:
             raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
         guard.assert_held()
         table = self._load("bronze", guard, create=False)
         ref = table.current_snapshot()
-        earliest = None
+        windows = {}
         if ref is not None:
-            query = And(
-                EqualTo("source_id", source_id),
-                EqualTo("schema_version", schema_version),
-            )
-            rows = table.scan(
+            batches = table.scan(
                 snapshot_id=ref.snapshot_id,
-                row_filter=query,
-                selected_fields=("commit_lsn",),
+                row_filter=EqualTo("source_id", source_id),
+                selected_fields=("schema_version", "commit_lsn"),
             ).to_arrow_batch_reader()
-            for batch in rows:
-                for marker in batch.column(0).to_pylist():
-                    if marker is not None:
-                        earliest = (
-                            marker
-                            if earliest is None
-                            else min(marker, earliest)
-                        )
-        if earliest is None or lsn >= earliest:
-            raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+            for batch in batches:
+                for row in batch.to_pylist():
+                    version, point = row["schema_version"], row["commit_lsn"]
+                    if version is None or point is None:
+                        continue
+                    if not re.fullmatch(
+                        r"[a-f0-9]{64}", version
+                    ) or not re.fullmatch(
+                        r"[0-9a-f]{8}:[0-9a-f]{8}:[0-9a-f]{4}", point
+                    ):
+                        raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+                    low, high = windows.setdefault(version, (point, point))
+                    windows[version] = min(low, point), max(high, point)
+                    if len(windows) > 1024:
+                        raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
+        _verify_schema_window(windows, prior, latest, lsn)
 
-    def replay_deliveries(self, topic_id, partition, first, last, guard):
+    def replay_deliveries(
+        self, topic_id, partition, first, last, guard, *, reference=None
+    ):
         """指定された範囲だけを Raw から厳密に復元する。"""
         import base64
         import json
@@ -362,7 +396,7 @@ class IcebergHistory:
             raise BoundaryError("INVALID_REPLAY_RANGE")
         guard.assert_held()
         table = self._load("raw", guard, create=False)
-        snapshot = table.current_snapshot()
+        snapshot = _select_snapshot(table, reference)
         if snapshot is None:
             raise BoundaryError("RAW_REPLAY_NOT_PROVEN")
         query = And(

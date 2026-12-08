@@ -5,7 +5,6 @@ import logging
 import re
 import secrets
 from collections import defaultdict
-from contextlib import contextmanager
 
 from infra.cdc.generic_contract import (
     MAX_BATCH_BYTES,
@@ -128,7 +127,7 @@ class _HardDeliveryError(BoundaryError):
         self.delivery = delivery
 
 
-def _event_rows(source, deliveries, fields, lsn):
+def _event_rows(source, deliveries, fields, lsn, *, check_schema=None):
     """正しい履歴と隔離原本を分け、受理できる列の進化を検査する。"""
     bronze, quarantine = [], []
     fingerprint = None
@@ -149,6 +148,8 @@ def _event_rows(source, deliveries, fields, lsn):
             if contract is not None:
                 observed = _fields(contract)
                 _check_fields(fields, observed)
+                if check_schema is not None:
+                    check_schema(observed, row["schema_version"], row_lsn)
                 fingerprint = row["schema_version"]
                 fields = observed
             bronze.append(row)
@@ -195,9 +196,12 @@ class Ingestor:
         """元の値を記録せず、修復が必要な状態を制御DBへ記録する。"""
         code = _code(exc)
         if code not in _TRANSIENT:
-            self.control.block_source(
-                source.source_id, broker.partition, generation, code
-            )
+            try:
+                self.control.block_source(
+                    source.source_id, broker.partition, generation, code
+                )
+            except Exception:
+                _LOG.warning("CDC_BLOCK_RECORD_NOT_CONFIRMED")
         return code
 
     @staticmethod
@@ -238,24 +242,28 @@ class Ingestor:
             self.storage.assert_present("quarantine", quarantine, guard)
         self.storage.verify_lsn(broker, cp.offset, cp.last_lsn, guard)
 
-    @contextmanager
-    def _journal_replay(self, source, broker, generation, pending):
-        """承認済み未確定範囲の再生記録を offset 更新から分離する。"""
-        replay_id = secrets.token_hex(32)
-        identity = (replay_id, source.source_id, broker.partition, generation)
+    def _begin_replay(self, source, broker, generation, pending):
+        """承認済み未確定範囲の再生を開始し、受領照合に使う識別子を返す。"""
+        identity = (
+            secrets.token_hex(32),
+            source.source_id,
+            broker.partition,
+            generation,
+        )
         self.control.begin_replay(
             *identity,
             pending.first_offset,
             pending.last_offset,
             pending_batch_id=pending.batch_id,
         )
+        return identity
+
+    def _replay_failed(self, identity, exc):
+        """従属の記録エラーで元の失敗理由を隠さない。"""
         try:
-            yield
-        except Exception as exc:
             self.control.finish_replay(*identity, reason_code=_code(exc))
-            raise
-        else:
-            self.control.finish_replay(*identity)
+        except Exception:
+            _LOG.warning("CDC_REPLAY_FAILURE_RECORD_NOT_CONFIRMED")
 
     def _recover_checkpointed(self, source, broker, cp, pending, guard):
         """コミット応答がない最終 batch だけを原本と照合し回復する。"""
@@ -273,7 +281,8 @@ class Ingestor:
             return
         if _committed(broker) != pending.first_offset:
             raise BoundaryError("KAFKA_CHECKPOINT_DIVERGED")
-        with self._journal_replay(source, broker, cp.generation, pending):
+        identity = self._begin_replay(source, broker, cp.generation, pending)
+        try:
             deliveries = self.storage.replay_deliveries(
                 broker.topic_id,
                 broker.partition,
@@ -293,7 +302,13 @@ class Ingestor:
             self.storage.assert_present("bronze", bronze, guard)
             if quarantine:
                 self.storage.assert_present("quarantine", quarantine, guard)
-        self.recovery[(broker.topic, broker.partition)] = pending.batch_id
+        except Exception as exc:
+            self._replay_failed(identity, exc)
+            raise
+        self.recovery[(broker.topic, broker.partition)] = (
+            pending.batch_id,
+            identity,
+        )
 
     def assign(self, broker):
         """再起動・再割当て時に整合を確認した開始位置を返す。"""
@@ -383,42 +398,56 @@ class Ingestor:
 
     def after_assign(self):
         """Kafkaが割当てを受理してから、照合済みの確認を再送する。"""
-        for key, batch_id in list(self.recovery.items()):
+        for key, (batch_id, identity) in list(self.recovery.items()):
             source, broker, generation = self.owned[key]
             with self.control.writer_lock() as guard:
-                cp = self.control.load_checkpoint(
-                    source.source_id, broker.partition
-                )
-                if cp is None or cp.generation != generation:
-                    raise BoundaryError("STALE_CHECKPOINT_GENERATION")
-                self._iceberg(cp, guard)
-                guard.assert_held()
-                self.broker.commit(
-                    broker, cp.offset + 1, prior=broker.committed
-                )
-                self.control.advance_batch(
-                    batch_id,
-                    generation,
-                    _phase("checkpointed"),
-                    _phase("kafka_committed"),
-                )
+                try:
+                    cp = self.control.load_checkpoint(
+                        source.source_id, broker.partition
+                    )
+                    if cp is None or cp.generation != generation:
+                        raise BoundaryError("STALE_CHECKPOINT_GENERATION")
+                    self._iceberg(cp, guard)
+                    guard.assert_held()
+                    self.broker.commit(
+                        broker, cp.offset + 1, prior=broker.committed
+                    )
+                    self.control.advance_batch(
+                        batch_id,
+                        generation,
+                        _phase("checkpointed"),
+                        _phase("kafka_committed"),
+                    )
+                except Exception as exc:
+                    self._replay_failed(identity, exc)
+                    raise
+                self.control.finish_replay(*identity)
                 del self.recovery[key]
 
         for key, (first, last) in list(self.raw_recovery.items()):
             source, broker, generation = self.owned[key]
-            with self.control.writer_lock() as guard:
-                pending = self.control.load_pending(
-                    source.source_id, broker.partition
-                )
-                if pending is None or (
-                    pending.generation,
-                    pending.first_offset,
-                    pending.last_offset,
-                ) != (generation, first, last):
-                    raise BoundaryError("BATCH_REPLAY_RANGE_MISMATCH")
-                with self._journal_replay(source, broker, generation, pending):
+            identity = None
+            try:
+                with self.control.writer_lock() as guard:
+                    pending = self.control.load_pending(
+                        source.source_id, broker.partition
+                    )
+                    if pending is None or (
+                        pending.generation,
+                        pending.first_offset,
+                        pending.last_offset,
+                    ) != (generation, first, last):
+                        raise BoundaryError("BATCH_REPLAY_RANGE_MISMATCH")
+                    identity = self._begin_replay(
+                        source, broker, generation, pending
+                    )
                     deliveries = self.storage.replay_deliveries(
-                        broker.topic_id, broker.partition, first, last, guard
+                        broker.topic_id,
+                        broker.partition,
+                        first,
+                        last,
+                        guard,
+                        reference=pending.raw,
                     )
                     _range(deliveries, broker, first)
                     self.storage.assert_present(
@@ -428,8 +457,14 @@ class Ingestor:
                             for item in deliveries
                         ],
                         guard,
+                        reference=pending.raw,
                     )
-            self.ingest(key, deliveries)
+                self.ingest(key, deliveries)
+            except Exception as exc:
+                if identity is not None:
+                    self._replay_failed(identity, exc)
+                raise
+            self.control.finish_replay(*identity)
             del self.raw_recovery[key]
 
     def _checkpoint(
@@ -459,9 +494,35 @@ class Ingestor:
             self.storage.verify("raw", raw_proof, guard)
             self.storage.assert_present("raw", raw, guard)
 
+        global_fields = state.schema_contract
+        global_fingerprint = state.schema_fingerprint
+
+        def check_schema(observed, fingerprint, event_lsn):
+            """同じバッチでも列契約ごとに観測区間を照合する。"""
+            nonlocal global_fields, global_fingerprint
+            if global_fields == observed:
+                return
+            try:
+                _check_fields(global_fields, observed)
+            except BoundaryError:
+                _check_fields(observed, global_fields)
+                self.storage.verify_prior_schema(
+                    source.source_id,
+                    fingerprint,
+                    global_fingerprint,
+                    event_lsn,
+                    guard,
+                )
+                return
+            global_fields, global_fingerprint = observed, fingerprint
+
         try:
             bronze, quarantine, lsn, fingerprint, fields = _event_rows(
-                source, deliveries, cp.schema_contract, cp.last_lsn
+                source,
+                deliveries,
+                cp.schema_contract,
+                cp.last_lsn,
+                check_schema=check_schema,
             )
         except _HardDeliveryError as exc:
             self.storage.append(
@@ -478,31 +539,12 @@ class Ingestor:
                 fingerprint,
                 fields,
             )
-        if fingerprint is not None and fields != state.schema_contract:
-            try:
-                _check_fields(state.schema_contract, fields)
-            except BoundaryError as exc:
-                try:
-                    _check_fields(fields, state.schema_contract)
-                    self.storage.verify_prior_schema(
-                        source.source_id, state.schema_fingerprint, lsn, guard
-                    )
-                except BoundaryError:
-                    self.storage.append(
-                        "quarantine",
-                        [
-                            item.quarantine_row(source.source_id, _code(exc))
-                            for item in deliveries
-                        ],
-                        guard,
-                    )
-                    raise exc from None
-            else:
-                kwargs["schema_update"] = (
-                    state.schema_fingerprint,
-                    fingerprint,
-                    fields,
-                )
+        if global_fingerprint != state.schema_fingerprint:
+            kwargs["schema_update"] = (
+                state.schema_fingerprint,
+                global_fingerprint,
+                global_fields,
+            )
 
         if batch.phase in ("polled", "raw_committed"):
             bronze_proof = _proof(self.storage.append("bronze", bronze, guard))
@@ -583,6 +625,7 @@ class Ingestor:
                 )
             except Exception as exc:
                 code = _code(exc)
+                persist_blocked = False
                 if batch is not None:
                     # 保存処理が途中まで成功した場合は、実段階を読み直す。
                     # Kafka 側だけ成功した可能性がある場合も状態を偽らない。
@@ -591,16 +634,20 @@ class Ingestor:
                             source.source_id, broker.partition
                         )
                         if active is not None:
+                            retryable = code in _TRANSIENT or committed
                             self.control.record_failure(
                                 batch.batch_id,
                                 generation,
                                 _phase(active.phase),
                                 code,
-                                code in _TRANSIENT or committed,
+                                retryable,
                             )
+                            # 非再試行の記録で source も停止する。
+                            persist_blocked = not retryable
                     except Exception:
                         pass
-                code = self._block(source, broker, generation, exc)
+                if not persist_blocked:
+                    self._block(source, broker, generation, exc)
                 _LOG.warning("CDC_BATCH_STOP code=%s stage=%s", code, stage)
                 raise BoundaryError(code) from None
 
