@@ -14,9 +14,8 @@ from cdc_namespace_config import LEGACY_NAMESPACE, parse_namespace_config
 
 NAMESPACE_FIXTURE = Path(__file__).with_name("cdc_namespace_fixture.json")
 
-FIRST = base.FIRST
-SECOND = base.SECOND
-TABLES = (FIRST, SECOND)
+TABLES = base.TABLES
+FIRST, SECOND = TABLES
 DISCOVER = "--discover-isolated-db-schema"
 CLI = "--guarded-selection-cli"
 
