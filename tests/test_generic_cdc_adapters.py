@@ -65,9 +65,9 @@ class TestIcebergWriter(unittest.TestCase):
         self.assertIsInstance(row_filter, (EqualTo, In))
         self.scanned.append(snapshot_id)
         return SimpleNamespace(
-            to_arrow=lambda: pa.Table.from_pylist(
+            to_arrow_batch_reader=lambda: pa.Table.from_pylist(
                 self.current_rows, schema=self.schema
-            )
+            ).to_reader()
         )
 
     def _append(self, arrow, *, branch):
@@ -76,10 +76,12 @@ class TestIcebergWriter(unittest.TestCase):
         if self.error_mode == "conflict":
             raise RuntimeError("private text should not be copied")
         self.current_rows.extend(arrow.to_pylist())
+        from pyiceberg.table.snapshots import Operation
+
         self.next_snapshot = SimpleNamespace(
             snapshot_id=2,
             parent_snapshot_id=1,
-            summary=SimpleNamespace(operation="append"),
+            summary=SimpleNamespace(operation=Operation.APPEND),
         )
         if self.error_mode == "lost":
             raise RuntimeError("private text should not be copied")

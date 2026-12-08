@@ -114,7 +114,7 @@ def verify_ancestry(table, saved):
         operation = getattr(
             getattr(cursor, "summary", None), "operation", None
         )
-        if operation != "append":
+        if getattr(operation, "value", operation) != "append":
             raise BoundaryError("ICEBERG_NON_APPEND_DESCENDANT")
         visited.add(cursor.snapshot_id)
         if cursor.parent_snapshot_id is None:
@@ -152,26 +152,23 @@ def _seen(table, expected):
     snapshot = table.current_snapshot()
     if not expected or snapshot is None:
         return set()
-    records = (
-        table.scan(
-            snapshot_id=snapshot.snapshot_id,
-            row_filter=In("event_id", list(expected)),
-        )
-        .to_arrow()
-        .to_pylist()
-    )
+    batches = table.scan(
+        snapshot_id=snapshot.snapshot_id,
+        row_filter=In("event_id", list(expected)),
+    ).to_arrow_batch_reader()
     ids = set()
-    for record in records:
-        event_id = record.get("event_id")
-        if event_id in ids or event_id not in expected:
-            raise BoundaryError("ICEBERG_EVENT_NOT_UNIQUE")
-        if any(
-            record.get(key) != value
-            for key, value in expected[event_id].items()
-            if key not in _TIMESTAMP
-        ):
-            raise BoundaryError("ICEBERG_EVENT_CONTENT_MISMATCH")
-        ids.add(event_id)
+    for batch in batches:
+        for record in batch.to_pylist():
+            event_id = record.get("event_id")
+            if event_id in ids or event_id not in expected:
+                raise BoundaryError("ICEBERG_EVENT_NOT_UNIQUE")
+            if any(
+                record.get(key) != value
+                for key, value in expected[event_id].items()
+                if key not in _TIMESTAMP
+            ):
+                raise BoundaryError("ICEBERG_EVENT_CONTENT_MISMATCH")
+            ids.add(event_id)
     return ids
 
 

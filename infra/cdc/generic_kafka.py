@@ -39,6 +39,8 @@ class KafkaDeliveries:
                 "auto.offset.reset": "error",
                 "allow.auto.create.topics": False,
                 "isolation.level": "read_committed",
+                "queued.max.messages.kbytes": 16 * 1024,
+                "fetch.max.bytes": 16 * 1024 * 1024,
             }
         )
         self._assigned = {}
@@ -164,7 +166,11 @@ class KafkaDeliveries:
         if (expected.topic, expected.partition) not in self._assigned:
             raise BoundaryError("KAFKA_ASSIGNMENT_LOST")
         observed = self.assert_same_partition(expected)
-        if offset > observed.high or (observed.committed != prior):
+        if (
+            not observed.low <= offset <= observed.high
+            or observed.committed != prior
+            or (prior is not None and offset < prior)
+        ):
             raise BoundaryError("KAFKA_COMMIT_POSITION_UNSAFE")
         part = TopicPartition(expected.topic, expected.partition, offset)
         try:

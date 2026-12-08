@@ -530,6 +530,57 @@ class TestRuntime(unittest.TestCase):
         self.assertNotIn("raw", self.trace)
 
 
+class TestRuntimeBuffer(unittest.TestCase):
+    """複数パーティションに分かれた未確定原本の総量を制限する。"""
+
+    def test_count_limit_does_not_delay_byte_limit(self):
+        from infra.cdc.generic_contract import delivery_size
+        from infra.cdc.generic_runtime import run
+
+        first = _delivery()
+        second = replace(first, position=replace(first.position, partition=1))
+        events = iter([first, second, None])
+        flushed = []
+
+        def poll(_timeout):
+            try:
+                return next(events)
+            except StopIteration:
+                raise KeyboardInterrupt from None
+
+        broker = SimpleNamespace(
+            subscribe=lambda *_: None, poll=poll, close=lambda: None
+        )
+        fake = SimpleNamespace(
+            after_assign=lambda: None,
+            pending_length=lambda _: None,
+            ingest=lambda key, records: flushed.append((key, tuple(records))),
+        )
+        with (
+            patch("infra.cdc.generic_runtime.KafkaDeliveries") as kafka,
+            patch("infra.cdc.generic_runtime.Ingestor") as ingestor,
+            patch(
+                "infra.cdc.generic_runtime.MAX_BATCH_BYTES",
+                delivery_size(first) + 100,
+            ),
+        ):
+            kafka.return_value = broker
+            ingestor.return_value = fake
+            run(
+                sources=(SOURCE,),
+                kafka_settings={},
+                group_id="test",
+                poll_seconds=1,
+                batch_size=1000,
+                catalog=None,
+                control=None,
+                namespace="test",
+            )
+        self.assertEqual(
+            flushed, [(("sample", 0), (first,)), (("sample", 1), (second,))]
+        )
+
+
 class TestStorageProof(unittest.TestCase):
     """スナップショット証跡と重複原本の拒否を確かめる。"""
 
