@@ -31,6 +31,6 @@
     "infra/cdc_control/store.py": "6f2e720ffaf486e4f7accaa3eaa3b626c80f619b2d01409df3f627b759d2d2f9",
     "infra/cdc_control/admin.py": "6edf9f53f7eaf119f29ba58677e39344a9a1bf07e4df8b8b0db969824f5e3ba5",
     "infra/cdc_control/backup.py": "889ab9e6e95ccfffbc2f713a668a1d4bc4085e8c596794fadb43aefcba2dfb50",
-    "contracts/native/data-products.json": "6154cef443c827635d5f27258e7bacf6943bb1bfbd76e419e1c601ed178eecda"
+    "contracts/native/data-products.json": "d7fe3740785133d3077fe1c9f520b6150e2d1a49e32b2aed51a0bc629f4c2efd"
   }
 }
