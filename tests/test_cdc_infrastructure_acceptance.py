@@ -19,15 +19,20 @@ evidence = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(evidence)
 
 
+def typed_json(row):
+    """Schema付きConnect JsonConverterの外側を合成する。"""
+    return json.dumps({"schema": {"type": "struct"}, "payload": row})
+
+
 def record(*, op="u", database="FixtureStageThree", commit="0001:0002:0003"):
     """厳密な合成ソースとキーだけのテストレコードを作る。"""
-    key = {"product_id": "CdcInfrastructureStream"}
-    before = key | {"product_name": "original"}
-    after = key | {"product_name": "changed"}
+    key = {evidence.PK: "CdcInfrastructureStream"}
+    before = key | {evidence.LABEL: "original"}
+    after = key | {evidence.LABEL: "changed"}
     body = {
         "source": {
-            "schema": "foundation_r_demo",
-            "table": "products",
+            "schema": evidence.SCHEMA,
+            "table": evidence.FIRST,
             "db": database,
             "commit_lsn": commit,
         },
@@ -35,7 +40,9 @@ def record(*, op="u", database="FixtureStageThree", commit="0001:0002:0003"):
         "before": before,
         "after": after,
     }
-    return f"{json.dumps(key)}\t{json.dumps(body)}\n".encode()
+    key_json = typed_json(key)
+    value_json = typed_json(body)
+    return f"{key_json}\t{value_json}\n".encode()
 
 
 class HostedEvidenceTest(unittest.TestCase):
@@ -95,9 +102,8 @@ class HostedEvidenceTest(unittest.TestCase):
 
     def test_actual_event_and_tombstone(self):
         """実効キー・before・after・commit と tombstone を別々に読む。"""
-        encoded = (
-            record() + b'{"product_id":"CdcInfrastructureStream"}\tnull\n'
-        )
+        key = typed_json({evidence.PK: "CdcInfrastructureStream"})
+        encoded = record() + f"{key}\tnull\n".encode()
         self.assertEqual(
             evidence.decode_events(encoded, 2),
             [
@@ -229,39 +235,28 @@ class HostedEvidenceTest(unittest.TestCase):
             )
         self.assertEqual(calls, [])
 
-    def test_stage_specific_capture_job_destination_is_still_exact(self):
-        """CDC基盤が段階2や他のDB・ホストのジョブを起動可能にしない。"""
-        stage2 = {"FixtureCdcContract", "FixtureCdcCollision"}
+    def test_specific_capture_job_destination_is_still_exact(self):
+        """他の合成DBやホストをCDCジョブ操作の対象にしない。"""
         accepts = evidence.approved_capture_fixture
-        for db in stage2:
-            self.assertTrue(
-                accepts(
-                    "localhost", db, cdc_infra=False, stage_two_targets=stage2
-                )
-            )
-            self.assertFalse(
-                accepts(
-                    "localhost", db, cdc_infra=True, stage_two_targets=stage2
-                )
-            )
-        self.assertTrue(
-            accepts(
-                "localhost",
-                evidence.DATABASE,
-                cdc_infra=True,
-                stage_two_targets=stage2,
-            )
-        )
-        for host, db, cdc_infra in (
-            ("localhost", evidence.DATABASE, False),
-            ("localhost", "DifferentSynthetic", True),
-            ("sql.example.invalid", evidence.DATABASE, True),
+        self.assertTrue(accepts("localhost", evidence.DATABASE))
+        for host, db in (
+            ("localhost", "OtherSynthetic"),
+            ("example.invalid", evidence.DATABASE),
         ):
-            self.assertFalse(
-                accepts(
-                    host, db, cdc_infra=cdc_infra, stage_two_targets=stage2
-                )
-            )
+            with self.subTest(host=host, db=db):
+                self.assertFalse(accepts(host, db))
+
+    def test_schemaless_key_and_envelope_rejected(self):
+        """型のないイベントを新契約の証拠としない。"""
+        key, body = record().decode().strip().split("\t")
+        for left, right in (
+            (json.dumps(json.loads(key)["payload"]), body),
+            (key, json.dumps(json.loads(body)["payload"])),
+        ):
+            with self.assertRaisesRegex(
+                evidence.FixtureError, "^CDC_FORMAT_TYPED_ENVELOPE$"
+            ):
+                evidence.decode_events(f"{left}\t{right}\n".encode(), 1)
 
     def test_snapshot_diagnostics_do_not_forward_trace_or_unknown_values(self):
         """認証情報風のtraceも固定分類にし、任意の状態語を公開しない。"""
@@ -355,7 +350,7 @@ class HostedEvidenceTest(unittest.TestCase):
         cursor = "0001:0002:0003"
         observed = [(*expected[0], cursor), (*expected[1], None)]
         runtime = Mock()
-        runtime.high_products.return_value = len(expected)
+        runtime.high_primary.return_value = len(expected)
         runtime.events.return_value = observed
         self.assertEqual(evidence.assert_events(runtime, expected), cursor)
         for records, label in (
@@ -389,7 +384,7 @@ class HostedEvidenceTest(unittest.TestCase):
         for payload, label in (
             (b"extra", "CDC_FORMAT_KEY_VALUE_SEPARATOR"),
             (
-                b'{"product_id":"CdcInfrastructureStream"}\tprivate',
+                b'{evidence.PK:"CdcInfrastructureStream"}\tprivate',
                 "CDC_FORMAT_JSON",
             ),
             (record(database="Unrelated"), "CDC_FORMAT_SOURCE_SCOPE"),

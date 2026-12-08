@@ -14,8 +14,8 @@ from cdc_namespace_config import LEGACY_NAMESPACE, parse_namespace_config
 
 NAMESPACE_FIXTURE = Path(__file__).with_name("cdc_namespace_fixture.json")
 
-FIRST = "products"
-SECOND = "work_orders"
+FIRST = base.FIRST
+SECOND = base.SECOND
 TABLES = (FIRST, SECOND)
 DISCOVER = "--discover-isolated-db-schema"
 CLI = "--guarded-selection-cli"
@@ -33,19 +33,7 @@ def write_selection(directory, name, tables):
         name in {"initial", "expanded"} and tuple(tables) in {(FIRST,), TABLES}
     )
     path = directory / f"cdc-table-selection-{name}.json"
-    value = {
-        "version": 1,
-        "database": base.DATABASE,
-        "tables": [
-            {"schema": base.SCHEMA, "table": table, "enabled": True}
-            for table in sorted(tables)
-        ],
-    }
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-    with os.fdopen(
-        os.open(path, flags, 0o600), "w", encoding="utf-8"
-    ) as stream:
-        json.dump(value, stream, sort_keys=True)
+    base.write_fixture_selection(path, tables)
     return path
 
 
@@ -259,14 +247,11 @@ def durable(runtime, commit):
 def insert_second(writer, key):
     """合成writer契約どおりに追加した二番目の表へ一行だけ投入する。"""
     base.check(key in base.FIXTURE_IDS)
-    columns = base.CONTRACT.TABLES[SECOND]
-    fields = ",".join(f"[{column.name}]" for column in columns)
-    placeholders = ",".join("%s" for _ in columns)
     return base.execute(
         writer,
-        f"INSERT [{base.SCHEMA}].[{SECOND}] ({fields}) "
-        f"VALUES ({placeholders})",
-        (key, *(base.typed_fixture(column) for column in columns[1:])),
+        f"INSERT [{base.SCHEMA}].[{SECOND}] "
+        f"([{base.PK}],[{base.LABEL}]) VALUES (%s,%s)",
+        (key, "個別に選んだ合成表"),
     )
 
 
@@ -279,9 +264,10 @@ def second_change(runtime, key):
     base.check(count == 1, "CDC_SELECTION_SECOND_EVENT_COUNT")
     raw = runtime.read_data(topic, count)
     raw_key, separator, raw_value = raw.strip().partition(b"\t")
-    pk = base.CONTRACT.TABLES[SECOND][0].name
+    pk = base.PK
     base.check(separator == b"\t", "CDC_SELECTION_SECOND_ENVELOPE")
-    identity, record = json.loads(raw_key), json.loads(raw_value)
+    identity = base.typed_payload(json.loads(raw_key))
+    record = base.typed_payload(json.loads(raw_value))
     source = record["source"]
     base.check(
         identity == {pk: key}
@@ -332,15 +318,15 @@ def first_flow(runtime, writer):
         (base.FIXTURE_IDS[0], "r", None, "cdc-infrastructure snapshot")
     ]
     base.assert_events(runtime, expected)
-    base.product(writer, "insert", one, "selection before insert")
+    base.write_primary(writer, "insert", one, "selection before insert")
     expected.append((one, "c", None, "selection before insert"))
     base.assert_events(runtime, expected)
-    base.product(writer, "update", one, "selection before update")
+    base.write_primary(writer, "update", one, "selection before update")
     expected.append(
         (one, "u", "selection before insert", "selection before update")
     )
     base.assert_events(runtime, expected)
-    base.product(writer, "delete", one)
+    base.write_primary(writer, "delete", one)
     expected += [
         (one, "d", "selection before update", None),
         (one, "t", None, None),
@@ -579,7 +565,7 @@ def verify_selection(directory, port, site, *, poc, audit, managed=False):
         key = base.FIXTURE_IDS[2]
         insert_second(writer, key)
         second_lsn = second_change(runtime, key)
-        base.product(writer, "insert", key, "selection after update")
+        base.write_primary(writer, "insert", key, "selection after update")
         expected.append((key, "c", None, "selection after update"))
         after_commit = base.assert_events(runtime, expected)
         after_offset = durable(runtime, after_commit)

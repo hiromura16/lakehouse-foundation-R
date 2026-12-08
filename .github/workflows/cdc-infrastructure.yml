@@ -10,7 +10,6 @@ on:  # yamllint disable-line rule:truthy
       - compose.cdc.infrastructure*.yaml
       - infra/cdc-infrastructure/**
       - scripts/cdc_infrastructure*.py
-      - scripts/cdc_sql_contract.py
       - scripts/cdc_config_*.py
       - setup/cdc_setup.py
       - scripts/cdc_namespace_config.py

@@ -5,7 +5,12 @@ import re
 from time import monotonic, sleep
 
 DATABASE = "FixtureStageThree"
-SCHEMA = "foundation_r_demo"
+SCHEMA = "cdc_transport"
+FIRST = "synthetic_readings"
+SECOND = "synthetic_samples"
+PK = "fixture_id"
+LABEL = "fixture_label"
+TABLES = (FIRST, SECOND)
 CDC_CATALOGS = ("change_tables", "captured_columns", "lsn_time_mapping")
 # MCRの2022-CU27-GDR2-ubuntu-22.04（16.0.4315.2）のlinux/amd64。
 SQL_FIXTURE_IMAGE = (
@@ -123,8 +128,23 @@ def patched_runtime(version):
     )
 
 
+def typed_payload(document, *, tombstone=False):
+    """DebeziumのJSON Schema付き文書だけを証拠として扱う。"""
+    if tombstone and document is None:
+        return None
+    check(
+        isinstance(document, dict)
+        and set(document) == {"schema", "payload"}
+        and isinstance(document["schema"], dict)
+        and document["schema"].get("type") == "struct"
+        and isinstance(document["payload"], dict),
+        "CDC_FORMAT_TYPED_ENVELOPE",
+    )
+    return document["payload"]
+
+
 def decode_events(payload, count):
-    """明示した非Schema JSONとtombstone以外を成功扱いしない。"""
+    """Schema付きJSONとtombstone以外を成功扱いしない。"""
     rows = payload.splitlines()
     check(len(rows) == count, "CDC_FORMAT_ROW_COUNT")
     events = []
@@ -134,14 +154,14 @@ def decode_events(payload, count):
             separator == b"\t" and bool(key) and bool(body),
             "CDC_FORMAT_KEY_VALUE_SEPARATOR",
         )
-        identity = cdc_json(key)
+        identity = typed_payload(cdc_json(key))
         check(
-            type(identity) is dict and set(identity) == {"product_id"},
+            type(identity) is dict and set(identity) == {PK},
             "CDC_FORMAT_KEY_SHAPE",
         )
-        identifier = identity["product_id"]
+        identifier = identity[PK]
         check(identifier in FIXTURE_IDS, "CDC_FORMAT_KEY_UNEXPECTED")
-        value = cdc_json(body)
+        value = typed_payload(cdc_json(body), tombstone=True)
         if value is None:
             events.append((identifier, "t", None, None, None))
             continue
@@ -151,7 +171,7 @@ def decode_events(payload, count):
             type(source) is dict
             and source.get("db") == DATABASE
             and source.get("schema") == SCHEMA
-            and source.get("table") == "products",
+            and source.get("table") == FIRST,
             "CDC_FORMAT_SOURCE_SCOPE",
         )
         op = value.get("op")
@@ -173,17 +193,16 @@ def decode_events(payload, count):
         for image in (before, after):
             if image is not None:
                 check(
-                    type(image) is dict
-                    and image.get("product_id") == identifier,
+                    type(image) is dict and image.get(PK) == identifier,
                     "CDC_FORMAT_ROW_KEY_MISMATCH",
                 )
-                check("product_name" in image, "CDC_FORMAT_ROW_IMAGES")
+                check(LABEL in image, "CDC_FORMAT_ROW_IMAGES")
         events.append(
             (
                 identifier,
                 op,
-                None if before is None else before["product_name"],
-                None if after is None else after["product_name"],
+                None if before is None else before[LABEL],
+                None if after is None else after[LABEL],
                 commit,
             )
         )
@@ -230,13 +249,13 @@ def assert_events(runtime, expected):
     """件数・順序・内容を照合し、余計な再snapshotを拒否する。"""
     try:
         count = poll(
-            runtime.high_products,
+            runtime.high_primary,
             lambda value: value >= len(expected),
             seconds=90,
         )
     except FixtureError as error:
         if str(error) == "OBSERVATION_TIMEOUT":
-            raise FixtureError("CDC_PRODUCT_HIGH_WATERMARK_TIMEOUT") from None
+            raise FixtureError("CDC_PRIMARY_HIGH_WATERMARK_TIMEOUT") from None
         raise
     got = runtime.events(count)
     check(len(got) == len(expected), "CDC_EVENT_COUNT_MISMATCH")
@@ -270,11 +289,9 @@ def prepare_and_start_worker(compose, preflight, attach, service):
     compose("start", service)
 
 
-def approved_capture_fixture(host, database, *, cdc_infra, stage_two_targets):
-    """対象はloopbackの明示した試験段階の合成DBだけ。"""
-    if host != "localhost":
-        return False
-    return database == DATABASE if cdc_infra else database in stage_two_targets
+def approved_capture_fixture(host, database):
+    """作成済みの合成DBとループバックにジョブ操作を閉じ込める。"""
+    return host == "localhost" and database == DATABASE
 
 
 def worker_receipt(content):
