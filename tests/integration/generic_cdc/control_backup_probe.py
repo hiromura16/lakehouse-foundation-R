@@ -222,9 +222,8 @@ def assert_restore_roles(admin, *, reader_enabled: bool) -> None:
 
 def refuse_wrong_archive(receipt, expected, approved: str) -> None:
     """形式が正しいが一致しない承認値は、同じ合成原本で拒否する。"""
-    from infra.cdc_control.reconcile import approved_restore
-
     from infra.cdc_control.model import ControlError
+    from infra.cdc_control.reconcile import approved_restore
 
     if re.fullmatch(r"[0-9a-f]{64}", approved) is None:
         raise ValueError("FIXTURE_RESTORE_SHA_FORMAT_INVALID")
@@ -240,8 +239,9 @@ def refuse_wrong_archive(receipt, expected, approved: str) -> None:
 
 def restore_control() -> None:
     """別の空DBへ復元し、単一sessionのreaderだけを有効化する。"""
-    from infra.cdc_control.reconcile import approved_restore, write_completed
     from psycopg import sql
+
+    from infra.cdc_control.reconcile import approved_restore, write_completed
 
     receipt = original_receipt()
     passwords = restore_passwords()
