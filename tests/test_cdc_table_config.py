@@ -22,12 +22,18 @@ EXAMPLES = ROOT / "infra/cdc-infrastructure/config/examples"
 
 def row(table: str, schema: str = "dbo", enabled: bool = True) -> dict:
     """合成設定のテーブル行を作る。"""
-    return {"schema": schema, "table": table, "enabled": enabled}
+    return {
+        "schema": schema,
+        "table": table,
+        "enabled": enabled,
+        "primary_key": ["id"],
+        "current_state": True,
+    }
 
 
 def document(rows: list, **overrides: object) -> bytes:
     """合成設定を UTF-8 JSON の原本にする。"""
-    value = {"version": 1, "database": "factory", "tables": rows}
+    value = {"version": 2, "database": "factory", "tables": rows}
     value.update(overrides)
     return json.dumps(value).encode("utf-8")
 
@@ -92,7 +98,7 @@ class TableConfigTests(unittest.TestCase):
 
     def test_rejects_unsupported_version_and_unknown_keys(self):
         """未知版、浮動小数版、誤記したキーを暗黙に受け入れない。"""
-        for version in (2, True, 1.0, "1", None):
+        for version in (1, 3, True, 2.0, "2", None):
             with self.subTest(version=version):
                 self.assert_config_error(
                     "TABLE_CONFIG_UNSUPPORTED_VERSION",
@@ -155,6 +161,30 @@ class TableConfigTests(unittest.TestCase):
                 "TABLE_CONFIG_NO_ENABLED_TABLES",
                 parse_table_config,
                 document(rows),
+            )
+
+    def test_composite_keys_and_keyless_source(self):
+        """複合キーは設定順を守り、無キーは最新状態を禁止する。"""
+        compound = dict(row("lines"), primary_key=["伝票番号", "line_no"])
+        keyless = dict(row("events"), primary_key=[], current_state=False)
+        result = parse_table_config(document([keyless, compound]))
+        self.assertEqual(
+            result.enabled_selections[1].primary_key, ("伝票番号", "line_no")
+        )
+        self.assertFalse(result.enabled_selections[0].current_state)
+        self.assert_config_error(
+            "TABLE_CONFIG_CURRENT_STATE_REQUIRES_KEY",
+            parse_table_config,
+            document([dict(keyless, current_state=True)]),
+        )
+
+    def test_primary_key_rejects_ambiguous_and_non_printable_names(self):
+        """重複キーや制御文字を受け付けない。"""
+        for keys in (["id", "ID"], [" "], ["id\n"], "id", list(range(17))):
+            self.assert_config_error(
+                "TABLE_CONFIG_INVALID_PRIMARY_KEY",
+                parse_table_config,
+                document([dict(row("events"), primary_key=keys)]),
             )
 
     def test_invalid_json_duplicate_keys_and_limits(self):

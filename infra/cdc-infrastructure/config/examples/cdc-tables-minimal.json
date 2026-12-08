@@ -1,11 +1,15 @@
 {
-  "version": 1,
+  "version": 2,
   "database": "dwh_poc",
   "tables": [
     {
       "schema": "dbo",
       "table": "sample_records",
-      "enabled": true
+      "enabled": true,
+      "primary_key": [
+        "id"
+      ],
+      "current_state": true
     }
   ]
 }

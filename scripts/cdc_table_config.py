@@ -11,7 +11,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+MAX_PRIMARY_KEY_COLUMNS = 16
 MAX_CONFIG_BYTES = 1024 * 1024
 MAX_TABLES = 1024
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
@@ -32,6 +33,8 @@ class TableSelection:
     schema: str
     table: str
     enabled: bool
+    primary_key: tuple[str, ...]
+    current_state: bool
 
     @property
     def qualified_name(self) -> str:
@@ -58,6 +61,11 @@ class TableConfig:
         return tuple(row.qualified_name for row in self.tables if row.enabled)
 
     @property
+    def enabled_selections(self) -> tuple[TableSelection, ...]:
+        """有効な表の型付き主キー契約を順序付きで返す。"""
+        return tuple(row for row in self.tables if row.enabled)
+
+    @property
     def table_include_list(self) -> str:
         """Debezium の正規表現に各テーブルをリテラルとして渡す。"""
         # ドットをエスケープし、別スキーマの表への意図しない一致を防ぐ。
@@ -79,6 +87,24 @@ def _identifier(value: object, code: str) -> str:
     if not isinstance(value, str) or not IDENTIFIER.fullmatch(value):
         raise TableConfigError(code)
     return value
+
+
+def _primary_key(value: object) -> tuple[str, ...]:
+    """構成列にだけ名前を指定し、順序と大文字小文字を保持する。"""
+    if not isinstance(value, list) or len(value) > MAX_PRIMARY_KEY_COLUMNS:
+        raise TableConfigError("TABLE_CONFIG_INVALID_PRIMARY_KEY")
+    seen = set()
+    for name in value:
+        if (
+            not isinstance(name, str)
+            or not 1 <= len(name) <= 128
+            or not name.strip()
+            or any(not char.isprintable() for char in name)
+            or name.casefold() in seen
+        ):
+            raise TableConfigError("TABLE_CONFIG_INVALID_PRIMARY_KEY")
+        seen.add(name.casefold())
+    return tuple(value)
 
 
 def parse_table_config(data: bytes) -> TableConfig:
@@ -119,6 +145,8 @@ def parse_table_config(data: bytes) -> TableConfig:
             "schema",
             "table",
             "enabled",
+            "primary_key",
+            "current_state",
         }:
             raise TableConfigError("TABLE_CONFIG_INVALID_TABLE_KEYS")
         schema = _identifier(row["schema"], "TABLE_CONFIG_INVALID_SCHEMA")
@@ -131,7 +159,15 @@ def parse_table_config(data: bytes) -> TableConfig:
         if identity in seen:
             raise TableConfigError("TABLE_CONFIG_DUPLICATE_TABLE")
         seen.add(identity)
-        tables.append(TableSelection(schema, table, enabled))
+        primary_key = _primary_key(row["primary_key"])
+        current_state = row["current_state"]
+        if type(current_state) is not bool:
+            raise TableConfigError("TABLE_CONFIG_INVALID_CURRENT_STATE")
+        if current_state and not primary_key:
+            raise TableConfigError("TABLE_CONFIG_CURRENT_STATE_REQUIRES_KEY")
+        tables.append(
+            TableSelection(schema, table, enabled, primary_key, current_state)
+        )
 
     if not any(row.enabled for row in tables):
         raise TableConfigError("TABLE_CONFIG_NO_ENABLED_TABLES")

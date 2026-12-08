@@ -1,21 +1,32 @@
 {
-  "version": 1,
+  "version": 2,
   "database": "dwh_poc",
   "tables": [
     {
       "schema": "dbo",
       "table": "sample_records",
-      "enabled": true
+      "enabled": true,
+      "primary_key": [
+        "id"
+      ],
+      "current_state": true
     },
     {
       "schema": "dbo",
       "table": "equipment_events",
-      "enabled": true
+      "enabled": true,
+      "primary_key": [
+        "event_id",
+        "sequence"
+      ],
+      "current_state": true
     },
     {
       "schema": "staging",
       "table": "sales_orders",
-      "enabled": false
+      "enabled": false,
+      "primary_key": [],
+      "current_state": false
     }
   ]
 }

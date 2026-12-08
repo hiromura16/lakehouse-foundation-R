@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Foundation R CDC 監視テーブル設定 v1",
-  "description": "通常識別子のASCII部分集合。大文字小文字を区別しない表名重複は実行時に検査する。",
+  "title": "Foundation R CDC 監視テーブル設定 v2",
+  "description": "Kafkaの通常命名で扱えるASCII識別子を選択する。表・主キー列の大文字小文字を無視した重複や、空白だけのキー列は実行時にも検査する。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,7 +12,7 @@
   "properties": {
     "version": {
       "type": "integer",
-      "const": 1
+      "const": 2
     },
     "database": {
       "$ref": "#/$defs/identifier"
@@ -53,7 +53,9 @@
       "required": [
         "schema",
         "table",
-        "enabled"
+        "enabled",
+        "primary_key",
+        "current_state"
       ],
       "properties": {
         "schema": {
@@ -64,8 +66,42 @@
         },
         "enabled": {
           "type": "boolean"
+        },
+        "primary_key": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "not": {
+              "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]"
+            }
+          }
+        },
+        "current_state": {
+          "type": "boolean"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "current_state": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "primary_key": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }
