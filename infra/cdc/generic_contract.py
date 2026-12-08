@@ -355,7 +355,7 @@ def _key(source, key):
             raise BoundaryError("UNEXPECTED_KEY_CONTRACT")
         return None, None
     if key is None:
-        raise Rejected("PRIMARY_KEY_MISSING")
+        raise BoundaryError("PRIMARY_KEY_CONTRACT_MISSING")
     payload, schema = _payload(_read_json(key))
     if not isinstance(payload, dict):
         raise Rejected("INVALID_PRIMARY_KEY")

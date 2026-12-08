@@ -278,6 +278,8 @@ class _Control:
 
     def claim_generation(self, *_args):
         self.cp.generation += 1
+        if self.active is not None:
+            self.active.generation = self.cp.generation
         return self.cp
 
     def load_checkpoint(self, *_args):
@@ -293,6 +295,7 @@ class _Control:
         self.trace.append("polled")
         self.active = SimpleNamespace(
             batch_id=1,
+            generation=self.cp.generation,
             first_offset=first,
             last_offset=last,
             phase="polled",
@@ -327,6 +330,12 @@ class _Control:
 
     def record_failure(self, _batch, _generation, phase, code, retryable):
         self.retryable = (phase, code, retryable)
+
+    def begin_replay(self, *_args, pending_batch_id=None):
+        self.trace.append(("replay_begin", pending_batch_id))
+
+    def finish_replay(self, *_args, reason_code=None):
+        self.trace.append(("replay_finish", reason_code))
 
 
 class _Storage:

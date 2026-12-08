@@ -3,7 +3,9 @@
 import hashlib
 import logging
 import re
+import secrets
 from collections import defaultdict
+from contextlib import contextmanager
 
 from infra.cdc.generic_contract import (
     MAX_BATCH_BYTES,
@@ -236,6 +238,25 @@ class Ingestor:
             self.storage.assert_present("quarantine", quarantine, guard)
         self.storage.verify_lsn(broker, cp.offset, cp.last_lsn, guard)
 
+    @contextmanager
+    def _journal_replay(self, source, broker, generation, pending):
+        """承認済み未確定範囲の再生記録を offset 更新から分離する。"""
+        replay_id = secrets.token_hex(32)
+        identity = (replay_id, source.source_id, broker.partition, generation)
+        self.control.begin_replay(
+            *identity,
+            pending.first_offset,
+            pending.last_offset,
+            pending_batch_id=pending.batch_id,
+        )
+        try:
+            yield
+        except Exception as exc:
+            self.control.finish_replay(*identity, reason_code=_code(exc))
+            raise
+        else:
+            self.control.finish_replay(*identity)
+
     def _recover_checkpointed(self, source, broker, cp, pending, guard):
         """コミット応答がない最終 batch だけを原本と照合し回復する。"""
         if pending.last_offset != cp.offset:
@@ -252,25 +273,26 @@ class Ingestor:
             return
         if _committed(broker) != pending.first_offset:
             raise BoundaryError("KAFKA_CHECKPOINT_DIVERGED")
-        deliveries = self.storage.replay_deliveries(
-            broker.topic_id,
-            broker.partition,
-            pending.first_offset,
-            pending.last_offset,
-            guard,
-        )
-        _range(deliveries, broker, pending.first_offset)
-        bronze, quarantine, lsn, _, _ = _event_rows(
-            source, deliveries, None, None
-        )
-        if lsn is not None and lsn != cp.last_lsn:
-            raise BoundaryError("RECOVERY_LSN_MISMATCH")
-        self.storage.assert_present(
-            "raw", [x.raw_row(source.source_id) for x in deliveries], guard
-        )
-        self.storage.assert_present("bronze", bronze, guard)
-        if quarantine:
-            self.storage.assert_present("quarantine", quarantine, guard)
+        with self._journal_replay(source, broker, cp.generation, pending):
+            deliveries = self.storage.replay_deliveries(
+                broker.topic_id,
+                broker.partition,
+                pending.first_offset,
+                pending.last_offset,
+                guard,
+            )
+            _range(deliveries, broker, pending.first_offset)
+            bronze, quarantine, lsn, _, _ = _event_rows(
+                source, deliveries, None, None
+            )
+            if lsn is not None and lsn != cp.last_lsn:
+                raise BoundaryError("RECOVERY_LSN_MISMATCH")
+            self.storage.assert_present(
+                "raw", [x.raw_row(source.source_id) for x in deliveries], guard
+            )
+            self.storage.assert_present("bronze", bronze, guard)
+            if quarantine:
+                self.storage.assert_present("quarantine", quarantine, guard)
         self.recovery[(broker.topic, broker.partition)] = pending.batch_id
 
     def assign(self, broker):
@@ -383,11 +405,30 @@ class Ingestor:
                 del self.recovery[key]
 
         for key, (first, last) in list(self.raw_recovery.items()):
-            _, broker, _ = self.owned[key]
+            source, broker, generation = self.owned[key]
             with self.control.writer_lock() as guard:
-                deliveries = self.storage.replay_deliveries(
-                    broker.topic_id, broker.partition, first, last, guard
+                pending = self.control.load_pending(
+                    source.source_id, broker.partition
                 )
+                if pending is None or (
+                    pending.generation,
+                    pending.first_offset,
+                    pending.last_offset,
+                ) != (generation, first, last):
+                    raise BoundaryError("BATCH_REPLAY_RANGE_MISMATCH")
+                with self._journal_replay(source, broker, generation, pending):
+                    deliveries = self.storage.replay_deliveries(
+                        broker.topic_id, broker.partition, first, last, guard
+                    )
+                    _range(deliveries, broker, first)
+                    self.storage.assert_present(
+                        "raw",
+                        [
+                            item.raw_row(source.source_id)
+                            for item in deliveries
+                        ],
+                        guard,
+                    )
             self.ingest(key, deliveries)
             del self.raw_recovery[key]
 
@@ -598,6 +639,8 @@ def run(
         raise BoundaryError("INVALID_BATCH_SIZE")
     if type(poll_seconds) not in (int, float) or not 0 < poll_seconds <= 60:
         raise BoundaryError("INVALID_POLL_TIMEOUT")
+    if not isinstance(namespace, str) or namespace.startswith("replay_"):
+        raise BoundaryError("INVALID_ICEBERG_NAMESPACE")
     broker = KafkaDeliveries(kafka_settings, group_id)
     ingestor = Ingestor(
         sources, control, IcebergHistory(catalog, namespace), broker
