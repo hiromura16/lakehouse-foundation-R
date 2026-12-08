@@ -1,5 +1,6 @@
 """同一リポジトリの一時runnerだけでCDC基盤の実ソースと復旧を検査する。"""
 
+import hashlib
 import json
 import os
 import re
@@ -13,33 +14,35 @@ from types import SimpleNamespace
 
 import pymssql
 from cdc_contract_acceptance import (
-    CONTRACT,
     EXPECTED_MAJOR,
     READER,
     SIBLING,
     WRITER,
-    configure,
     database_guid,
     database_settings,
     ensure_fixture_capture_started,
     execute,
     jobs,
     lsn_range,
+    prepare_selected_fixture,
     put_accounts,
     require_sql_denial,
     safe_failure,
     seed_sibling,
     sibling_state,
-    typed_fixture,
     wait_for_agent_session,
     wait_for_live_sibling,
 )
 from cdc_infrastructure_evidence import (
     CDC_CATALOGS,
     DATABASE,
+    FIRST,
     FIXTURE_IDS,
+    LABEL,
+    PK,
     SCHEMA,
     SQL_CATALOG_FIXTURE_READER,
+    TABLES,
     FixtureError,
     allows_catalog_fixture,
     assert_events,
@@ -56,6 +59,7 @@ from cdc_infrastructure_evidence import (
     poll,
     prepare_and_start_worker,
     process_argv_rows,
+    typed_payload,
     worker_receipt,
 )
 from cdc_infrastructure_rest_probe import FIELDS as REST_FIELDS
@@ -74,6 +78,7 @@ from cdc_infrastructure import (  # noqa: E402
     broker_ready,
     describe_selected_topics,
     hosted_fixture,
+    load_table_config,
     read_settings,
     topic_contract,
 )
@@ -100,7 +105,7 @@ BROKER = "cdc-infrastructure-broker"
 CONNECT = "cdc-infrastructure-connect"
 DOCKER = ("docker", "--context", "default")
 HISTORY = PREFIX + "-schema-history"
-PRODUCTS = f"{PREFIX}.{DATABASE}.{CONTRACT.SCHEMA}.products"
+PRIMARY_TOPIC = f"{PREFIX}.{DATABASE}.{SCHEMA}.{FIRST}"
 ACTIVE_SECRET_AUDIT = None
 
 
@@ -323,7 +328,7 @@ def grant_fixture_catalog(admin, reader, guid):
 
 
 def require_reader_write_and_sibling_denial(admin, reader):
-    """カタログが見えても別表と変更内容・固定六表のDMLには届かない。"""
+    """カタログが見えても別表と変更内容・合成選定表のDMLには届かない。"""
     require_sql_denial(
         reader, "SELECT TOP (0) * FROM dbo.fixture_sibling", {229}
     )
@@ -344,8 +349,8 @@ def require_reader_write_and_sibling_denial(admin, reader):
         "IS_MEMBER(N'db_datareader'),IS_MEMBER(N'db_datawriter')",
     )
     check(roles == [(0, 0, 0, 0)])
-    for table in CONTRACT.TABLES:
-        target = f"{CONTRACT.SCHEMA}.{table}"
+    for table in TABLES:
+        target = f"{SCHEMA}.{table}"
         check(
             execute(
                 reader,
@@ -356,16 +361,50 @@ def require_reader_write_and_sibling_denial(admin, reader):
             )
             == [(0, 0, 0)]
         )
-    products = f"[{CONTRACT.SCHEMA}].[products]"
+    primary = f"[{SCHEMA}].[{FIRST}]"
     for statement in (
-        f"INSERT {products} (product_id) SELECT N'synthetic' WHERE 1=0",
-        f"UPDATE {products} SET product_name=NULL WHERE 1=0",
-        f"DELETE FROM {products} WHERE 1=0",
+        f"INSERT {primary} (fixture_id) SELECT N'synthetic' WHERE 1=0",
+        f"UPDATE {primary} SET fixture_label=NULL WHERE 1=0",
+        f"DELETE FROM {primary} WHERE 1=0",
     ):
         require_sql_denial(reader, statement, {229})
 
 
-def prepare_sql(directory, port, fixture_passwords):
+def fixture_generation(table):
+    """各合成表にだけ異なる再現可能な捕捉世代印を割り当てる。"""
+    check(table in TABLES)
+    digest = hashlib.sha256(
+        f"synthetic-capture-v1:{DATABASE}:{SCHEMA}:{table}".encode("ascii")
+    ).hexdigest()
+    return f"capture-{digest}"
+
+
+def write_fixture_selection(path, tables):
+    """許可済みの合成選定だけを新規・モード0600で記録する。"""
+    check(tuple(tables) in {(FIRST,), TABLES})
+    value = {
+        "version": 2,
+        "database": DATABASE,
+        "tables": [
+            {
+                "schema": SCHEMA,
+                "table": table,
+                "enabled": True,
+                "primary_key": [PK],
+                "current_state": True,
+                "capture_generation": fixture_generation(table),
+            }
+            for table in sorted(tables)
+        ],
+    }
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    with os.fdopen(
+        os.open(path, flags, 0o600), "w", encoding="utf-8"
+    ) as stream:
+        json.dump(value, stream, sort_keys=True)
+
+
+def prepare_sql(directory, port, fixture_passwords, *, seed=True):
     """段階2のDBA入口と、別系統の番兵を同じ一時SQLだけで利用する。"""
     master = {
         "SOURCE_SQLSERVER_HOST": "localhost",
@@ -407,22 +446,12 @@ def prepare_sql(directory, port, fixture_passwords):
     seed_sibling(admin)
     original_jobs = jobs(admin)
     stage("SQL_OWN_CAPTURE_JOB")
-    ensure_fixture_capture_started(
-        admin, original_jobs["capture"][0], guid, cdc_infra=True
-    )
+    ensure_fixture_capture_started(admin, original_jobs["capture"][0], guid)
     stage("SQL_SIBLING_CAPTURE_SENTINEL")
     wait_for_live_sibling(admin)
     old = sibling_state(admin)
-    installation = token_hex(16)
-    stage("SQL_FIXED_CONTRACT_CREATE")
-    check(
-        configure(admin, DATABASE, guid, installation, apply=True) == "CREATED"
-    )
-    stage("SQL_FIXED_CONTRACT_VERIFY")
-    check(
-        configure(admin, DATABASE, guid, installation, apply=False)
-        == "VERIFIED"
-    )
+    stage("SQL_PROVISION_SELECTED_SYNTHETIC_TABLES")
+    prepare_selected_fixture(admin, guid)
     stage("SQL_LIMITED_FIXTURE_ACCOUNTS")
     reader, writer = put_accounts(
         master, admin, fixture_passwords=fixture_passwords
@@ -432,62 +461,42 @@ def prepare_sql(directory, port, fixture_passwords):
     grant_fixture_catalog(admin, reader, guid)
     stage("SQL_CATALOG_DML_AND_SIBLING_DENIAL")
     require_reader_write_and_sibling_denial(admin, reader)
-    check(
-        configure(admin, DATABASE, guid, installation, apply=False)
-        == "VERIFIED"
-    )
-    stage("SQL_INSERT_SIX_SYNTHETIC_ROWS")
-    for table, columns in CONTRACT.TABLES.items():
-        target = f"[{CONTRACT.SCHEMA}].[{table}]"
-        names = ",".join(f"[{column.name}]" for column in columns)
-        arguments = (
-            FIXTURE_IDS[0],
-            *(
-                "cdc-infrastructure snapshot"
-                if column.name == "product_name"
-                else typed_fixture(column)
-                for column in columns[1:]
-            ),
-        )
-        placeholders = ",".join("%s" for _ in columns)
-        execute(
-            writer,
-            f"INSERT {target} ({names}) VALUES ({placeholders})",
-            arguments,
-        )
-    stage("SQL_LIMITED_READER_READBACK_SIX")
-    for table, columns in CONTRACT.TABLES.items():
-        target = f"[{CONTRACT.SCHEMA}].[{table}]"
-        field = columns[0].name
-        rows = execute(
-            reader,
-            f"SELECT COUNT_BIG(*) FROM {target} WHERE [{field}]=%s",
-            (FIXTURE_IDS[0],),
-        )
-        if rows != [(1,)]:
-            raise FixtureError("SQL_LIMITED_READER_SNAPSHOT_ROW_MISSING")
+    if seed:
+        stage("SQL_INSERT_AND_READ_SELECTED_SYNTHETIC_ROWS")
+        for table in TABLES:
+            target = f"[{SCHEMA}].[{table}]"
+            execute(
+                writer,
+                f"INSERT {target} ([{PK}],[{LABEL}]) VALUES (%s,%s)",
+                (FIXTURE_IDS[0], "cdc-infrastructure snapshot"),
+            )
+            check(
+                execute(reader, f"SELECT [{PK}] FROM {target}")
+                == [(FIXTURE_IDS[0],)],
+                "SQL_LIMITED_READER_SNAPSHOT_ROW_MISSING",
+            )
     return admin, reader, writer, old, original_jobs
 
 
-def product(writer, action, identifier, label=None):
+def write_primary(writer, action, identifier, label=None):
     """許可された1表の合成キーだけを書き込み、外部データには触れない。"""
     check(identifier in FIXTURE_IDS)
-    target = f"[{CONTRACT.SCHEMA}].[products]"
+    target = f"[{SCHEMA}].[{FIRST}]"
     if action == "insert":
         return execute(
             writer,
-            f"INSERT {target} (product_id,product_name) VALUES (%s,%s)",
+            f"INSERT {target} (fixture_id,fixture_label) VALUES (%s,%s)",
             (identifier, label),
         )
     if action == "update":
         return execute(
             writer,
-            f"UPDATE {target} SET product_name=%s WHERE product_id=%s",
+            f"UPDATE {target} SET fixture_label=%s WHERE fixture_id=%s",
             (label, identifier),
         )
     check(action == "delete")
     return execute(
-        writer, f"DELETE FROM {target} WHERE product_id=%s", (identifier,)
+        writer, f"DELETE FROM {target} WHERE fixture_id=%s", (identifier,)
     )
 
 
@@ -606,6 +615,7 @@ class Runtime:
         self.private = private
         self.namespace = namespace
         self.config_root = None
+        self.table_file = private.with_name("cdc-transport-tables.json")
         self.state = private.with_name("cdc-infrastructure-state-receipt.json")
         self.oci_receipt = None
         self.site = site
@@ -675,7 +685,8 @@ class Runtime:
                 ),
                 "--env-file",
                 str(self.private),
-                "--legacy-demo",
+                "--table-config",
+                str(self.table_file),
                 *options,
                 action,
             ),
@@ -883,7 +894,11 @@ class Runtime:
         self.contract("topics")
         check(
             describe_selected_topics(probe) - BROKER_NATIVE
-            == set(topic_contract(DATABASE)),
+            == set(
+                topic_contract(
+                    load_table_config(self.table_file), self.namespace
+                )
+            ),
             "CDC_SMOKE_REQUIRED_TOPICS_BEFORE_CONNECT",
         )
         check(connector_absent(), "CDC_SMOKE_CONNECT_EXISTS_AFTER_TOPICS")
@@ -1017,7 +1032,7 @@ class Runtime:
             or topic
             in {
                 self.namespace.data_topic(DATABASE, SCHEMA, table)
-                for table in CONTRACT.TABLES
+                for table in TABLES
             }
         )
         payload = self.compose(
@@ -1041,7 +1056,7 @@ class Runtime:
     def state_evidence(self):
         """専用topic実体とschema historyの既存recordを値非公開で照合する。"""
         ids = []
-        for topic in (PRODUCTS, HISTORY, PREFIX + "-connect-offset"):
+        for topic in (PRIMARY_TOPIC, HISTORY, PREFIX + "-connect-offset"):
             result = self.compose(
                 "exec",
                 "-T",
@@ -1078,15 +1093,13 @@ class Runtime:
             raise FixtureError(str(error)) from None
         return tuple(ids), digest
 
-    def high_products(self):
+    def high_primary(self):
         """試験の固定データtopicの終端だけを照会する。"""
-        return self.high(
-            self.namespace.data_topic(DATABASE, SCHEMA, "products")
-        )
+        return self.high(self.namespace.data_topic(DATABASE, SCHEMA, FIRST))
 
     def prove_all_snapshots(self):
-        """各物理topicの実recordが正準六表のDB/スキーマ/表/キーと一致。"""
-        for table, columns in CONTRACT.TABLES.items():
+        """合成選定表ごとのschema付きrecordと実配信先を照合する。"""
+        for table in TABLES:
             topic = f"{PREFIX}.{DATABASE}.{SCHEMA}.{table}"
             try:
                 count = poll(
@@ -1101,11 +1114,11 @@ class Runtime:
             check(count == 1)
             key, sep, body = self.read_data(topic, 1).strip().partition(b"\t")
             check(sep == b"\t")
-            identity = json.loads(key)
-            record = json.loads(body)
+            identity = typed_payload(json.loads(key))
+            record = typed_payload(json.loads(body))
             after = record["after"]
-            pk = columns[0].name
-            expected_columns = {column.name for column in columns}
+            pk = PK
+            expected_columns = {PK, LABEL}
             check(
                 identity == {pk: FIXTURE_IDS[0]}
                 and record["op"] == "r"
@@ -1120,7 +1133,7 @@ class Runtime:
 
     def events(self, count):
         """決めた合成topicを順序付きで読み戻し、生payloadは公開しない。"""
-        topic = self.namespace.data_topic(DATABASE, SCHEMA, "products")
+        topic = self.namespace.data_topic(DATABASE, SCHEMA, FIRST)
         return decode_events(self.read_data(topic, count), count)
 
     def read_data(self, topic, count):
@@ -1237,9 +1250,9 @@ def metadata_receipt(reader):
 
 
 def snapshot_receipt(runtime, reader):
-    """六表の存在や実効状態を、名前・値・traceなしで記録する。"""
+    """選定表の存在や実効状態を、名前・値・traceなしで記録する。"""
     highs = []
-    for table in CONTRACT.TABLES:
+    for table in TABLES:
         topic = f"{PREFIX}.{DATABASE}.{SCHEMA}.{table}"
         high = observation(lambda: runtime.high(topic))
         highs.append(high_receipt(high))
@@ -1254,7 +1267,7 @@ def snapshot_receipt(runtime, reader):
     connector, task, cause = worker_receipt(status)
     reader_receipt = observation(lambda: metadata_receipt(reader))
     summary = {
-        "six_tables_in_contract_order": highs,
+        "selected_tables_in_contract_order": highs,
         "schema_history": history,
         "connect_config_topic": high_receipt(
             observation(lambda: runtime.high(PREFIX + "-connect-config"))
@@ -1627,11 +1640,16 @@ class FunctionalSmokeRuntime(Runtime):
         check(before == set(), "CDC_SMOKE_BROKER_ALREADY_HAS_TOPICS")
         outcome = run(action, expect=expect, seconds=seconds)
         check(
-            self.observe_topics() == set(topic_contract(DATABASE)),
+            self.observe_topics()
+            == set(
+                topic_contract(
+                    load_table_config(self.table_file), self.namespace
+                )
+            ),
             "CDC_SMOKE_TOPIC_PRECREATION_MISMATCH",
         )
         require_no_connect()
-        stage("FUNCTIONAL_CDC_LEGACY_TOPICS_BEFORE_CONNECT")
+        stage("FUNCTIONAL_CDC_SELECTED_TOPICS_BEFORE_CONNECT")
         return outcome
 
 
@@ -1656,13 +1674,13 @@ def prove_poc_stream(runtime, writer):
     created = "cdc-infrastructure smoke insert"
     updated = "cdc-infrastructure smoke update"
 
-    product(writer, "insert", key, created)
+    write_primary(writer, "insert", key, created)
     expected.append((key, "c", None, created))
     assert_events(runtime, expected)
-    product(writer, "update", key, updated)
+    write_primary(writer, "update", key, updated)
     expected.append((key, "u", created, updated))
     assert_events(runtime, expected)
-    product(writer, "delete", key)
+    write_primary(writer, "delete", key)
     expected.extend(((key, "d", updated, None), (key, "t", None, None)))
     lsn = assert_events(runtime, expected)
     check(lsn is not None, "CDC_SMOKE_CHANGE_LSN_MISSING")
@@ -1689,6 +1707,7 @@ def verify_runtime(
     private = create_env(stage_dir, reader, found, trust_password, poc=poc)
     runtime_type = FunctionalSmokeRuntime if scope == "smoke" else Runtime
     runtime = runtime_type(private, site, found, poc=poc)
+    write_fixture_selection(runtime.table_file, TABLES)
     plan = json.loads(runtime.contract("plan"))
     check(plan["sql_tls_mode"] == ("poc" if poc else "verified"))
     stage("CLEAN_DEDICATED_COMPOSE")
@@ -1800,14 +1819,14 @@ def verify_runtime(
         key = FIXTURE_IDS[1]
         phase = "STREAM_INSERT_SQL"
         stage(phase)
-        product(writer, "insert", key, "cdc-infrastructure insert")
+        write_primary(writer, "insert", key, "cdc-infrastructure insert")
         phase = "STREAM_INSERT_KAFKA"
         stage(phase)
         expected.append((key, "c", None, "cdc-infrastructure insert"))
         assert_events(runtime, expected)
         phase = "STREAM_UPDATE_SQL"
         stage(phase)
-        product(writer, "update", key, "cdc-infrastructure update")
+        write_primary(writer, "update", key, "cdc-infrastructure update")
         phase = "STREAM_UPDATE_KAFKA"
         stage(phase)
         expected.append(
@@ -1821,7 +1840,7 @@ def verify_runtime(
         assert_events(runtime, expected)
         phase = "STREAM_DELETE_SQL"
         stage(phase)
-        product(writer, "delete", key)
+        write_primary(writer, "delete", key)
         phase = "STREAM_DELETE_AND_TOMBSTONE_KAFKA"
         stage(phase)
         expected.extend(
@@ -1869,7 +1888,7 @@ def verify_runtime(
         phase = "RESTART_RESUMED_INSERT_SQL"
         stage(phase)
         key = FIXTURE_IDS[2]
-        product(writer, "insert", key, "cdc-infrastructure resume")
+        write_primary(writer, "insert", key, "cdc-infrastructure resume")
         expected.append((key, "c", None, "cdc-infrastructure resume"))
         phase = "RESTART_RESUMED_INSERT_KAFKA"
         stage(phase)
@@ -1898,7 +1917,7 @@ def verify_runtime(
         stage(phase)
         runtime.exercise_failed_start()
         key = FIXTURE_IDS[3]
-        product(writer, "insert", key, "cdc-infrastructure cold")
+        write_primary(writer, "insert", key, "cdc-infrastructure cold")
         runtime.up(pristine=False)
         runtime.java(BROKER)
         runtime.java(CONNECT)
@@ -1945,7 +1964,6 @@ def main():
         and 0 < int(port) <= 65535
         and bool(re.fullmatch(r"foundation-r-sqlserver-[0-9a-f]{16}", site))
     )
-    check(SCHEMA == CONTRACT.SCHEMA)
     stage("SQL_OWNED_HOSTED_CONTAINER")
     require_sql_fixture(site, port)
     verify(

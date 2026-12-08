@@ -220,7 +220,8 @@ class OfflineRenderTest(unittest.TestCase):
             {"tools_apps", "edge", "edge_read"}.isdisjoint(model["networks"])
         )
         self.assertEqual(
-            set(services["native-cdc"]["networks"]), {"writer", "cdc_egress"}
+            set(services["native-cdc"]["networks"]),
+            {"writer", "cdc_egress", "cdc_control"},
         )
         self.assertEqual(
             services["native-cdc"]["image"], services["lakehouse"]["image"]

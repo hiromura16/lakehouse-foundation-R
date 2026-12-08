@@ -87,7 +87,7 @@ class NamespaceConfigTests(unittest.TestCase):
         self.assert_config_error(
             "CDC_DATA_TOPIC_INVALID_SOURCE",
             config.data_topic,
-            "bad db",
+            "bad.db",
             "a",
             "b",
         )

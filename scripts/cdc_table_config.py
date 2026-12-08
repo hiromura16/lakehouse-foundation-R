@@ -7,14 +7,15 @@ import json
 import os
 import re
 import stat
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+MAX_PRIMARY_KEY_COLUMNS = 16
 MAX_CONFIG_BYTES = 1024 * 1024
 MAX_TABLES = 1024
-IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 
 
 class TableConfigError(ValueError):
@@ -32,6 +33,9 @@ class TableSelection:
     schema: str
     table: str
     enabled: bool
+    primary_key: tuple[str, ...]
+    current_state: bool
+    capture_generation: str
 
     @property
     def qualified_name(self) -> str:
@@ -58,6 +62,11 @@ class TableConfig:
         return tuple(row.qualified_name for row in self.tables if row.enabled)
 
     @property
+    def enabled_selections(self) -> tuple[TableSelection, ...]:
+        """有効な表の型付き主キー契約を順序付きで返す。"""
+        return tuple(row for row in self.tables if row.enabled)
+
+    @property
     def table_include_list(self) -> str:
         """Debezium の正規表現に各テーブルをリテラルとして渡す。"""
         # ドットをエスケープし、別スキーマの表への意図しない一致を防ぐ。
@@ -74,11 +83,46 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return values
 
 
+def safe_sql_identifier(value: object) -> bool:
+    """SQL Serverの名前を、そのまま安全に照合できる部分集合。"""
+    # 名前を正規化すると別のソースを選ぶため、入力表記を維持する。
+    # コンマ・ドットはDebeziumが集合/完全名の区切りに使う。
+    if (
+        not isinstance(value, str)
+        or not 1 <= len(value) <= 128
+        or value != value.strip()
+        or not (value[0].isalpha() or value[0] == "_")
+    ):
+        return False
+    return all(
+        char in "_- " or unicodedata.category(char)[0] in "LMN"
+        for char in value
+    )
+
+
 def _identifier(value: object, code: str) -> str:
-    """安全な通常識別子の部分集合だけを受け付ける。"""
-    if not isinstance(value, str) or not IDENTIFIER.fullmatch(value):
+    """SQL名は置換せず、曖昧な区切りや制御文字だけを拒否する。"""
+    if not isinstance(value, str) or not safe_sql_identifier(value):
         raise TableConfigError(code)
     return value
+
+
+def _primary_key(value: object) -> tuple[str, ...]:
+    """構成列にだけ名前を指定し、順序と大文字小文字を保持する。"""
+    if not isinstance(value, list) or len(value) > MAX_PRIMARY_KEY_COLUMNS:
+        raise TableConfigError("TABLE_CONFIG_INVALID_PRIMARY_KEY")
+    seen = set()
+    for name in value:
+        if (
+            not isinstance(name, str)
+            or not 1 <= len(name) <= 128
+            or not name.strip()
+            or any(not char.isprintable() for char in name)
+            or name.casefold() in seen
+        ):
+            raise TableConfigError("TABLE_CONFIG_INVALID_PRIMARY_KEY")
+        seen.add(name.casefold())
+    return tuple(value)
 
 
 def parse_table_config(data: bytes) -> TableConfig:
@@ -119,6 +163,9 @@ def parse_table_config(data: bytes) -> TableConfig:
             "schema",
             "table",
             "enabled",
+            "primary_key",
+            "current_state",
+            "capture_generation",
         }:
             raise TableConfigError("TABLE_CONFIG_INVALID_TABLE_KEYS")
         schema = _identifier(row["schema"], "TABLE_CONFIG_INVALID_SCHEMA")
@@ -131,7 +178,22 @@ def parse_table_config(data: bytes) -> TableConfig:
         if identity in seen:
             raise TableConfigError("TABLE_CONFIG_DUPLICATE_TABLE")
         seen.add(identity)
-        tables.append(TableSelection(schema, table, enabled))
+        primary_key = _primary_key(row["primary_key"])
+        current_state = row["current_state"]
+        if type(current_state) is not bool:
+            raise TableConfigError("TABLE_CONFIG_INVALID_CURRENT_STATE")
+        if current_state and not primary_key:
+            raise TableConfigError("TABLE_CONFIG_CURRENT_STATE_REQUIRES_KEY")
+        generation = row["capture_generation"]
+        if not isinstance(generation, str) or not re.fullmatch(
+            r"capture-[0-9a-f]{64}", generation
+        ):
+            raise TableConfigError("TABLE_CONFIG_INVALID_CAPTURE_GENERATION")
+        tables.append(
+            TableSelection(
+                schema, table, enabled, primary_key, current_state, generation
+            )
+        )
 
     if not any(row.enabled for row in tables):
         raise TableConfigError("TABLE_CONFIG_NO_ENABLED_TABLES")
@@ -202,6 +264,7 @@ def read_config_bytes(
     error_factory: Callable[[str], ValueError],
     code_prefix: str,
     private_root: Path | None = None,
+    owner_only: bool = False,
 ) -> bytes:
     """通常ファイルを上限付きで読み、呼び出し側の診断規則を使う。"""
     path = Path(path)
@@ -218,6 +281,11 @@ def read_config_bytes(
             attributes = os.fstat(descriptor)
             if not stat.S_ISREG(attributes.st_mode):
                 raise error_factory(f"{code_prefix}_NOT_REGULAR")
+            if owner_only and (
+                attributes.st_uid != os.geteuid()
+                or stat.S_IMODE(attributes.st_mode) != 0o600
+            ):
+                raise error_factory(f"{code_prefix}_UNTRUSTED_FILE")
             if private_root is not None and (
                 attributes.st_uid != os.geteuid()
                 or bool(attributes.st_mode & 0o022)

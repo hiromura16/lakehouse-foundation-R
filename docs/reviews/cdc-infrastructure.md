@@ -159,41 +159,12 @@ CIは検証・一時アーカイブ作成まで。管理registryへの登録も�
 
 ## 検証入口
 
-[空欄の非秘密テンプレート](../../infra/cdc-infrastructure/site.env.example)を参考に、
-実設定はアクセス制限した別ディレクトリの0600ファイルへ写します。固定の公開デモ契約で検証するときは、各CLIコマンドに `--legacy-demo` を指定します。
-SQLユーザー・パスワードとtruststoreのパスワードは、テンプレートや環境変数の値
-ではなく、専用UID 1001だけが読める別のpropertiesファイルを参照します。
-
-* 監査済みの管理registry参照を明示するか、明示的に `--oci-receipt` を選びます。
-  OCI receiptは承認を済ませた別保管のJSONで、トップレベルは `kafka` と
-  `connect` の二件。各項目のキーは `path`（tarの絶対パス）、
-  `archive_sha256`、`manifest`、`config`（それぞれsha256形式）だけです。
-  OCI各tarとreceiptは所有者のみ読めることを要求します。
-  `plan` は保管tarとSQL入力のメタデータを照合し、SQL入力の内容を読まず、コンテナやregistryには触れません。
-  オペレーターが照合済みtarを隔離daemonへ読み込み、承認済みconfigの全64桁を
-  含む `foundation-r-cdc-kafka:oci-<config>` と
-  `foundation-r-cdc-connect:oci-<config>` に命名したうえで
-  `verify-local` で別名のLinux/amd64 manifestを照合します。検証する操作ごとに双方の
-  アーカイブ検査を繰り返します。不一致への自動fallbackはありません。
-  既に採用済みの旧OCI別名を明示した場合も同じ全64桁と実manifestを検査します。
-* 意図的に新規構築する場合だけ `topics --initialize` と
-  `register --initialize` を段階ごとに用います。初回の検査用変更データと
-  確定LSN・schema historyを確かめてから `capture-state --state-receipt`
-  で私有receiptを新規保存します。同じ名前のファイルは上書きしません。
-  復旧ではbrokerだけを起動し、`check-broker --state-receipt` で
-  同一クラスタと全topic ID、最新の確定offset recordと保持schema historyの
-  完全なハッシュ一致を求めます。schema historyのJSON内にも改行が入るため、
-  行数ではなくKafkaのpartition・物理offsetと専用区切りで完全なrecordを
-  検証し、値は出力せず生バイトだけでハッシュを計算します。
-  CDC Infrastructureの試験上限を超える64件超の履歴も
-  不完全な読取りで許可せず停止します。Connectを起動するのはこの後です。
-  起動後は `check --state-receipt` でRESTの確定LSN、非空で逆行しない
-  offsetとschema historyを別途検査します。同じDBの別系統の設定は触りません。
-  復旧点が監査できないときは初期化へ戻らず停止します。
-* `write-map --topic-map` は、DB名を含む六つの完全topic名をキーとする
-  非公開ファイルを作ります。各項目は段階2の全列と既存Landing先の一致を要求
-  し、実brokerのデータtopicもこの集合と一致しなければ停止します。
-  Coreの型変換・購読・書込を接続する操作ではありません。
+[scripts/cdc_infrastructure.py](../../scripts/cdc_infrastructure.py)
+はv2のテーブル設定、独立した名前空間、接続実体の照合を行います。
+DBAによる事前設定と、名前空間の検証を済ませてください。
+対応設定と失敗条件は [CDC設定](../setup/CDC-CONFIGURATION.md) を参照してください。
+事前検証済み配布物は `foundation-r-cdc-kafka:oci-<config>` と
+`foundation-r-cdc-connect:oci-<config>` の形式で照合します。
 
 ## 例外: 単一VM・閉域LANの短期ローカルPoC
 
@@ -230,38 +201,10 @@ digestまたはOCI receiptが指定されているときは、`--local-poc` が�
 
 ## 合成受入の合否
 
-1. 使い捨てSQL Serverで段階2の既存コードを使用。専用schemaと六つの捕捉
-   を確認し、生成した試験アカウントと一時CAを使う。
-   同一リポジトリのhosted CIの合成DBだけで、専用readerに必要な二つのCDC
-   カタログのobject-level SELECTを与える試験を行います。付与前後の有効権限、
-   既存ロール契約、別表・別捕捉の生データとDML拒否を照合します。カタログの
-   メタデータ可視性とデータ本体の可視性は別です。この試験は共有DBへの権限付与
-   や実サイトの権限設計を認めるものではありません。
-2. 実brokerのtopic契約と実Connect workerの版、SQL Server plugin、
-   Connectorとtask双方のRUNNINGを確認する。同一登録は無変更、未知設定は停止。
-3. 対象の六表に合成行を一件ずつ入れ、六つの実topicごとにキー、全列、
-   source DB・schema・table・opを照合する。品目表ではコミットした
-   INSERT・UPDATE・DELETEとtombstoneを観測する。初回のみのsnapshotを
-   再起動後に再実行しない。
-4. 同じ専用状態でConnectのみ、次にbrokerのみを再起動し、相手側の
-   コンテナと開始時刻が変わらないこと、既存状態と次のコミットの到達を検査する。
-5. コンテナを停止し、同じ専用stateを保持したまま、承認済みOCIから実行
-   イメージを冷間ロードする。故意に別の合成イメージをローカル別名に付けた
-   場合、起動前に拒否します。その後、合成条件で異常終了コードを返す
-   workerの実起動失敗を観測し、その一個だけを除去します。SQLへ接続する
-   前にbrokerを再照合して、検証済みの元の構成で新しいコミットの到達を
-   確かめます。これは初回リリースの**起動失敗からの構成復旧**であり、異版への
-   ダウングレードや、異常なランタイムが状態を書き換えた後の巻き戻しは未検証。オフセットはリセットせず、システム全体の
-   exactly-once、障害切替、実サイトのGold到達の保証とは区別する。
-
-この文書の設計記述は実施済みの配備、互換性、復旧、容量の証明ではありません。
-実行していない段階、診断された互換性・権限要件の差は未完了として記録します。
-生のConnector設定、trace、payload、秘密、SQL識別子をCIログへ出力しません。
-
-参照: [Apache Kafka 4.3.2リリース](https://kafka.apache.org/blog/2026/10/23/apache-kafka-4.3.2-release-announcement/) /
-[Apache KafkaのJDK案内](https://kafka.apache.org/blog/2026/11/19/mitigating-cve-2026-114938-java4shell-in-apache-kafka-deployments/) /
-[Debezium 3.7リリースノート](https://debezium.io/releases/3.7/release-notes.html) /
-[Debezium 3.7.1.Final SQL Server接続の実装](https://github.com/debezium/debezium/blob/v3.7.1.Final/debezium-connector-sqlserver/src/main/java/io/debezium/connector/sqlserver/SqlServerConnection.java)。
+同一リポジトリの隔離CIで、明示した合成表を対象に初回snapshotと変更を確認します。
+Kafka/Connectのイメージ、秘密入力、TLS、ネットワークの検査は、
+Iceberg・Trinoまでの汎用CDC受入とは分けます。
+変更の評価で本番に接続したり、DBAの操作を代行したりしません。
 
 ## SQL ServerのTLSモード
 

@@ -1,21 +1,35 @@
 {
-  "version": 1,
+  "version": 2,
   "database": "dwh_poc",
   "tables": [
     {
       "schema": "dbo",
       "table": "sample_records",
-      "enabled": true
+      "enabled": true,
+      "primary_key": [
+        "id"
+      ],
+      "current_state": true,
+      "capture_generation": "capture-1885e6627600920887036160a497b112fc27c48bf16e5c2a0430cbe69305f98f"
     },
     {
       "schema": "dbo",
       "table": "equipment_events",
-      "enabled": true
+      "enabled": true,
+      "primary_key": [
+        "event_id",
+        "sequence"
+      ],
+      "current_state": true,
+      "capture_generation": "capture-cd24d261646125a5fb6bd327cc8b4f1a93b323ee31dc3ff018e07f6d0762d25c"
     },
     {
       "schema": "staging",
       "table": "sales_orders",
-      "enabled": false
+      "enabled": false,
+      "primary_key": [],
+      "current_state": false,
+      "capture_generation": "capture-427229408caacaa33825d80a536cb1438ee4887313aa0261417cc2f6d2c42541"
     }
   ]
 }

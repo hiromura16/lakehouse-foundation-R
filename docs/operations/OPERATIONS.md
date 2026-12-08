@@ -158,7 +158,7 @@ docker compose --env-file "$site" -p "$project" -f compose.yaml \
 
 ## バックアップと復元
 
-保全対象はカタログDB、S3のSeaweedFSデータと設定、landing原本、private `site.env` と暗号鍵、Grafana volumeと設定ファイル、必要に応じてPrometheusデータ、CDC SQLiteのディレクトリ全体とその運用設定です。追加構成ではOpenObserve、InfluxDB、Explorerのデータと資格情報も対象にします。名前付きvolumeに加え、ホストのlandingとCAも別途保全します。
+保全対象はカタログDB、S3のSeaweedFSデータと設定、landing原本、private `site.env` と暗号鍵、Grafana volumeと設定ファイル、必要に応じてPrometheusデータ、CDC専用PostgreSQL制御DBとその運用設定です。追加構成ではOpenObserve、InfluxDB、Explorerのデータと資格情報も対象にします。名前付きvolumeに加え、ホストのlandingとCAも別途保全します。
 
 1. 投入・変換・CDCを停止し、ジョブの完了を確認します。対象プロジェクトを指定して `docker compose stop` を実行します。
    ワーカーはSIGTERMを受けると新規接続を止め、受付済みの要求が完了するのを待ちます。
@@ -271,7 +271,7 @@ Lakekeeper 0.15.1＋SeaweedFS 4.55、または0.14.3＋4.53の組を
 使用します。PostgreSQLは固定済みの18.6または18.7に対応し、
 台帳に記録した同じイメージを補助処理と `compose.restore.yaml` に使います。
 形式1の台帳、RustFSを使った採取物、対応する固定イメージの組から外れた採取物は
-`verify` で照合できます。代替保存先の復元、CDCのSQLite、監視データ、
+`verify` で照合できます。代替保存先の復元、CDC専用制御DB、監視データ、
 ツール群、landingと非公開設定は個別手順で復元します。
 
 1. 復元専用VMまたは外部の投入経路から切り離したDockerホストに、
@@ -334,7 +334,7 @@ Rawの個別SHA-256を
 | 保全対象 | 復旧時に必要なもの |
 | --- | --- |
 | `catalog-db` と `storage` | 同一停止時点のPostgreSQL全体とSeaweedFSデータ。片方だけを別時点から戻すとカタログ参照と実体が食い違います。 |
-| CDCの `state` と接続先の保持範囲 | SQLiteファイルのディレクトリ全体、確定offset、購読先のtopic・partitionごとの開始可能位置。`state` はCDC追加構成で保存します。 |
+| CDC制御位置と接続先の保持範囲 | CDC専用PostgreSQLの論理バックアップ、Kafka Topic IDと確定offset、Iceberg UUIDとスナップショットの組を照合。 |
 | `landing` とprivate設定 | 未処理原本・完了印・受付票、操作と読取の資格情報、追加機能の鍵・企業CA。アクセス制限と暗号化を適用します。 |
 | 追加ツールの状態 | Grafanaの手作業で追加した設定、時系列DB等。構成ファイルで再生成できるものを棚卸しして保全対象に決めます。 |
 
@@ -364,7 +364,6 @@ partitionの割り当てが変わるため、切り替え時に元を停止し�
 | --- | --- |
 | 合成ファイルの原本 | S3互換保存先から11件を再取得し、個別SHA-256と台帳が一致 |
 | 標準ファイル経路 | 14行のハッシュ、公開世代 `8005438907150430096`、表スナップショット `2810786987315192321` が一致 |
-| CDC | offset 0–8の9イベントのハッシュ、公開世代 `6265858029840293004`、SQLite確定offset 8が一致。整合性検査は `ok` |
 | 失敗時の扱い | 復元先のSeaweedFSが作る空ディレクトリを認識し、既存のファイルまたはシンボリックリンクが見つかる場合に展開を中断 |
 
 固定合成データに対する読み取り照合は [検証スクリプト](../../tests/integration/native/snapshot_evidence.py)

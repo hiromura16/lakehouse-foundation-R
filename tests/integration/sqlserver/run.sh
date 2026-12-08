@@ -14,6 +14,8 @@ if [[ "${1:-}" == --cdc-contract ]]; then
 elif [[ "${1:-}" == --cdc-infrastructure ]]; then
   mode=cdc-infrastructure
   shift
+fi
+if [[ "$mode" == cdc-contract || "$mode" == cdc-infrastructure ]]; then
   cdc_infra_repository="${GITHUB_REPOSITORY:-}"
   if [[ ${#dock[@]} != 1 || "${GITHUB_ACTIONS:-}" != true ||
     "${RUNNER_ENVIRONMENT:-}" != github-hosted || "${RUNNER_OS:-}" != Linux ||
@@ -120,7 +122,7 @@ chmod 0444 "$stage/mssql.conf"
 
 # MicrosoftのDeveloper版を閉じた合成試験に使う。通常の配備には含めない。
 fixture_labels=()
-if [[ "$mode" == cdc-infrastructure ]]; then
+if [[ "$mode" == cdc-contract || "$mode" == cdc-infrastructure ]]; then
   fixture_labels+=(--label "io.foundation-r.cdc-infrastructure.sql-fixture=$site")
 fi
 "${dock[@]}" run -d --pull never --init --name "$site" "${fixture_labels[@]}" \
@@ -153,7 +155,14 @@ if [[ "$mode" == cdc-infrastructure ]]; then
 fi
 entry=acceptance.py
 if [[ "$mode" == cdc-contract ]]; then
-  entry=cdc_contract_acceptance.py
+  env -i PATH="$PATH" HOME="$stage" \
+    GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+    RUNNER_OS="$RUNNER_OS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+    GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
+    GITHUB_REF="$GITHUB_REF" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
+    "$check_python" "$fixture/cdc_contract_acceptance.py" \
+    "$stage" "${BASH_REMATCH[1]}" "$site"
+  exit 0
 fi
 env -i PATH="$PATH" HOME="$stage" \
   "$check_python" "$fixture/$entry" "$stage" "${BASH_REMATCH[1]}"

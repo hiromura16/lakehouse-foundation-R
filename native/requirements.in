@@ -7,3 +7,4 @@ Pillow==13.0.0
 requests==2.34.2
 duckdb==2.0.1
 confluent-kafka==2.16.1
+psycopg[binary]==3.3.9

@@ -329,9 +329,7 @@ def handler(core, *, gold_readers=2):
                 except Exception as error:
                     report_error(error)
                     return self.respond(503, {"error": "CATALOG_UNAVAILABLE"})
-            match = re.fullmatch(
-                r"/v1/(?:(cdc|sql)/)?gold/([a-z_]+)", parsed.path
-            )
+            match = re.fullmatch(r"/v1/(?:(sql)/)?gold/([a-z_]+)", parsed.path)
             if not match or match[2] not in engine.GOLD:
                 return self.respond(404, {"error": "UNKNOWN_RESOURCE"})
             try:

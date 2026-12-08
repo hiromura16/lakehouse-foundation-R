@@ -15,8 +15,10 @@ def validate_data_products():
     products = registry["datasets"]
     if registry["format_version"] != 1 or not products:
         raise SystemExit("データ製品の契約が空または不明な版です。")
+    routes = {"files": "/v1/gold/{dataset}", "sql": "/v1/sql/gold/{dataset}"}
     for name, product in products.items():
         keys = product["key"]
+        channels = product["channels"]
         if (
             not keys
             or len(keys) != len(set(keys))
@@ -24,18 +26,30 @@ def validate_data_products():
             or product["time_kind"] not in {"date", "timestamp"}
             or not product["inputs"]
             or not product["owner_role"]
-            or "files" not in product["channels"]
+            or not isinstance(channels, list)
+            or any(not isinstance(channel, str) for channel in channels)
+            or "files" not in channels
+            or len(channels) != len(set(channels))
+            or not set(channels).issubset(routes)
         ):
             raise SystemExit(f"データ製品の契約が不正です。対象 {name}")
 
     spec = json.loads((ROOT / "native/openapi.json").read_bytes())
-    for channel, route in (("files", ""), ("cdc", "cdc/"), ("sql", "sql/")):
-        schema = spec["paths"][f"/v1/{route}gold/{{dataset}}"]["get"]
-        declared = next(
-            parameter["schema"]["enum"]
-            for parameter in schema["parameters"]
-            if parameter.get("name") == "dataset"
-        )
+    paths = spec["paths"]
+    if "/v1/cdc/gold/{dataset}" in paths:
+        raise SystemExit("廃止済みのCDC Gold経路がAPI仕様に残っています。")
+    for channel, route in routes.items():
+        try:
+            schema = paths[route]["get"]
+            declared = next(
+                parameter["schema"]["enum"]
+                for parameter in schema["parameters"]
+                if parameter.get("name") == "dataset"
+            )
+        except (KeyError, StopIteration):
+            raise SystemExit(
+                f"Goldの必須API経路または列挙がありません。経路 {channel}"
+            ) from None
         expected = {
             name
             for name, info in products.items()

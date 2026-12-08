@@ -39,6 +39,7 @@ def values():
             for key in IDS
         },
         "SQL_DATABASE": "synthetic",
+        "SQL_HOST": "sql.example.invalid",
     }
 
 
@@ -206,6 +207,23 @@ class LocalCliTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.env = Path(temporary.name).resolve() / "site.env"
         self.receipt = self.env.with_name("local-poc-image-lock.json")
+        self.env.with_name("tables.json").write_bytes(
+            (
+                '{"version":2,"database":"'
+                + values()["SQL_DATABASE"]
+                + '","tables":[{"schema":"selection","table":"events",'
+                '"enabled":true,"primary_key":["id"],"current_state":true,'
+                '"capture_generation":"capture-' + "a" * 64 + '"}]}'
+            ).encode()
+        )
+        self.namespace = self.env.with_name("namespace.json")
+        self.namespace.write_bytes(
+            (
+                stage.ROOT
+                / "infra/cdc-infrastructure/config/examples"
+                / "cdc-namespace-example.json"
+            ).read_bytes()
+        )
         self.ids = dict(IDS)
 
     def run_cli(self, operation, *options, expected=0, head=HEAD):
@@ -214,7 +232,10 @@ class LocalCliTest(unittest.TestCase):
             "cdc_infrastructure.py",
             "--env-file",
             str(self.env),
-            "--legacy-demo",
+            "--table-config",
+            str(self.env.with_name("tables.json")),
+            "--namespace-config",
+            str(self.namespace),
             *options,
             operation,
         ]
@@ -228,7 +249,9 @@ class LocalCliTest(unittest.TestCase):
                 stage.Runtime, "inspect_local_poc", return_value=dict(self.ids)
             ),
             patch.object(local, "verify_connect") as probe,
-            patch.object(stage, "topics") as topics,
+            patch.object(
+                stage, "ensure_selected_topics", return_value=()
+            ) as topics,
             redirect_stderr(error),
             redirect_stdout(io.StringIO()),
         ):
@@ -342,7 +365,8 @@ class LocalCliTest(unittest.TestCase):
                 "cdc_infrastructure.py",
                 "--env-file",
                 str(self.env),
-                "--legacy-demo",
+                "--table-config",
+                str(self.env.with_name("tables.json")),
                 "--local-poc",
                 *options,
                 "plan",

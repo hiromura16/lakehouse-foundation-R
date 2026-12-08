@@ -11,7 +11,7 @@
       "description": "工場と日付ごとに計画数、良品数、不良数、停止時間を照合します。",
       "definition": "歩留まりは良品数 ÷ 総生産数、計画達成率は良品数 ÷ 計画数です。分母が0の率は未定義です。",
       "inputs": ["silver.erp_work_orders", "silver.mes_events", "silver.mes_downtime"],
-      "channels": ["files", "cdc", "sql"],
+      "channels": ["files", "sql"],
       "classification": "internal"
     },
     "sales_fulfillment": {
@@ -24,7 +24,7 @@
       "description": "受注ごとに未出荷数と、約束日を過ぎて出荷した数量を確認します。",
       "definition": "遅延数量は約束日より後に出荷した分です。未出荷でも約束日を過ぎた数量は別に判断します。",
       "inputs": ["silver.erp_sales_orders", "silver.erp_shipments"],
-      "channels": ["files", "cdc", "sql"],
+      "channels": ["files", "sql"],
       "classification": "internal"
     },
     "sensor_latest": {

@@ -18,9 +18,15 @@ class TopicReconciliationTest(unittest.TestCase):
 
     def setUp(self):
         self.selection = parse_table_config(
-            b'{"version":1,"database":"fixture","tables":['
-            b'{"schema":"sample","table":"a","enabled":true},'
-            b'{"schema":"sample","table":"b","enabled":true}]}'
+            b'{"version":2,"database":"fixture","tables":['
+            b'{"schema":"sample","table":"a","enabled":true,'
+            b'"primary_key":["id"],"current_state":true,'
+            b'"capture_generation":"capture-'
+            + b"a" * 64
+            + b'"},'
+            + b'{"schema":"sample","table":"b","enabled":true,'
+            b'"primary_key":["id"],"current_state":true,'
+            b'"capture_generation":"capture-' + b"a" * 64 + b'"}]}'
         )
         self.layout = cdc.configured_topic_layout(self.selection)
 

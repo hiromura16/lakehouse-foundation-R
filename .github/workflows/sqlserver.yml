@@ -8,12 +8,10 @@ on:  # yamllint disable-line rule:truthy
       - .github/actions/setup-pinned-uv/action.yml
       - infra/source/sqlserver-tables.example.json
       - medallion/sources.json
-      - scripts/cdc_sql_contract.py
       - scripts/extract-sqlserver.py
       - samples/generate-demo.py
       - setup/sqlserver/requirements.txt
       - poc/sqlserver/**
-      - poc/cdc-demo.py
       - tests/integration/sqlserver/**
   pull_request:
     branches: [main]

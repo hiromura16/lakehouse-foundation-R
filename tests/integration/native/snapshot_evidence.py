@@ -96,22 +96,7 @@ def evidence(*, files_only=False, physical=False):
             "warehouse_id": str(warehouse_id),
             "products": products,
         }
-    if files_only:
-        return report
-    cdc = catalog.load_table("cdc_events.events").scan(
-        selected_fields=("event_id", "offset", "key_json", "envelope_json"),
-        limit=10,
-    )
-    events = sorted(cdc.to_arrow().to_pylist(), key=lambda row: row["offset"])
-    assert [int(item["offset"]) for item in events] == list(range(9))
-    return {
-        **report,
-        "cdc_events": len(events),
-        "cdc_event_digest": digest(events),
-        "cdc_release": engine.latest_release(core, catalog, "cdc_")[
-            "release_snapshot_id"
-        ],
-    }
+    return report
 
 
 if __name__ == "__main__":

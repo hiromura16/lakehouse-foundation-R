@@ -24,6 +24,53 @@
       "docs/testing/CDC-CI.md"
     ],
     [
+      "infra/cdc_control/backup",
+      [
+        "operations",
+        "recovery"
+      ],
+      "CDCバックアップ運用担当（候補）",
+      "CDC専用DBの論理退避と空の復旧先への復元を支える。",
+      "明示承認したCDC保守環境",
+      "high",
+      "infra/cdc_control/README.md"
+    ],
+    [
+      "infra/cdc_control/admin.py",
+      [
+        "operations",
+        "initial-setup"
+      ],
+      "CDCデータベース管理担当（候補）",
+      "CDC Control DB専用ロールと適用境界を初期設定する。",
+      "明示承認したCDC保守環境",
+      "high",
+      "infra/cdc_control/README.md"
+    ],
+    [
+      "infra/cdc_control/001_schema.sql",
+      [
+        "initial-setup"
+      ],
+      "CDCデータベース管理担当（候補）",
+      "CDC専用の制御メタデータのスキーマと権限を定義する。",
+      "明示承認したCDC Control DBマイグレーション",
+      "high",
+      "infra/cdc_control/README.md"
+    ],
+    [
+      "infra/cdc_control/",
+      [
+        "cdc",
+        "operations"
+      ],
+      "CDC制御状態担当（候補）",
+      "既存PostgreSQLの独立CDC DBで配送位置・世代・障害証跡を管理する。",
+      "CDC専用Control DBと限定ロール",
+      "high",
+      "infra/cdc_control/README.md"
+    ],
+    [
       "scripts/cdc_",
       [
         "cdc",
@@ -339,26 +386,6 @@
       "read-only",
       "docs/architecture/ARCHITECTURE.md"
     ],
-    "infra/cdc/connector.py": [
-      "変更イベントの取得元とConnectorの構成を扱う。",
-      "mutating",
-      "docs/testing/CDC-CI.md"
-    ],
-    "infra/cdc/raw_writer.py": [
-      "CDCから取得した業務変更を原本領域へ記録する。",
-      "additive",
-      "docs/testing/CDC-CI.md"
-    ],
-    "infra/cdc/state.py": [
-      "CDC処理の進捗と復旧の状態を管理する。",
-      "mutating",
-      "docs/testing/CDC-CI.md"
-    ],
-    "infra/cdc/cdc_replay.py": [
-      "保存済みCDCイベントを再始動・再投入する経路。実データでは対象範囲の確認が必要。",
-      "mutating",
-      "docs/testing/CDC-CI.md"
-    ],
     "operations/backup/backup-native.py": [
       "標準ネイティブ資産のバックアップを一時名で作成し、完了後に正式名へ変更する。",
       "additive",
@@ -448,6 +475,51 @@
       "Rill隔離例示用のDuckDB入力を準備する。",
       "additive",
       "examples/rill/README.md"
+    ],
+    "infra/cdc/generic_contract.py": [
+      "Kafka配送位置に基づくイベント識別と、Debeziumイベントの共通契約を扱う。",
+      "none",
+      "docs/testing/CDC-CI.md"
+    ],
+    "infra/cdc/generic_kafka.py": [
+      "Kafkaの実体識別、配送位置、同期コミットを扱う。",
+      "mutating",
+      "docs/testing/CDC-CI.md"
+    ],
+    "infra/cdc/generic_replay.py": [
+      "保存済みの配送原本を選定契約と照合し、対象を限定して再処理する。",
+      "mutating",
+      "docs/testing/CDC-CI.md"
+    ],
+    "infra/cdc/generic_runtime.py": [
+      "Icebergの確定、PostgreSQLの進捗、Kafkaの同期コミットの順序を管理する。",
+      "mutating",
+      "docs/testing/CDC-CI.md"
+    ],
+    "infra/cdc/generic_storage.py": [
+      "Raw・Bronze・QuarantineのIceberg追記と確定結果の照合を扱う。",
+      "mutating",
+      "docs/testing/CDC-CI.md"
+    ],
+    "infra/cdc_control/admin.py": [
+      "既存PostgreSQL内のCDC専用DB・ロール・接続境界を明示的に初期化する。",
+      "mutating",
+      "infra/cdc_control/README.md"
+    ],
+    "infra/cdc_control/store.py": [
+      "所有世代を照合し、CDCの位置・バッチ状態・障害などのメタデータを更新する。",
+      "mutating",
+      "infra/cdc_control/README.md"
+    ],
+    "infra/cdc_control/backup.py": [
+      "制御状態を論理退避し、既存本番データを上書きせず空の範囲へ復元する。",
+      "mutating",
+      "infra/cdc_control/README.md"
+    ],
+    "deploy/operations/compose.cdc-control-pgadmin.yaml": [
+      "既存PostgreSQLへの内部接続だけを追加し、任意の診断UIをループバックに置く。",
+      "mutating",
+      "infra/cdc_control/README.md"
     ]
   },
   "products": [
@@ -458,11 +530,26 @@
       "PostgreSQL License",
       "docs/reference/REFERENCES.md",
       [
-        "standard"
+        "standard",
+        "cdc"
       ],
-      "LakekeeperのメタデータDB。",
+      "既存の同じインスタンスがLakekeeper DBと独立したCDC制御DBを担う。別DB・ロールに分離し、CDC原本や業務行は入れない。",
       [
         "postgres:"
+      ]
+    ],
+    [
+      "pgadmin",
+      "pgAdmin 4",
+      "https://www.pgadmin.org/",
+      "PostgreSQL License",
+      "infra/cdc_control/README.md",
+      [
+        "operations"
+      ],
+      "CDC制御DBをreaderで確認する任意の診断UI。内部のUI設定は専用volumeで、CDCの永続状態ではない。",
+      [
+        "dpage/pgadmin4:"
       ]
     ],
     [
@@ -1141,7 +1228,10 @@
   "product_links": {
     "postgresql": [
       "compose.yaml",
-      "infra/postgresql/gosu-rebuild.Dockerfile"
+      "infra/postgresql/gosu-rebuild.Dockerfile",
+      "infra/cdc_control/README.md",
+      "infra/cdc_control/001_schema.sql",
+      "deploy/sources/compose.cdc.yaml"
     ],
     "kafka": [
       "compose.cdc.infrastructure.yaml",
@@ -1218,6 +1308,10 @@
     "mosquitto": [
       "tests/compose/compose.telemetry.yaml",
       "evaluation/telemetry/mosquitto.conf"
+    ],
+    "pgadmin": [
+      "deploy/operations/compose.cdc-control-pgadmin.yaml",
+      "infra/cdc_control/README.md"
     ]
   },
   "eval_resources": {
@@ -1311,9 +1405,7 @@
     "evaluation/parquet_benchmark_reference.json",
     "native/openapi.json"
   ],
-  "legacy": [
-    "infra/cdc-infrastructure/config/examples/cdc-legacy-demo-map.json"
-  ],
+  "legacy": [],
   "derived": [
     "docs/native/images/iceberg-LICENSE.txt",
     "docs/native/images/iceberg-NOTICE.txt"
@@ -1383,13 +1475,21 @@
       "file:tests/integration/modbus/rtu/rtu_fixture.py",
       "file:tests/integration/modbus/rtu/rtu.Dockerfile"
     ],
-    "tests/integration/native/compose.cdc-continuity.yaml#test-broker": [
-      "file:tests/integration/native/compose.broker.yaml",
-      "product:redpanda"
-    ],
     "opcua-simulator": [
       "file:evaluation/telemetry/opcua_simulator.py",
       "file:evaluation/telemetry/opcua.Dockerfile"
+    ],
+    "deploy/sources/compose.cdc.yaml#catalog-db": [
+      "product:postgresql",
+      "file:compose.yaml"
+    ],
+    "deploy/operations/compose.cdc-control-pgadmin.yaml#catalog-db": [
+      "product:postgresql",
+      "file:compose.yaml"
+    ],
+    "deploy/operations/compose.cdc-control-pgadmin.yaml#cdc-control-pgadmin": [
+      "product:pgadmin",
+      "file:infra/cdc_control/README.md"
     ]
   }
 }

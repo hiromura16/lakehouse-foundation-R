@@ -55,11 +55,11 @@
 ### [deploy/sources/compose.cdc.yaml](../../deploy/sources/compose.cdc.yaml)
 
 - network定義: `cdc_egress`
-- 参照するEnvironment変数名: `CDC_ALLOW_PLAINTEXT`, `CDC_BROKER_CA_FILE`, `CDC_SETTINGS_FILE`, `CDC_STATE_DIR`, `CDC_TABLE_MAP_FILE`, `COMPOSE_PROJECT_NAME`, `LANDING_GID`, `LANDING_UID`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `WORKER_TOKEN`
+- 参照するEnvironment変数名: `CDC_ALLOW_PLAINTEXT`, `CDC_BROKER_CA_FILE`, `CDC_SETTINGS_FILE`, `CDC_TABLE_CONFIG_FILE`, `CDC_CONTROL_PASSWORD_FILE`, `CDC_HBA_FILE`, `COMPOSE_PROJECT_NAME`, `LANDING_GID`, `LANDING_UID`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `WORKER_TOKEN`
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
-| `native-cdc` | 2 / 2048 | `writer`, `cdc_egress` | なし | `${CDC_STATE_DIR} → /state`, `${CDC_SETTINGS_FILE} → /run/cdc/settings.json (ro)`, `${CDC_TABLE_MAP_FILE} → /run/cdc/table-map.json (ro)`, `${CDC_BROKER_CA_FILE} → /run/cdc/broker-ca.pem (ro)` | `${COMPOSE_PROJECT_NAME}-lakehouse` |
+| `native-cdc` | 2 / 2048 | `writer`, `cdc_egress`, `cdc_control` | なし | 読取り専用の設定・v2対象表・専用DBパスワード・任意のCAを `/run/cdc` へマウント |
 
 ### [deploy/network/compose.cloudflare.yaml](../../deploy/network/compose.cloudflare.yaml)
 

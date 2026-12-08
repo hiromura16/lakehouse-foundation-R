@@ -17,8 +17,10 @@ class ObserveSelectionTest(unittest.TestCase):
 
     def setUp(self):
         self.selected = parse_table_config(
-            b'{"version":1,"database":"fixture","tables":['
-            b'{"schema":"sample","table":"events","enabled":true}]}'
+            b'{"version":2,"database":"fixture","tables":['
+            b'{"schema":"sample","table":"events","enabled":true,'
+            b'"primary_key":["id"],"current_state":true,'
+            b'"capture_generation":"capture-' + b"a" * 64 + b'"}]}'
         )
         self.layout = cdc.configured_topic_layout(self.selected)
         self.values = {
@@ -29,14 +31,37 @@ class ObserveSelectionTest(unittest.TestCase):
         }
 
     def test_dynamic_contract_changes_only_capture_selection(self):
-        legacy = cdc.connector_contract(self.values)
+        another = parse_table_config(
+            b'{"version":2,"database":"fixture","tables":['
+            b'{"schema":"other","table":"logs","enabled":true,'
+            b'"primary_key":[],"current_state":false,'
+            b'"capture_generation":"capture-' + b"a" * 64 + b'"}]}'
+        )
+        alternate = cdc.connector_contract(self.values, another)
         current = cdc.connector_contract(self.values, self.selected)
         self.assertEqual(current["table.include.list"], r"sample\.events")
         self.assertNotIn("column.include.list", current)
-        ignored = {"table.include.list", "column.include.list"}
+        alias = current["transforms"]
         self.assertEqual(
-            {k: v for k, v in legacy.items() if k not in ignored},
-            {k: v for k, v in current.items() if k not in ignored},
+            current[f"transforms.{alias}.header"],
+            "x-foundation-cdc-generation",
+        )
+        self.assertEqual(
+            current[f"transforms.{alias}.value.literal"], "capture-" + "a" * 64
+        )
+
+        def physical_keys(data):
+            return {
+                key: val
+                for key, val in data.items()
+                if key
+                not in {"table.include.list", "transforms", "predicates"}
+                and not key.startswith(("transforms.", "predicates."))
+            }
+
+        self.assertEqual(
+            physical_keys(alternate),
+            physical_keys(current),
         )
 
     def test_unregistered_and_data_not_created_are_distinct(self):

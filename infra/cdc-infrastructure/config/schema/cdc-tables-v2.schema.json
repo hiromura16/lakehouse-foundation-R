@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Foundation R CDC 監視テーブル設定 v2",
+  "description": "SQL Server名を保持し、Kafkaの文字制約は接続前に検査する。先頭文字・カテゴリと重複の厳密な規則は実行時にも検査する。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "database",
+    "tables"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 2
+    },
+    "database": {
+      "$ref": "#/$defs/identifier"
+    },
+    "tables": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1024,
+      "items": {
+        "$ref": "#/$defs/table"
+      },
+      "contains": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "const": true
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "not": {
+        "pattern": "[.,\\u0000-\\u001f\\u007f-\\u009f]|^ | $"
+      }
+    },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "table",
+        "enabled",
+        "primary_key",
+        "current_state",
+        "capture_generation"
+      ],
+      "properties": {
+        "schema": {
+          "$ref": "#/$defs/identifier"
+        },
+        "table": {
+          "$ref": "#/$defs/identifier"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "primary_key": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "not": {
+              "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]"
+            }
+          }
+        },
+        "current_state": {
+          "type": "boolean"
+        },
+        "capture_generation": {
+          "type": "string",
+          "pattern": "^capture-[0-9a-f]{64}$",
+          "minLength": 72,
+          "maxLength": 72
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "current_state": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "primary_key": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

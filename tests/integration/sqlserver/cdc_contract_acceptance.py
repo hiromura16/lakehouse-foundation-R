@@ -1,81 +1,33 @@
-"""一時CAで検証した隔離SQL Serverで専用CDC契約を照合する。"""
+"""合成SQL Serverだけで任意選定表の接続・捕捉契約を検査する。"""
 
-import importlib.util
+import os
 import re
 import sys
 from contextlib import contextmanager
-from datetime import date, datetime
-from decimal import Decimal
 from pathlib import Path
 from secrets import token_hex
-from subprocess import run
 from time import monotonic, sleep
-from unittest.mock import patch
 
 import pymssql
 from acceptance import SOURCE
-from cdc_infrastructure_evidence import approved_capture_fixture
-
-ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location(
-    "foundation_r_cdc_contract", ROOT / "scripts/cdc_sql_contract.py"
+from cdc_infrastructure_evidence import (
+    DATABASE,
+    FIRST,
+    LABEL,
+    PK,
+    SCHEMA,
+    TABLES,
+    approved_capture_fixture,
 )
-CONTRACT = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = CONTRACT
-SPEC.loader.exec_module(CONTRACT)
 
-DATABASE = "FixtureCdcContract"
-COLLISION_DB = "FixtureCdcCollision"
 READER = "fixture_cdc_reader"
 WRITER = "fixture_cdc_writer"
+READER_ROLE = "fixture_transport_read"
+WRITER_ROLE = "fixture_transport_write"
 SIBLING = "fixture_sibling_v1"
 SIBLING_ROLE = "fixture_sibling_reader"
 EMPTY_LSN = bytes(10)
 EXPECTED_MAJOR = 16
-# 本体が返す静的な理由だけを出す。SQLの本文・名前・値を通さない。
-PUBLIC_CONTRACT_ERRORS = {
-    "CAPTURE_ARTIFACT_SET_MISMATCH",
-    "CAPTURE_CHANGE_TABLE_MISMATCH",
-    "CAPTURE_COLUMNS_MISMATCH",
-    "CAPTURE_ENABLE_FAILED",
-    "CAPTURE_FUNCTION_DEFINITION_UNVERIFIED",
-    "CAPTURE_FUNCTION_IDENTITY_MISMATCH",
-    "CAPTURE_IDENTITY_MISMATCH",
-    "CAPTURE_SET_MISMATCH",
-    "CAPTURE_SOURCE_IDENTITY_MISMATCH",
-    "DATABASE_MISMATCH",
-    "DATABASE_PREREQUISITES",
-    "DATABASE_UNVERIFIED",
-    "DBA_REQUIRED",
-    "DEDICATED_TRANSACTION_REQUIRED",
-    "EXPLICIT_TLS_ENDPOINT_REQUIRED",
-    "FIXTURE_FORCED_POST_DDL_ROLLBACK",
-    "INSTALLATION_MISMATCH",
-    "INVALID_EXPECTED_IDENTITY",
-    "INVALID_TABLE",
-    "LIVE_INCUMBENT_CAPTURE_REQUIRED",
-    "NAMESPACE_COLLISION",
-    "PARTIAL_INSTALLATION",
-    "POSTCONDITION_MISMATCH",
-    "PREEXISTING_CDC_JOBS_REQUIRED",
-    "ROLE_COLLISION",
-    "ROLE_REQUIRED_FUNCTION_PERMISSIONS_MISSING",
-    "ROLE_REQUIRED_TABLE_PERMISSIONS_MISSING",
-    "ROLE_SCOPE_OR_INHERITANCE_MISMATCH",
-    "ROLE_UNEXPECTED_OBJECT_PERMISSIONS",
-    "ROLLBACK_NOT_CONFIRMED",
-    "SETUP_LOCK_UNAVAILABLE",
-    "SQL_OPERATION_FAILED",
-    "TABLE_DEPENDENCY_MISMATCH",
-    "TABLE_EXTERNAL_MODE_MISMATCH",
-    "TABLE_KEY_MISMATCH",
-    "TABLE_MEMORY_MODE_MISMATCH",
-    "TABLE_OBJECT_TYPE_MISMATCH",
-    "TABLE_OWNER_MISMATCH",
-    "TABLE_SHAPE_MISMATCH",
-    "TABLE_TEMPORAL_MISMATCH",
-    "TABLE_TRACKING_MISMATCH",
-}
 
 
 def numeric_code(value):
@@ -136,29 +88,6 @@ def database_settings(settings, name):
     return settings | {"SOURCE_SQLSERVER_DATABASE": name}
 
 
-def configure(settings, name, database_guid, installation, *, apply):
-    """本体と同じトランザクション可能な接続で検証する。"""
-    with connect(settings, transactional=True) as session:
-        return CONTRACT.configure(
-            session,
-            name,
-            installation,
-            expected_database_guid=database_guid,
-            apply=apply,
-        )
-
-
-def require_contract_denial(settings, name, guid, installation, reason):
-    """安全前提を満たさない場合、成功扱いを許さない。"""
-    try:
-        configure(settings, name, guid, installation, apply=True)
-    except CONTRACT.ContractError as error:
-        if str(error) != reason:
-            raise
-        return
-    raise AssertionError("Expected contract denial")
-
-
 def require_sql_denial(settings, statement, numbers, arguments=()):
     """SQL Serverが特定の権限不足として拒否したことを確認する。"""
     try:
@@ -176,11 +105,6 @@ def safe_failure(error):
         if numeric_code(code):
             return f"SQL_DRIVER_{code}"
         return "SQL_DRIVER_FAILURE"
-    if isinstance(error, CONTRACT.ContractError):
-        reason = str(error)
-        return (
-            reason if reason in PUBLIC_CONTRACT_ERRORS else "CONTRACT_FAILURE"
-        )
     if isinstance(error, AgentNotReady):
         if error.tls_observation is True:
             return "AGENT_TLS_CERTIFICATE_ERROR"
@@ -210,49 +134,6 @@ def database_guid(settings):
     )
     assert re.fullmatch(r"[0-9A-Fa-f-]{36}", value)
     return value
-
-
-def database_baseline(settings):
-    """変化してはいけない既存DBオプションを値出力せず照合する。"""
-    rows = execute(
-        settings,
-        "SELECT is_cdc_enabled, recovery_model, compatibility_level, "
-        "snapshot_isolation_state, is_read_committed_snapshot_on, "
-        "is_broker_enabled FROM sys.databases WHERE database_id=DB_ID()",
-    )
-    assert len(rows) == 1 and rows[0][0] == 1
-    return rows[0]
-
-
-def verify_readonly_cli(stage, settings, guid, installation, expected):
-    """運用入口も合成認証・既定の読取モードで検査する。"""
-    values = settings | {
-        "CDC_EXPECTED_DATABASE": settings["SOURCE_SQLSERVER_DATABASE"],
-        "CDC_EXPECTED_BROKER_GUID": guid,
-        "CDC_INSTALLATION_ID": installation,
-    }
-    private = stage / "cdc-contract-cli.env"
-    private.write_text(
-        "".join(key + "=" + value + "\n" for key, value in values.items()),
-        encoding="utf-8",
-    )
-    private.chmod(0o600)
-    try:
-        result = run(
-            [
-                sys.executable,
-                str(ROOT / "scripts/cdc_sql_contract.py"),
-                "--settings",
-                str(private),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        assert result.returncode == 0 and result.stdout.strip() == expected
-    finally:
-        private.unlink()
 
 
 def jobs(settings):
@@ -335,16 +216,11 @@ def capture_job_active(settings, job_id):
     return rows[0][1] == 1
 
 
-def ensure_fixture_capture_started(
-    settings, job_id, owned_database_guid, *, cdc_infra=False
-):
+def ensure_fixture_capture_started(settings, job_id, owned_database_guid):
     """対象の隔離DBに生成した既知の捕捉ジョブだけを一度起動する。"""
     expected = settings["SOURCE_SQLSERVER_DATABASE"]
     assert approved_capture_fixture(
-        settings["SOURCE_SQLSERVER_HOST"],
-        expected,
-        cdc_infra=cdc_infra,
-        stage_two_targets={DATABASE, COLLISION_DB},
+        settings["SOURCE_SQLSERVER_HOST"], expected
     )
     assert execute(settings, "SELECT DB_NAME()") == [(expected,)]
     assert database_guid(settings) == owned_database_guid
@@ -497,24 +373,14 @@ def sibling_state(settings):
     return row
 
 
-def ensure_absent(settings):
-    """拒否と読取確認の直後に、専用オブジェクトができていないと示す。"""
-    assert execute(
-        settings,
-        "SELECT SCHEMA_ID(%s),DATABASE_PRINCIPAL_ID(%s),"
-        "DATABASE_PRINCIPAL_ID(%s)",
-        (CONTRACT.SCHEMA, CONTRACT.READER_ROLE, CONTRACT.WRITER_ROLE),
-    ) == [(None, None, None)]
-
-
 def put_accounts(master, admin, *, fixture_passwords=None):
     """固定合成ログインを作り、明示した専用ロールだけに所属させる。"""
     if fixture_passwords is not None:
         assert set(fixture_passwords) == {READER, WRITER}
     users = {}
     for login, role in (
-        (READER, CONTRACT.READER_ROLE),
-        (WRITER, CONTRACT.WRITER_ROLE),
+        (READER, READER_ROLE),
+        (WRITER, WRITER_ROLE),
     ):
         password = (
             "Aa9!" + token_hex(24)
@@ -529,49 +395,6 @@ def put_accounts(master, admin, *, fixture_passwords=None):
             "SOURCE_SQLSERVER_PASSWORD": password,
         }
     return users[READER], users[WRITER]
-
-
-def catalog_state(settings):
-    """6表のCDC実体を独立照合し、再適用で置換されないことを記録する。"""
-    rows = execute(
-        settings,
-        "SELECT t.name,t.object_id,c.capture_instance,c.object_id,c.role_name,"
-        "c.supports_net_changes,c.create_date FROM sys.tables t "
-        "JOIN sys.schemas s ON s.schema_id=t.schema_id "
-        "LEFT JOIN cdc.change_tables c ON c.source_object_id=t.object_id "
-        "WHERE s.name=%s AND t.is_tracked_by_cdc=1 ORDER BY t.name",
-        (CONTRACT.SCHEMA,),
-    )
-    assert [row[0] for row in rows] == sorted(CONTRACT.TABLES)
-    for name, _, capture, capture_id, role, supports_net, _ in rows:
-        assert capture == CONTRACT.capture_name(name)
-        assert capture_id and role == CONTRACT.READER_ROLE and not supports_net
-        columns = execute(
-            settings,
-            "SELECT column_name FROM cdc.captured_columns "
-            "WHERE object_id=%s ORDER BY column_ordinal",
-            (capture_id,),
-        )
-        assert columns == [(column.name,) for column in CONTRACT.TABLES[name]]
-    return rows
-
-
-def typed_fixture(column, *, revised=False):
-    """捕捉される列型ごとに、再現可能な合成値を生成する。"""
-    sql_type = column.sql_type.lower()
-    if sql_type.startswith(("nvarchar", "varchar", "char", "nchar")):
-        return "検証更新" if revised else "検証投入"
-    if sql_type.startswith("datetime2"):
-        return datetime(2026, 1, 2, 3, 4, 5, 123456)
-    if sql_type == "date":
-        return date(2026, 1, 2)
-    if sql_type.startswith(("decimal", "numeric")):
-        return Decimal("-1.25")
-    if sql_type == "bit":
-        return bool(revised)
-    if sql_type in {"int", "bigint", "smallint", "tinyint"}:
-        return 2 if revised else 1
-    raise AssertionError("Unexpected fixture column type")
 
 
 def lsn_range(settings, capture):
@@ -602,37 +425,35 @@ def await_rows(settings, capture, statement, predicate):
 
 def prove_stream(admin, reader, writer):
     """専用writerの実DML、限定readerの関数、別表への拒否を照合する。"""
-    table = "products"
-    columns = CONTRACT.TABLES[table]
-    key, changed = columns[:2]
-    target = f"[{CONTRACT.SCHEMA}].[{table}]"
-    initial = tuple(typed_fixture(column) for column in columns)
-    revised = typed_fixture(changed, revised=True)
+    table = FIRST
+    target = f"[{SCHEMA}].[{table}]"
+    initial = ("SingleSourceFixture", "検証投入")
+    revised = "検証更新"
     assert revised != initial[1]
     execute(
         writer,
         f"INSERT {target} ("
-        + ",".join(f"[{column.name}]" for column in columns)
+        + f"[{PK}],[{LABEL}]"
         + ") VALUES ("
-        + ",".join("%s" for _ in columns)
+        + "%s,%s"
         + ")",
         initial,
     )
     actual = execute(
         reader,
-        f"SELECT [{key.name}],[{changed.name}] FROM {target}",
+        f"SELECT [{PK}],[{LABEL}] FROM {target}",
     )
     assert actual == [initial[:2]]
     execute(
         writer,
-        f"UPDATE {target} SET [{changed.name}]=%s WHERE [{key.name}]=%s",
+        f"UPDATE {target} SET [{LABEL}]=%s WHERE [{PK}]=%s",
         (revised, initial[0]),
     )
-    execute(writer, f"DELETE {target} WHERE [{key.name}]=%s", (initial[0],))
+    execute(writer, f"DELETE {target} WHERE [{PK}]=%s", (initial[0],))
     assert execute(reader, f"SELECT COUNT_BIG(*) FROM {target}") == [(0,)]
-    capture = CONTRACT.capture_name(table)
+    capture = capture_name(table)
     statement = (
-        f"SELECT [__$operation],[{key.name}],[{changed.name}] "
+        f"SELECT [__$operation],[{PK}],[{LABEL}] "
         f"FROM [cdc].[fn_cdc_get_all_changes_{capture}]"
         "(%s,%s,N'all update old') "
         "ORDER BY [__$start_lsn],[__$seqval],[__$operation]"
@@ -680,7 +501,7 @@ def prove_stream(admin, reader, writer):
             "@source_name=%s,@capture_instance=N'fixture_forbidden_v1',"
             "@role_name=%s,@supports_net_changes=0",
             {229, 22904},
-            (CONTRACT.SCHEMA, table, CONTRACT.READER_ROLE),
+            (SCHEMA, table, READER_ROLE),
         )
     assert execute(
         admin,
@@ -691,228 +512,76 @@ def prove_stream(admin, reader, writer):
     require_sql_denial(writer, statement, {229}, approved_range)
 
 
-def verify(stage, port):
-    """所有する合成DB内だけで、前提拒否・適用・非干渉を照合する。"""
-    master = {
-        "SOURCE_SQLSERVER_HOST": "localhost",
-        "SOURCE_SQLSERVER_PORT": port,
-        "SOURCE_SQLSERVER_DATABASE": "master",
-        "SOURCE_SQLSERVER_USER": "sa",
-        "SOURCE_SQLSERVER_PASSWORD": (stage / "fixture.env")
-        .read_text()
-        .splitlines()[0]
-        .split("=", 1)[1],
-        "SOURCE_SQLSERVER_CA_FILE": str(stage / "ca.pem"),
-    }
-    admin = database_settings(master, DATABASE)
-    collision = database_settings(master, COLLISION_DB)
-    installation = token_hex(16)
-    phase = "CDC_FIXTURE_TLS_START"
-    try:
-        deadline = monotonic() + 90
-        while True:
-            try:
-                assert execute(master, "SELECT 1") == [(1,)]
-                break
-            except pymssql.Error:
-                if monotonic() >= deadline:
-                    raise AssertionError
-                sleep(2)
+def capture_name(table):
+    """合成表の識別子だけから一時capture名を得る。"""
+    assert table in TABLES
+    return f"{SCHEMA}_{table}"
 
-        phase = "CDC_FIXTURE_SQL2022_VERSION"
-        assert execute(
-            master,
-            "SELECT CONVERT(int,SERVERPROPERTY('ProductMajorVersion'))",
-        ) == [(EXPECTED_MAJOR,)]
 
-        phase = "CDC_FIXTURE_OWN_DATABASE"
-        execute(master, f"CREATE DATABASE [{DATABASE}]")
-        guid = database_guid(admin)
-        phase = "CDC_DB_DISABLED_DENIED"
-        require_contract_denial(
-            admin, DATABASE, guid, installation, "DATABASE_PREREQUISITES"
-        )
-        ensure_absent(admin)
-
-        phase = "CDC_ENABLE_FIXTURE_DATABASE"
-        execute(admin, "EXEC sys.sp_cdc_enable_db")
-        phase = "CDC_MISSING_JOBS_DENIED"
-        require_contract_denial(
-            admin,
-            DATABASE,
-            guid,
-            installation,
-            "PREEXISTING_CDC_JOBS_REQUIRED",
-        )
-        ensure_absent(admin)
-
-        phase = "CDC_FIXTURE_AGENT_SESSION"
-        wait_for_agent_session(master)
-        phase = "CDC_SHARED_ANCHOR_CREATE"
-        seed_sibling(admin)
-        phase = "CDC_CAPTURE_AND_CLEANUP_JOBS"
-        initial_jobs = jobs(admin)
-        phase = "CDC_CAPTURE_JOB_ACTIVITY"
-        ensure_fixture_capture_started(admin, initial_jobs["capture"][0], guid)
-        phase = "CDC_SIBLING_CAPTURE_LSN"
-        wait_for_live_sibling(admin)
-        phase = "CDC_SIBLING_BASELINE"
-        initial_sibling = sibling_state(admin)
-        initial_options = database_baseline(admin)
-
-        phase = "CDC_WRONG_DATABASE_AND_GUID_DENIED"
-        require_contract_denial(
-            admin, COLLISION_DB, guid, installation, "DATABASE_MISMATCH"
-        )
-        wrong_guid = ("a" if guid[0].lower() != "a" else "b") + guid[1:]
-        require_contract_denial(
-            admin, DATABASE, wrong_guid, installation, "DATABASE_MISMATCH"
-        )
-        ensure_absent(admin)
-        assert jobs(admin) == initial_jobs
-
-        phase = "CDC_PLAN_READ_ONLY"
-        verify_readonly_cli(stage, admin, guid, installation, "ABSENT")
-        assert configure(admin, DATABASE, guid, installation, apply=False) == (
-            "ABSENT"
-        )
-        ensure_absent(admin)
-
-        phase = "CDC_POST_DDL_ROLLBACK"
-        inspect = CONTRACT.inspect
-        observed = []
-
-        def fail_after_actual_ddl(cursor, installation_id):
-            """本物のDDLを確認してから、テスト内だけ後置条件を失敗させる。"""
-            observed.append(inspect(cursor, installation_id))
-            if observed[-1] == "VERIFIED":
-                raise CONTRACT.ContractError(
-                    "FIXTURE_FORCED_POST_DDL_ROLLBACK"
-                )
-            return observed[-1]
-
-        with patch.object(CONTRACT, "inspect", fail_after_actual_ddl):
-            require_contract_denial(
-                admin,
-                DATABASE,
-                guid,
-                installation,
-                "FIXTURE_FORCED_POST_DDL_ROLLBACK",
-            )
-        assert observed == ["ABSENT", "VERIFIED"]
-        ensure_absent(admin)
-        assert execute(
-            admin,
-            "SELECT COUNT_BIG(*) FROM cdc.change_tables WHERE "
-            "capture_instance LIKE N'foundation[_]r[_]demo[_]%'",
-        ) == [(0,)]
-        assert jobs(admin) == initial_jobs
-        assert sibling_state(admin) == initial_sibling
-        assert database_baseline(admin) == initial_options
-
-        phase = "CDC_INITIAL_APPLY"
-        assert configure(admin, DATABASE, guid, installation, apply=True) == (
-            "CREATED"
-        )
-        expected = catalog_state(admin)
-        assert database_baseline(admin) == initial_options
-        assert jobs(admin) == initial_jobs
-        assert sibling_state(admin) == initial_sibling
-
-        phase = "CDC_WRONG_INSTALLATION_DENIED"
-        wrong_install = ("a" if installation[0] != "a" else "b") + (
-            installation[1:]
-        )
-        require_contract_denial(
-            admin, DATABASE, guid, wrong_install, "INSTALLATION_MISMATCH"
-        )
-        assert catalog_state(admin) == expected
-
-        phase = "CDC_IDEMPOTENT_NO_WRITE"
-        verify_readonly_cli(stage, admin, guid, installation, "VERIFIED")
-        for apply in (False, True):
-            assert (
-                configure(admin, DATABASE, guid, installation, apply=apply)
-                == "VERIFIED"
-            )
-            assert catalog_state(admin) == expected
-            assert jobs(admin) == initial_jobs
-            assert sibling_state(admin) == initial_sibling
-
-        phase = "CDC_LIMITED_READER_WRITER_AND_SIBLING"
-        reader, writer = put_accounts(master, admin)
-        prove_stream(admin, reader, writer)
-        assert jobs(admin) == initial_jobs
-        assert sibling_state(admin) == initial_sibling
-
-        phase = "CDC_EXISTING_DEFINITION_DRIFT_DENIED"
+def prepare_selected_fixture(admin, guid):
+    """所有確認済みの一時DBに新規合成表と狭いロールを作る。"""
+    assert admin["SOURCE_SQLSERVER_HOST"] == "localhost"
+    assert admin["SOURCE_SQLSERVER_DATABASE"] == DATABASE
+    assert execute(admin, "SELECT DB_NAME()") == [(DATABASE,)]
+    assert database_guid(admin) == guid
+    execute(admin, f"CREATE SCHEMA [{SCHEMA}] AUTHORIZATION dbo")
+    execute(admin, f"CREATE ROLE [{READER_ROLE}] AUTHORIZATION dbo")
+    execute(admin, f"CREATE ROLE [{WRITER_ROLE}] AUTHORIZATION dbo")
+    for table in TABLES:
+        target = f"[{SCHEMA}].[{table}]"
         execute(
             admin,
-            f"ALTER TABLE [{CONTRACT.SCHEMA}].[products] "
-            "ADD [fixture_drift] int NULL",
+            f"CREATE TABLE {target} ([{PK}] nvarchar(100) NOT NULL "
+            f"PRIMARY KEY, [{LABEL}] nvarchar(100) NULL)",
         )
-        require_contract_denial(
-            admin, DATABASE, guid, installation, "TABLE_SHAPE_MISMATCH"
-        )
-        assert execute(
+        execute(
             admin,
-            "SELECT COL_LENGTH(%s,N'fixture_drift')",
-            (f"{CONTRACT.SCHEMA}.products",),
-        ) == [(4,)]
-        assert catalog_state(admin) == expected
-        assert jobs(admin) == initial_jobs
-        assert sibling_state(admin) == initial_sibling
-        assert database_baseline(admin) == initial_options
+            "EXEC sys.sp_cdc_enable_table @source_schema=%s,"
+            "@source_name=%s,@capture_instance=%s,@role_name=%s,"
+            "@supports_net_changes=0",
+            (SCHEMA, table, capture_name(table), READER_ROLE),
+        )
+        execute(admin, f"GRANT SELECT ON OBJECT::{target} TO [{READER_ROLE}]")
+        execute(
+            admin,
+            f"GRANT SELECT, INSERT, UPDATE, DELETE ON OBJECT::{target} "
+            f"TO [{WRITER_ROLE}]",
+        )
 
-        phase = "CDC_UNOWNED_COLLISION_PRESERVED"
-        execute(master, f"CREATE DATABASE [{COLLISION_DB}]")
-        collision_guid = database_guid(collision)
-        execute(collision, "EXEC sys.sp_cdc_enable_db")
-        seed_sibling(collision)
-        phase = "CDC_COLLISION_JOBS"
-        collision_jobs = jobs(collision)
-        phase = "CDC_COLLISION_JOB_ACTIVITY"
-        ensure_fixture_capture_started(
-            collision, collision_jobs["capture"][0], collision_guid
+
+def main():
+    """既存の分離runnerと所有ラベルを通したSQL契約試験を実行する。"""
+    from cdc_infrastructure_acceptance import (
+        hosted_fixture,
+        prepare_sql,
+        require_sql_fixture,
+    )
+
+    environment = dict(os.environ)
+    if environment.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        assert environment.get("GITHUB_REF") == "refs/heads/main"
+        assert environment.get("GITHUB_WORKFLOW_REF", "").casefold() == (
+            "hiromura16/lakehouse-foundation-r/.github/workflows/"
+            "sqlserver.yml@refs/heads/main"
         )
-        phase = "CDC_COLLISION_CAPTURE_LSN"
-        wait_for_live_sibling(collision)
-        phase = "CDC_COLLISION_NAMESPACE"
-        collision_sibling = sibling_state(collision)
-        execute(
-            collision, f"CREATE SCHEMA [{CONTRACT.SCHEMA}] AUTHORIZATION dbo"
-        )
-        execute(
-            collision,
-            f"CREATE TABLE [{CONTRACT.SCHEMA}].[collision] (id int NOT NULL)",
-        )
-        execute(
-            collision, f"INSERT [{CONTRACT.SCHEMA}].[collision] VALUES(86)"
-        )
-        require_contract_denial(
-            collision,
-            COLLISION_DB,
-            collision_guid,
-            installation,
-            "NAMESPACE_COLLISION",
-        )
-        assert execute(
-            collision,
-            "SELECT t.name FROM sys.tables t JOIN sys.schemas s "
-            "ON s.schema_id=t.schema_id WHERE s.name=%s",
-            (CONTRACT.SCHEMA,),
-        ) == [("collision",)]
-        assert execute(
-            collision, f"SELECT id FROM [{CONTRACT.SCHEMA}].[collision]"
-        ) == [(86,)]
-        assert jobs(collision) == collision_jobs
-        assert sibling_state(collision) == collision_sibling
-    except Exception as error:
-        raise AssertionError(
-            f"SQL CDC contract fixture failed: {phase} / {safe_failure(error)}"
-        ) from None
-    print("SQL CDC contract and limited principals verified.")
+        # 手動のSQL専用runnerにも同じrepo/Linux環境の検査を適用。
+        environment["GITHUB_EVENT_NAME"] = "push"
+    assert hosted_fixture(environment)
+    assert len(sys.argv) == 4
+    stage, port, site = sys.argv[1:]
+    require_sql_fixture(site, port)
+    passwords = {role: "Aa9!" + token_hex(24) for role in (READER, WRITER)}
+    admin, reader, writer, sibling, capture_jobs = prepare_sql(
+        Path(stage), port, passwords, seed=False
+    )
+    prove_stream(admin, reader, writer)
+    assert sibling_state(admin) == sibling and jobs(admin) == capture_jobs
+    print("CDC_SYNTHETIC_SOURCE_ACL_AND_SQL_STREAM=PASS", flush=True)
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]), sys.argv[2])
+    try:
+        main()
+    except Exception as error:
+        print("CDC_SQL_CONTRACT_ERROR=" + safe_failure(error), file=sys.stderr)
+        raise SystemExit(1) from None

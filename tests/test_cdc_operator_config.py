@@ -113,7 +113,7 @@ class OperatorConfigTest(unittest.TestCase):
                     "--config-root",
                     str(self.root),
                     "--initialize",
-                    "write-map",
+                    "verify-local",
                 ],
             ),
             patch.object(cdc, "Runtime") as runtime,

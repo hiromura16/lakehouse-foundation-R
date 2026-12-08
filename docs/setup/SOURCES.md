@@ -25,7 +25,7 @@ Goldを確認するときは、投入した経路に対応する公開世代を�
 | 内製SQLite | 閉じたバックアップから固定6表を抽出し、SQL Goldの削除と再送を確認 | バックアップ、固定の設置IDと列マップ、SQLバッチの完了印、`sql-load` の3項目 |
 | SQL Server | 外部ソースからの固定6表の抽出、同一時点読取、TLS拒否を確認。出力は通常のCSV・JSONL | 読取権限と表・列マップ、同一時点が必要ならDBA承認済みのSNAPSHOT設定、着地後の `medallion` |
 | PostgreSQL | 同一時点の読取とTLSの照合、SQL Goldの反映・再送を確認 | 固定6表の権限と列マップ、固定の設置ID、SQLバッチの完了印と `sql-load` の3項目 |
-| KafkaのSQL Server CDC | 合成Debezium JSONから `cdc_` 系の現在値、削除、再起動後の再開を確認 | 外部コネクター、6トピックの対応表、業務キーとLSN、初回履歴、KafkaとSQLiteの位置の照合 |
+| KafkaのSQL Server CDC | v2設定で選択した表からIcebergの履歴に書き込む | DBAによるCDC準備、専用トピック、PostgreSQL制御DBと再開証拠 |
 | MQTT・OPC UA | 隔離構成のTelegraf・Kafka・Vector経由でGreptimeDBを確認 | 標準の設備Iceberg集計へ反映する場合は、設備ID・時刻・品質を対応づけ、契約済みJSONLと `.ready` を出力 |
 | Modbus TCP・仮想RTU | 模擬設備の読取、倍率、欠測、再接続を確認 | 実設備のレジスタ表を承認し、収集値の保存先と、設備JSONLへの変換を用意 |
 | 画像・任意バイナリ | S3原本とファイル台帳。対応画像は寸法、読取エラーは隔離理由も確認 | 検査結果や設備IDを業務表に載せる場合は、別の対応表や抽出結果を用意 |
@@ -374,62 +374,12 @@ SQL Rawへ残る原本は抽出したJSONです。SQLiteのDBバックアップ�
 
 ## Kafka互換ブローカーでCDCを取り込む
 
-外部のDebeziumがSQL Server CDCのJSONを発行している環境向けの任意構成です。コネクターは外部のKafka Connectで管理します。Foundation RのComposeとコンシューマーにはJavaが不要です。Debezium Kafka Connectの実行環境にはJVMが必要です。
+同一の `cdc-tables.json` から、Connectorの表フィルターと
+Consumerの送受信契約を生成します。列一覧は設定しません。
+詳細は [汎用CDCの設定と制約](CDC-CONFIGURATION.md) を参照してください。
 
-1. Kafka管理者が専用consumer groupのACLと対象6トピックへの読取権限を用意します。購読を始める前に表マッピングと一致する6トピックが作られていることを確認します。初回の履歴、保持期間、同じ業務キーが使う区画も確認します。
-2. [設定例](../../native/kafka-settings.example.json) をcheckout外のprivateファイルへコピーして、broker、DB、topic prefix、`lakehouse-r-` から始まる専用groupを入力します。実接続ではTLSまたはSASL_SSLを使い、brokerが広告する全アドレスへ直接接続できるようにします。OSの信頼ストアを使う場合は設定例のCAパスを維持し、broker専用のCAを使う場合は `site.env` に `CDC_BROKER_CA_FILE` の絶対パスを、Kafka設定の `ssl.ca.location` に `/run/cdc/broker-ca.pem` を入力します。
-3. Sourceと契約の対応を `{"tables":[...]}` で記述します。項目は `source_schema`、`source_table`、`target_table`、`columns` です。 `columns` はsource列名をkey、契約列をvalueにし、6表・全列を一対一対応させます。 `topic_has_database` は `prefix.database.schema.table` 形式ならtrueです。
-4. 専用空ディレクトリを同じUIDで作り、`site.env` に絶対パスの `CDC_STATE_DIR`、`CDC_SETTINGS_FILE`、`CDC_TABLE_MAP_FILE` を追加します。configファイルは0600、stateディレクトリは0700を使用します。
-5. 起動時の追加ファイルに続けて、`-f deploy/sources/compose.cdc.yaml` を Composeコマンドの `up` より前に追加します。接続設定の変数は非公開の `site.env` に登録します。端末で直接起動した検証用Composeでは、`project` を既存プロジェクト名に置き換え、同じ追加ファイルと設定を使います。
-
-**Bash / Zsh共通**
-
-```bash
-project="lakehouse-r"
-docker compose -p "$project" --env-file "$site" -f compose.yaml -f deploy/sources/compose.cdc.yaml \
-  up -d --build --wait --wait-timeout 180
-docker compose -p "$project" --env-file "$site" -f compose.yaml -f deploy/sources/compose.cdc.yaml \
-  logs --tail 60 native-cdc
-```
-
-まず `cdc_events.events` に配送IDと原本を保存し、LSNで現在値を選びます。派生テーブルの公開に成功した後にローカルcheckpointとKafkaの確認位置を進めます。 `/v1/cdc/gold/<dataset>` はCDCの公開世代を参照します。SQLiteは現在値と配送位置を持つため、Kafka・Iceberg・state directoryを揃えて復旧してください。履歴が切れた場合はconsumerを停止して原因を確認します。手動で状態を入れ替える前に、Kafkaの保持範囲と保存済みRawの照合を実施します。Rでの実SQL Server、社内Kafka TLS、長期保持からの復元は会社環境の受入対象です。 [Debezium SQL Server公式](https://debezium.io/documentation/reference/stable/connectors/sqlserver.html)
-
-確定位置までのRawを隔離したIcebergに再生して照合する手順があります。
-復元する履歴の範囲と、旧世代に含まれるNULL判定の条件を確認してください。
-[CDCの確定履歴を隔離復元する](../testing/CDC-SHADOW.md)
-
-### 隔離試験で確認する閉域CDC再開
-
-[閉域CDCの受入ジョブ](../../.github/workflows/cdc-recovery.yml)（`cached-restart`）は既存の合成6トピックの試験を別の使い捨てプロジェクトで再利用します。開始対象の実コンテナにはホストportがなく、所有を確認した内部bridgeにのみ接続し、外部送信先・実SQL Server・実Kafkaは使いません。イメージの取得・ビルドは試験前に済ませます。閉域でRawと派生状態を確認し、brokerとconsumerを停止後、同じコンテナ、固有volume、SQLite確定位置から、取得・ビルドなしで再開を試みます。既存のレプリカや運用中の位置は変更しません。
-
-再開後も外部送信先を起動せず、新規の合成商品を1件ずつINSERT・UPDATE・DELETEします。各段階でRawの配送ID・パーティション・offset・変更前後の値と公開済み現在値を照合します。SQLiteの反映済み位置とKafkaに確定された次offsetは、各段階の終了時点で別々に確認します。処理中の実際の読取位置や確定操作の時間順は測定しません。削除段階では投入なしで同じ確定世代を読み直します。リモートACKは存在せず、ローカル確定と同一視しません。
-
-削除の確定後、同じキーの削除より古いchange LSN（上流の変更順）を持つ別のUPDATE（更新前と更新後の値が実際に異なるもの）を送ります。上流ではUPDATEの後にDELETEが発生した設定なので、DELETEの削除前イメージはこのUPDATEの更新後と一致します。Kafkaの到着順だけを逆転させます。Rawに別配送として残り、SQLiteとKafkaの確定位置は進みますが、削除の版は残り、公開済みSilverに行が復活しないことを照合します。次に別の既存商品の同一イベント本文を新しいKafka offsetで再配送し、Rawには両方の配送IDが残り、SQLiteの現行行・版・由来とSilverの1行が変わらないことを確認します。再配送後も派生世代の更新はあり得ます。最後に投入しない再確認を行います。
-
-これは合成環境でのキャッシュ済み再開の受入です。外部回線を実際に遮断した試験、外部配送の滞留復旧、サイトのSQL・Kafkaや初回導入／スタック全体のコールド再起動を証明しません。
-
-運用上の別ゲート: リモート配送は別台帳で送信待ち、リモート確定、ローカルACKを区別する設計が必要です。不正JSONなどで止まった後の隔離・再開、外部の再配送、複数区画の順序、保持越えの欠損・滞留時刻など、[WAN設計](../reviews/zero-trust-compose-wan-recovery.md)の残りの受入は別に扱います。
-
-[別の閉域ストレージ障害受入](../../.github/workflows/cdc-recovery.yml)（手動の `storage-failure`）は、GitHubの使い捨てrunnerで合成SeaweedFSだけを停止します。brokerは稼働させたまま、到達不能を確認してから1件を発行します。Raw保存経路のI/O失敗とconsumerの異常終了、SQLiteとKafkaの位置据え置きをそれぞれ確認します。同じ保存先を先に復旧し、consumerを再開する前にRawと公開世代に変更がないことと、Kafkaの確定位置は据え置きでも末尾には未処理の1件が保持されていることを照合します。その後、再送せず、同じconsumerで未処理の1件だけを取り込んで正しい現在値と確定位置になることを検査します。試験専用設定でのみconsumerの自動再起動を止め、稼働中のサイトや通常のCompose設定は変更しません。
-
-この受入はRaw保存経路の障害に限ります。書込みRPCそのもの、Raw確定後の障害、実WAN断、外部送信の再開、サイトのストレージの耐久性は証明しません。保存失敗の工程と到達性を結び付けられない場合は成功にしません。
-
-### 内部状態の3つの位置
-
-同一区画でも「このプロセスが最後に読んだ位置」「派生表までローカルに反映した位置」「Kafkaが配送確認した次の位置」は一致しない場合があります。既存の内部認証付き `GET /status` は区画を表名と番号で識別し、新しい項目には観測した位置またはnullだけを返します。HTTPのスレッドからKafka、SQLite、Icebergには接続しません。
-
-| 区画の項目 | 値の根拠 |
-| --- | --- |
-| `last_read_offset` | 現在のプロセス・割当で、エラーなしにpollした最後のレコード位置。本文の解釈・保存が失敗してもこの観測は進みます。読取りは完了を意味しません。 |
-| `completed_offset` / `next_offset` | 派生処理を終えてSQLiteへ永続化した従来の完了位置／その次。再開の基準とlagの計算はこの値のままです。 |
-| `broker_ack_next_offset` | このプロセスが同期commitし、その区画・次位置の成功応答を照合した最後の値。ローカル確定やウォーターマークからは推定しません。外部送信、Cloudflare、R2のACKではありません。 |
-
-読取り・Kafka確認の観測は永続化しません。値がないときは `null` です。再起動、再割当・割当喪失、再構築、既知のbrokerリセット・保持欠落では以前の観測を引き継ぎません。再構築後は、再開位置の同期commitに成功応答があれば、pollをまだしていなくてもKafkaの確認位置だけが入ります。`broker_ack_next_offset` は新しいローカル完了位置と同じ状態更新で公開し、不明なcommit応答や失敗では新しい確認位置を作りません。新たに取得したbrokerの有効範囲と矛盾する読取り（下限以上・上限未満の範囲外）や次位置の確認（下限以上・上限以下の範囲外）はそれぞれ消去します。従来の完了位置やlagの判定は変えません。`observation_time` は従来どおり完全な状態を観測した時刻で、pollだけでは更新しません。
-
-この変更は戻り値の項目を追加するだけで、従来のreadiness、内部認証、割当・確定の順序やlagを変えません。合成単体試験は「読取後に書込み失敗」「ローカル成功後にKafka確認失敗」、再開時の未知を区別します。実運用ブローカーの画面・監視での確認や、外部経路の停止・復旧、リモート配送のACKは別の受入です。
-
-### 型不正の隔離と、構文が壊れた原本の停止
-
-[合成不正データの閉域受入](../../.github/workflows/cdc-recovery.yml)（手動の `invalid-input`）では、まず正常商品を取り込みます。次に妥当なUTF-8のDebeziumイベントで数値列だけ変換不能な行を送り、元の配送位置・本文がRawに1件残り、対象キーだけが `invalid_type` で隔離され、既存の正常行が変わらないことを検査します。別キーの正常イベントをその後に送り、SQLiteとKafkaそれぞれの確定位置、Rawと公開済みSilverが進むことを照合します。
-
-最後に別のキーでUTF-8として読める不正JSONを1件だけ渡します。汎用consumerの既存JSON解釈箇所で停止し、Rawに元の本文は残っても、SQLiteの完了位置・Kafkaの確定位置・Silverの公開世代は進まないことを別扱いで検査します。勝手にskip・再送・再開せず、使い捨て資源を削除します。不正UTF-8はJSON解釈より前のデコード経路であり、この統合試験では検証しません。実SQL Server、実WAN、運用中の隔離・修復手順も対象外です。
+- SQL ServerのCDC・Agent・権限・DDLはDBAが管理します。
+- Rawへ配送原本、Bronzeへ共通変更履歴、Quarantineへ処理不能な配送を保存します。
+- PostgreSQL制御DBへ確定位置を記録した後、Kafkaの確認位置を進めます。
+- 主キーがない表にも履歴を残しますが、最新状態Viewの対象にしません。
+- 実行時の障害・再起動・Trinoまでの合成受入は、基盤単体の検証とは別です。

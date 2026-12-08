@@ -21,8 +21,8 @@
 | 品質 | `validate.yml`、`native.yml` | 公開ソース・履歴・契約・静的検査、本運用イメージの境界、隔離PoCの閲覧・監視・閉域バックアップ |
 | 保存・処理 | `rustfs.yml`、`iceberg-interoperability.yml`、`archive-multipart.yml`、`evaluation.yml` | S3互換保存、Iceberg V2相互運用、257 MiB原本、処理系と業務SQLの比較 |
 | 入力・接続 | `postgresql.yml`、`sqlserver.yml`、`sqlite.yml`、`influx-local.yml`、`telemetry.yml`、`edge.yml` | DB取込、設備データのMQTT・OPC UA・Modbus、Cloudflareの認証境界 |
-| CDC | `cdc.yml`、`cdc-infrastructure.yml` | 外部Kafka互換CDCの再生、SQL Serverの変更をKafka・Connectで受けるPoC疎通。完全受入は手動選択 |
-| 障害復旧 | `recovery.yml`、`cdc-recovery.yml` | 物理復元、閉域での再開、consumer停止、S3障害、入力隔離、合成宛先の復旧 |
+| CDC | `cdc-infrastructure.yml` | SQL Serverの選択表からKafka・Connectへの合成データ疎通、名前空間と固定イメージの照合。完全受入は手動選択 |
+| 障害復旧 | `recovery.yml` | PostgreSQLの物理復元 |
 | 運用・UI | `alerting.yml`、`observability.yml`、`cdc-ui.yml`、`duckdb-ui.yml` | 通知と復旧、リソース監視、VM指標の集計式、Kafbat UI、DuckDB公式UIのブラウザー受入 |
 | 依存管理 | `renovate.yml` | `renovate.json` の検証。依存PRの作成と公開日判定はGitHub Appが担当 |
 
@@ -43,16 +43,21 @@
 
 公開ソース検証は、Python単体、Shell・YAML・JSON、SQL、Composeの設定、秘密情報と公開履歴を確認します。実際にサービスを起動する試験は、関連するファイルが変わったときに走ります。
 
+汎用CDCの実型テストは同じ必須の公開ソース検証内で、汎用のPython 3.15単体検査とは
+別に実施します。実行イメージと同系列のPython 3.13で、固定ハッシュ付きの
+`tests/cdc_adapters/requirements.lock` からPyIceberg・PyArrow・Kafkaクライアントの
+実ライブラリーを導入します。依存関係や実アダプターのテストが失敗すればジョブも失敗します。
+ブローカーやデータベースとの疎通や実環境での運転確認の代わりではありません。
+
 | ワークフロー | 関連する変更で自動実行 | **Run workflow** で選べる追加の試験 |
 | --- | --- | --- |
-| 障害復旧 / 閉域CDCの再開と障害別試験 | Brokerとconsumerの再起動、保存済みチェックポイントからの継続（`cached-restart`） | Consumer停止（`consumer-pause`）、S3障害（`storage-failure`）、不正入力（`invalid-input`）、合成宛先との配送（`outbox`）。`all` で全5件 |
 | 設備テレメトリ（`telemetry.yml`） | MQTT、OPC UA、Modbus TCPを各1件（`standard`） | `full` でModbus RTU仮想シリアルとNisshiを使う2件を加えた全6件 |
 | 原本のmultipart保存（`archive-multipart.yml`） | SeaweedFSで257 MiB（`seaweedfs`） | `rustfs` で同サイズを確認し、`all` で両方を実行 |
 | PostgreSQLの物理復元（`recovery.yml`） | 現行メジャー（`current`） | `previous` で前メジャー、`all` で両方を実行 |
 
-外部CDCと閉域CDCの自動試験は、標準・CDC Compose、Nativeの実装と依存、契約、メダリオンSQL、ビルド補助、合成ブローカーなどの変更が対象です。Cloudflareのoutboxだけを変更した場合は、対応する `edge.yml` のチェックが走ります。閉域CDCとの組み合わせも確認したいときは、手動で `outbox` を選びます。
+CloudflareのoutboxはCDCとは独立し、対応する `edge.yml` のチェックが走ります。
 
-CDC基盤の通常CIは `smoke` を1回、上限15分で実行します。固定イメージを照合し、PoC TLSでSQL Serverの `products` の初期データと追加1件がKafkaに着くことを確かめます。表追加とKafka名前空間を確認する場合は手動で `namespace` を指定します。同じリポジトリのPRでは `cdc-namespace` ラベルを付けてからブランチを更新すると、そのコミットの隔離ジョブで同じ試験を実行します。復元や再起動まで確認したい場合は、**Actions → CDC / CDC基盤 KafkaとConnectの隔離受入 → Run workflow** で `main` を選び、`full-verified` または `full-poc` を指定します。完全受入の各方式は直近の合成試験で約19〜26分かかりました。
+CDC基盤の通常CIは `smoke` を1回、上限15分で実行します。固定イメージを照合し、PoC TLSで明示選択した合成表のデータがKafkaに着くことを確かめます。表追加とKafka名前空間は手動の `namespace` でも試験でき、同一リポジトリPRの `cdc-namespace` ラベル付き更新でも隔離ジョブを起動します。復元や再起動は **Actions → CDC / CDC基盤 KafkaとConnectの隔離受入 → Run workflow** から `full-verified` または `full-poc` を指定します。この輸送試験だけでは、Icebergへの確定や障害時の配送継続まで確認できません。
 
 同じパスを監視する `push` と `pull_request` はYAMLアンカーを共有します。パスを追加するときは、Dockerfileの `COPY`、Composeがマウントする設定、テストが呼ぶスクリプトまで辿り、共有入力と対象外の例を回帰試験に追加します。GitHubはPRでbaseに対する3点差分を使い、パス判定の対象ファイルは先頭3,000件です。大きな一括変更をレビューするときは、必要なワークフローがChecksに表示されているかを確かめます。[GitHubの起動条件とパス判定](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
