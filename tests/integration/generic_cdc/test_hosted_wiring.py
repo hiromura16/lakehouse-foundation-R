@@ -83,7 +83,7 @@ class HostedWiringTest(unittest.TestCase):
             fixture.index("ALTER DATABASE {} CONNECTION LIMIT 2"),
             fixture.index("prove_session_capacity(app_password, 2)"),
         )
-        self.assertIn('error.sqlstate == "53300"', fixture)
+        self.assertIn('sqlstate == "53300"', fixture)
         runner = (suite / "run.sh").read_text()
         self.assertIn("runtime-stopped code=KAFKA_CHECKPOINT_DIVERGED", runner)
         self.assertIn('[[ "$actual" == KAFKA_CHECKPOINT_DIVERGED ]]', runner)

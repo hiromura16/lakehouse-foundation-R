@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import re
 from dataclasses import asdict
 from os import O_CREAT, O_EXCL, O_WRONLY, fdopen
 from os import open as open_file
 from pathlib import Path
-
-import psycopg
-from psycopg import sql
 
 from infra.cdc_control.admin import activate_logins, apply_migration, bootstrap
 from infra.cdc_control.backup import (
@@ -35,6 +33,8 @@ _TARGET = ControlNames(
 
 
 def _connect(database: str, role: str, password: str):
+    import psycopg
+
     return psycopg.connect(
         host="catalog-db",
         dbname=database,
@@ -79,8 +79,43 @@ def backup_control() -> None:
         json.dump(asdict(receipt), stream)
 
 
+def is_capacity_refusal(error: Exception) -> bool:
+    """接続開始時にSQLSTATEが消える場合、固定のPG拒否行だけを認める。"""
+    sqlstate = getattr(error, "sqlstate", None)
+    if sqlstate is not None:
+        return sqlstate == "53300"
+    # libpqはhostaddr、またはホスト名と解決済みアドレスを表示する。
+    # factory・先行接続・DB識別・LIMIT=1の確認を置換しない。
+    text = str(error).removesuffix("\n")
+    if len(text) > 512 or "\n" in text or "\r" in text:
+        return False
+    found = re.fullmatch(
+        r'(?:connection failed: )?connection to server at "([^"]+)"'
+        r"(?: \(([^()]+)\))?, port 5432 failed: FATAL:[ \t]+"
+        r'too many connections for database "'
+        + re.escape(_TARGET.database)
+        + r'"',
+        text,
+        flags=re.ASCII,
+    )
+    if found is None:
+        return False
+    host, resolved = found.groups()
+    if resolved is not None and host != "catalog-db":
+        return False
+    if host == "catalog-db" and resolved is None:
+        return True
+    try:
+        ipaddress.ip_address(resolved or host)
+    except ValueError:
+        return False
+    return True
+
+
 def prove_session_capacity(app_password: str, expected: int) -> None:
     """排他ロックを保持したConsumerと同じく、同時に2接続を使う。"""
+    import psycopg
+
     with _connect(_TARGET.database, _TARGET.app, app_password) as first:
         first_pid = first.execute("SELECT pg_backend_pid()").fetchone()[0]
         try:
@@ -91,7 +126,7 @@ def prove_session_capacity(app_password: str, expected: int) -> None:
                     "SELECT pg_backend_pid()"
                 ).fetchone()[0]
         except psycopg.Error as error:
-            if expected == 1 and error.sqlstate == "53300":
+            if expected == 1 and is_capacity_refusal(error):
                 return
             raise ValueError(
                 "FIXTURE_RESTORE_SECOND_CONNECTION_FAILED"
@@ -104,6 +139,8 @@ def prepare_disposable_reconciliation(
     admin, target, receipt, app_password: str
 ) -> None:
     """合成の復元先だけを、復元完了後に短時間の照合へ引き渡す。"""
+    from psycopg import sql
+
     matrix = admin.execute(
         "SELECT d.oid::bigint,pg_catalog.pg_get_userbyid(d.datdba),"
         "d.datconnlimit, c.system_identifier::text,"
@@ -152,6 +189,8 @@ def prepare_disposable_reconciliation(
 
 def restore_control() -> None:
     """別の空DBだけに復元し、その後に隔離したappの接続を解放する。"""
+    from psycopg import sql
+
     fields = json.loads(_RECEIPT.read_text(encoding="utf-8"))
     fields["migration"] = tuple(fields["migration"])
     receipt = BackupReceipt(**fields)
