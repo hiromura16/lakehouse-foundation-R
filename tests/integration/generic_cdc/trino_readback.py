@@ -495,15 +495,20 @@ def assert_fixture_mutations(
         raise ReadbackError("合成追加イベントの位置が不正です")
     if poison != changed + 1:
         raise ReadbackError("合成追加イベントが連続していません")
+    bronze = f"lake.{namespace}_bronze_cdc.change_events"
     wait_for(
         trino,
-        "SELECT json_extract_scalar(after_json, '$.phase2_nullable_note') "
-        f"FROM lake.{namespace}_bronze_cdc.change_events "
+        "SELECT json_extract_scalar(after_json, '$.phase2_nullable_note'), "
+        "json_extract_scalar(before_json, '$.phase2_nullable_note') IS NULL, "
+        f"commit_lsn > (SELECT max(commit_lsn) FROM {bronze} "
+        "WHERE source_table='channels' AND kafka_partition=0 "
+        f"AND kafka_offset < {changed}) "
+        f"FROM {bronze} "
         "WHERE source_table='channels' AND kafka_partition=0 "
         f"AND kafka_offset={changed}",
-        [["合成通知"]],
+        [["合成通知", True, True]],
         deadline,
-        "互換nullable追加がBronzeへ保存されること",
+        "互換nullable追加と単調なLSNがBronzeへ保存されること",
     )
     wait_for(
         trino,

@@ -8,13 +8,24 @@ import re
 import sys
 from typing import Any
 
-from confluent_kafka import Consumer, Producer, TopicPartition
-
 FIXTURE_EXTENSION = "phase2_nullable_note"
 
 
+def next_lsn(value: object) -> str:
+    """合成配送だけに、正規化固定幅の厳密な後続LSNを生成する。"""
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[0-9a-fA-F]{8}:[0-9a-fA-F]{8}:[0-9a-fA-F]{4}", value
+    ):
+        raise ValueError("FIXTURE_ANCHOR_LSN_INVALID")
+    next_position = int(value.replace(":", ""), 16) + 1
+    if next_position >= 1 << 80:
+        raise ValueError("FIXTURE_ANCHOR_LSN_OVERFLOW")
+    encoded = f"{next_position:020x}"
+    return f"{encoded[:8]}:{encoded[8:16]}:{encoded[16:]}"
+
+
 def add_optional(msg: bytes) -> bytes:
-    """既存の合成 UPDATE を複製し、optional列だけを追加する。"""
+    """実UPDATEと別のLSNで、合成配送にoptional列を加える。"""
     if len(msg) > 1024 * 1024:
         raise ValueError("FIXTURE_ENVELOPE_TOO_LARGE")
     envelope: dict[str, Any] = json.loads(msg)
@@ -23,6 +34,13 @@ def add_optional(msg: bytes) -> bytes:
     payload = envelope["payload"]
     if payload["op"] != "u" or not isinstance(payload["after"], dict):
         raise ValueError("FIXTURE_UPDATE_REQUIRED")
+    source = payload["source"]
+    commit = next_lsn(source.get("commit_lsn"))
+    change = next_lsn(source.get("change_lsn"))
+    if change > commit:
+        raise ValueError("FIXTURE_ANCHOR_LSN_ORDER_INVALID")
+    source["commit_lsn"] = commit
+    source["change_lsn"] = change
     fields = envelope["schema"]["fields"]
     body_fields = {
         row["field"]: row
@@ -58,6 +76,8 @@ def source_event(
     topic: str, prefix: str, operation: str = "u"
 ) -> tuple[bytes, bytes, list[tuple[str, bytes]]]:
     """別groupで既存の新規合成UPDATEだけを選び、元のgroupを変更しない。"""
+    from confluent_kafka import Consumer, TopicPartition
+
     c = Consumer(
         {
             "bootstrap.servers": "generic-broker:9092",
@@ -105,6 +125,8 @@ def source_event(
 
 def send(prefix: str) -> tuple[int, int]:
     """合成producerの配達確認を待って、2件のoffsetを返す。"""
+    from confluent_kafka import Producer
+
     if re.fullmatch(r"foundation-r-cdc-e2e-[0-9]+-[0-9]+", prefix) is None:
         raise ValueError("FIXTURE_PREFIX_REQUIRED")
     topic = f"{prefix}.cdc_generic_fixture.fresh.channels"
@@ -144,6 +166,8 @@ def send(prefix: str) -> tuple[int, int]:
 
 def send_bad_marker(prefix: str, shape: str) -> int:
     """異常なマーカーは既に作った合成topicにだけ追加する。"""
+    from confluent_kafka import Producer
+
     if re.fullmatch(r"foundation-r-cdc-e2e-[0-9]+-[0-9]+", prefix) is None:
         raise ValueError("FIXTURE_PREFIX_REQUIRED")
     route, operation = {

@@ -102,7 +102,7 @@ cleanup() {
     if [[ $started -eq 1 ]]; then
         if ((rc)); then
             case "$phase" in
-                initial-*) safe_snapshot_state || :; safe_native_status || : ;;
+                initial-*|nullable-*) safe_snapshot_state || :; safe_native_status || : ;;
             esac
         fi
         if [[ -v 'diagnostics[0]' ]]; then
@@ -227,10 +227,10 @@ check_native_live() {
     # Dockerの自動再起動で最初の停止を隠さない。
     [[ "$state" == 'running 0' ]]
 }
-read_initial_checked() {
+read_while_native_live() {
     local result=0
     check_native_live || return 1
-    readback "$1" /dev/null &
+    readback "$@" &
     snapshot_pid=$!
     while kill -0 "$snapshot_pid" >/dev/null 2>&1; do
         if ! check_native_live; then
@@ -281,9 +281,9 @@ printf 'GENERIC_CDC_INITIAL_PASS=kafka-snapshot-offsets\n'
 phase="initial-consumer-start"
 "${compose[@]}" up -d --wait --wait-timeout 150 native-cdc > "$stage/native-cdc.log" 2>&1
 phase="initial-trino-ready"
-read_initial_checked ready
+read_while_native_live ready /dev/null
 phase="initial-trino-snapshot"
-read_initial_checked snapshot
+read_while_native_live snapshot /dev/null
 phase=stream
 sql < "$suite/20-stream.sql" >/dev/null 2>&1
 readback stream /dev/null
@@ -308,9 +308,11 @@ UPDATE [fresh].[channels] SET [label]=N'Nullable anchor'
 WHERE [meter_id]=101 AND [channel_id]=2;
 GO
 SQL
-readback nullable-anchor /dev/null
+read_while_native_live nullable-anchor /dev/null
+phase="nullable-kafka-produce"
 "${compose[@]}" exec -T native-cdc python - "$prefix"     < "$suite/kafka_fixture.py" > "$stage/fixture-offsets.json"
-readback mutations "$stage/fixture-offsets.json" --broker-evidence -
+phase="nullable-poison-readback"
+read_while_native_live mutations "$stage/fixture-offsets.json" --broker-evidence -
 phase=restart
 "${compose[@]}" restart native-cdc >/dev/null
 control_read() {
