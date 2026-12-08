@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import tempfile
+import unittest
 from pathlib import Path
-
-import pytest
 
 SCRIPT = (
     Path(__file__).resolve().parents[1]
@@ -53,8 +53,8 @@ def setup_repo(tmp_path):
         repo,
         "docs.txt",
         "https://github.com/sample-id/sample-repo/blob/main/x\n"
-        "https://registry.corp.invalid/private?"
-        "credential=synthetic-123#private\n"
+        "https://registry.corp.invalid/private?credential=synthetic-123#priva"
+        "te\n"
         "https://docs.python.org/3/?tracking=synthetic-456#private\n",
     )
     put(
@@ -112,115 +112,141 @@ def run(repo, out, *args):
     )
 
 
-def test_clean_tracked_tree_redacts_values_and_keeps_structure(tmp_path):
-    """追跡済みリンクの実体や秘密値を出力しない。"""
-    pytest.importorskip("yaml")
-    repo = setup_repo(tmp_path)
-    out = tmp_path / "evidence.json"
-    completed = run(repo, out)
-    assert completed.returncode == 0, completed.stderr
-    raw = out.read_text()
-    for leaked in (
-        "synthetic-123",
-        "synthetic-456",
-        "APP_PASSWORD=00",
-        "synthetic-000",
-        "synthetic-outside-only",
-        "sample-id",
-        "registry.corp.invalid",
-        str(tmp_path),
-        "#private",
-        "must be set",
-        "OWNER_TOKEN",
-    ):
-        assert leaked not in raw
-    data = json.loads(raw)
-    assert (
-        data["source_commit"]
-        == data["repository"]["head"]
-        == git(repo, "rev-parse", "HEAD")
-    )
-    assert data["dirty"] is False
-    assert data["summary"]["posix_executable_files"] == 1
-    assert data["summary"]["python_files"] == 2  # リンク名を含む追跡パス
-    assert data["summary"]["detected_python_entrypoints"] == 1
-    assert data["summary"]["workflow_jobs"] == 1
-    assert data["summary"]["compose_services"] == 2
-    assert data["redaction_summary"]["self-repository-url"] == 1
-    assert data["redaction_summary"]["tracked-link-omitted"] == 1
-    assert data["redaction_summary"]["url-query"] == 2
-    assert "https://docs.python.org" in raw
-    files = {entry["path"]: entry for entry in data["assets"]}
-    assert files[".env.example"]["config_key_names"] == ["APP_PASSWORD"]
-    assert files["escape.py"]["git_object_kind"] == "symlink"
-    assert files["scripts/worker.py"]["python"]["main_guard"]
-    assert all(
-        service["image"] == {"kind": "variable", "variables": ["IMAGE"]}
-        for service in files["compose.yaml"]["compose"]["services"]
-    )
-    assert {
-        edge["mechanism"]
-        for edge in data["candidate_calls"]
-        if edge["target"] == "scripts/worker.py"
-    } == {"shell-command", "compose-command", "workflow-run"}
+class InventoryTests(unittest.TestCase):
+    """配備資産を実行せず、収集の入出力境界を検証する。"""
 
+    def setUp(self):
+        """各検査を別々の使い捨てリポジトリで実行する。"""
+        area = tempfile.TemporaryDirectory()
+        self.addCleanup(area.cleanup)
+        self.tmp_path = Path(area.name)
+        self.repo = setup_repo(self.tmp_path)
 
-def test_dirty_tree_fails_closed_and_allow_dirty_reads_head(tmp_path):
-    """調査モードでも未追跡・未コミット内容は取り込まない。"""
-    repo = setup_repo(tmp_path)
-    put(repo, ".env.example", "UNCOMMITTED_SECRET=obviously-private\n")
-    put(repo, "untracked.py", "raise RuntimeError('do not run')")
-    out = tmp_path / "evidence.json"
-    rejected = run(repo, out)
-    assert rejected.returncode != 0
-    assert "REPOSITORY_MUST_BE_CLEAN" in rejected.stderr
-    assert not out.exists()
-    allowed = run(repo, out, "--allow-dirty")
-    assert allowed.returncode == 0, allowed.stderr
-    raw = out.read_text()
-    assert "UNCOMMITTED_SECRET" not in raw and "untracked.py" not in raw
-    assert json.loads(raw)["dirty"] is True
+    def test_clean_tracked_tree_redacts_values_and_keeps_structure(self):
+        """追跡済みリンクの実体や秘密値を出力しない。"""
+        tmp_path, repo = self.tmp_path, self.repo
+        out = tmp_path / "evidence.json"
+        completed = run(repo, out)
+        assert completed.returncode == 0, completed.stderr
+        raw = out.read_text()
+        for leaked in (
+            "synthetic-123",
+            "synthetic-456",
+            "APP_PASSWORD=00",
+            "synthetic-000",
+            "synthetic-outside-only",
+            "sample-id",
+            "registry.corp.invalid",
+            str(tmp_path),
+            "#private",
+            "must be set",
+            "OWNER_TOKEN",
+        ):
+            assert leaked not in raw
+        data = json.loads(raw)
+        assert (
+            data["source_commit"]
+            == data["repository"]["head"]
+            == git(repo, "rev-parse", "HEAD")
+        )
+        assert data["dirty"] is False
+        assert data["summary"]["posix_executable_files"] == 1
+        assert data["summary"]["python_files"] == 2  # リンク名を含む追跡パス
+        assert data["summary"]["detected_python_entrypoints"] == 1
+        assert data["redaction_summary"]["self-repository-url"] == 1
+        assert data["redaction_summary"]["tracked-link-omitted"] == 1
+        assert data["redaction_summary"]["url-query"] == 2
+        assert "https://docs.python.org" in raw
+        files = {entry["path"]: entry for entry in data["assets"]}
+        assert files[".env.example"]["config_key_names"] == ["APP_PASSWORD"]
+        assert files["escape.py"]["git_object_kind"] == "symlink"
+        assert files["scripts/worker.py"]["python"]["main_guard"]
+        if (
+            files["compose.yaml"]["compose"]["parse_status"]
+            == "pyyaml-not-installed"
+        ):
+            self.skipTest("信頼されたPyYAMLがない")
+        assert data["summary"]["workflow_jobs"] == 1
+        assert data["summary"]["compose_services"] == 2
+        assert all(
+            service["image"] == {"kind": "variable", "variables": ["IMAGE"]}
+            for service in files["compose.yaml"]["compose"]["services"]
+        )
+        assert {
+            edge["mechanism"]
+            for edge in data["candidate_calls"]
+            if edge["target"] == "scripts/worker.py"
+        } == {"shell-command", "compose-command", "workflow-run"}
 
+    def test_dirty_tree_fails_closed_and_allow_dirty_reads_head(self):
+        """調査モードでも未追跡・未コミット内容は取り込まない。"""
+        tmp_path, repo = self.tmp_path, self.repo
+        put(repo, ".env.example", "UNCOMMITTED_SECRET=obviously-private\n")
+        put(repo, "untracked.py", "raise RuntimeError('do not run')")
+        out = tmp_path / "evidence.json"
+        rejected = run(repo, out)
+        assert rejected.returncode != 0
+        assert "REPOSITORY_MUST_BE_CLEAN" in rejected.stderr
+        assert not out.exists()
+        allowed = run(repo, out, "--allow-dirty")
+        assert allowed.returncode == 0, allowed.stderr
+        raw = out.read_text()
+        assert "UNCOMMITTED_SECRET" not in raw and "untracked.py" not in raw
+        assert json.loads(raw)["dirty"] is True
 
-@pytest.mark.parametrize(
-    "body",
-    [
-        "services: [",
-        "services: &loop { worker: *loop }",
-        "services: {worker: {}, worker: {}}",
-        "services: !unsupported {worker: {}}",
-    ],
-)
-def test_yaml_candidate_marks_unsafe_or_unreadable_mapping(tmp_path, body):
-    """未知タグ・循環・重複・構文エラーを正規表現で推測しない。"""
-    pytest.importorskip("yaml")
-    repo = setup_repo(tmp_path)
-    put(repo, "compose.yaml", body)
-    git(repo, "add", "compose.yaml")
-    git(repo, "commit", "-m", "Replace synthetic Compose")
-    out = tmp_path / "evidence.json"
-    assert run(repo, out).returncode == 0
-    files = {x["path"]: x for x in json.loads(out.read_text())["assets"]}
-    assert files["compose.yaml"]["compose"]["parse_status"] != "ok"
-    assert files["compose.yaml"]["compose"]["needs_review"]
-    assert "services" not in files["compose.yaml"]["compose"]
+    def _assert_yaml_candidate_needs_review(self, body):
+        """未知タグ・循環・重複・構文エラーを正規表現で推測しない。"""
+        tmp_path, repo = self.tmp_path, self.repo
+        put(repo, "compose.yaml", body)
+        git(repo, "add", "compose.yaml")
+        git(repo, "commit", "-m", "Replace synthetic Compose")
+        out = tmp_path / "evidence.json"
+        assert run(repo, out).returncode == 0
+        files = {x["path"]: x for x in json.loads(out.read_text())["assets"]}
+        compose = files["compose.yaml"]["compose"]
+        if compose["parse_status"] == "pyyaml-not-installed":
+            self.skipTest("信頼されたPyYAMLがない")
+        self.assertNotEqual(compose["parse_status"], "ok")
+        self.assertTrue(compose["needs_review"])
+        self.assertNotIn("services", compose)
 
+    def test_yaml_syntax_error(self):
+        """途中で終わる構造は未解析とする。"""
+        self._assert_yaml_candidate_needs_review("services: [")
 
-def test_git_status_does_not_run_configured_filter(tmp_path):
-    """dirty検査は履歴に登録された属性の外部プログラムを実行しない。"""
-    repo = setup_repo(tmp_path)
-    put(repo, ".gitattributes", "docs.txt filter=inventory-fixture\n")
-    git(repo, "add", ".gitattributes")
-    git(repo, "commit", "-m", "Add synthetic attribute")
-    witness = tmp_path / "filter-was-run"
-    git(
-        repo,
-        "config",
-        "filter.inventory-fixture.clean",
-        f"touch {witness}; cat",
-    )
-    put(repo, "docs.txt", "modified synthetic text with length change")
-    rejected = run(repo, tmp_path / "out.json")
-    assert rejected.returncode != 0
-    assert "REPOSITORY_MUST_BE_CLEAN" in rejected.stderr
-    assert not witness.exists()
+    def test_yaml_alias_cycle(self):
+        """循環するエイリアスを展開しない。"""
+        self._assert_yaml_candidate_needs_review(
+            "services: &loop { worker: *loop }"
+        )
+
+    def test_yaml_duplicate_keys(self):
+        """重複キーを暗黙に上書きしない。"""
+        self._assert_yaml_candidate_needs_review(
+            "services: {worker: {}, worker: {}}"
+        )
+
+    def test_yaml_unsupported_tag(self):
+        """未知タグを実行も推測もしない。"""
+        self._assert_yaml_candidate_needs_review(
+            "services: !unsupported {worker: {}}"
+        )
+
+    def test_git_status_does_not_run_configured_filter(self):
+        """dirty検査は履歴に登録された属性の外部プログラムを実行しない。"""
+        tmp_path, repo = self.tmp_path, self.repo
+        put(repo, ".gitattributes", "docs.txt filter=inventory-fixture\n")
+        git(repo, "add", ".gitattributes")
+        git(repo, "commit", "-m", "Add synthetic attribute")
+        witness = tmp_path / "filter-was-run"
+        git(
+            repo,
+            "config",
+            "filter.inventory-fixture.clean",
+            f"touch {witness}; cat",
+        )
+        put(repo, "docs.txt", "modified synthetic text with length change")
+        rejected = run(repo, tmp_path / "out.json")
+        assert rejected.returncode != 0
+        assert "REPOSITORY_MUST_BE_CLEAN" in rejected.stderr
+        assert not witness.exists()
