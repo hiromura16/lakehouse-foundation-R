@@ -1,6 +1,6 @@
 name: CDC / 汎用CDCのSQL ServerからTrinoまでの隔離受入
 
-on:
+"on":
   pull_request:
     branches: [main, codex/generic-cdc-pg-iceberg]
     paths:

@@ -99,18 +99,19 @@ for kind in container volume network; do
 done
 "${compose[@]}" config --quiet
 retry() {
-    local attempt
-    for attempt in {1..90}; do
+    local _attempt
+    for _attempt in {1..90}; do
         if "$@"; then return 0; fi
         sleep 2
     done
     return 1
 }
 sql() {
-    "${compose[@]}" exec -T generic-sqlserver bash -ec '
-      export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
+    # パスワードはコンテナ内部のシェルだけで展開し、ホストのargvに渡さない。
+    "${compose[@]}" exec -T generic-sqlserver bash -ec "
+      export SQLCMDPASSWORD=\$MSSQL_SA_PASSWORD
       exec /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -I -i /dev/stdin
-    '
+    "
 }
 probe_sql() { printf 'SELECT 1;\nGO\n' | sql >/dev/null 2>&1; }
 broker() {
@@ -154,7 +155,7 @@ sql < "$suite/30-expand.sql" >/dev/null 2>&1
 sql < "$stage/reader-setup.sql" >/dev/null 2>&1
 phase=control
 "${compose[@]}" run --rm -T --no-deps     -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python     native-cdc - bootstrap < "$suite/control_probe.py"
-phase=initial-snapshot
+phase="initial-snapshot"
 "${compose[@]}" up -d generic-connect > "$stage/connect.log" 2>&1
 probe_connect() { connect_curl http://127.0.0.1:8083/ >/dev/null 2>&1; }
 retry probe_connect
@@ -386,7 +387,7 @@ actual=$(pg foundation_r_cdc_control_restore_check -c "
 # 本来の制御DBでは直近の確定点が維持される。
 control_read "$backup_offset" restored
 echo 'GENERIC_CDC_POSTGRES_RESTORE_STALE_BLOCK_PASS'
-phase=pgadmin-diagnostics
+phase="pgadmin-diagnostics"
 mapfile -t network_ids < <(docker --context default network ls -q)
 docker --context default network inspect --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}'     "${network_ids[@]}" > "$stage/occupied-subnets"
 CDC_PGADMIN_SUBNET=$(python3 - "$stage/occupied-subnets" <<'PY_NET'
