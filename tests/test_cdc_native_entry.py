@@ -1,5 +1,7 @@
 """汎用CDC実行入口の配線・選択を、外部接続なしで検証する。"""
 
+import contextlib
+import io
 import json
 import logging
 import os
@@ -303,3 +305,31 @@ class RuntimeEntryTest(unittest.TestCase):
             )
             for error, expected in cases:
                 self.assertEqual(cdc.stop_code(error), expected)
+
+    def test_replay_cli_reports_unverified_terminal_audit_safely(self):
+        """端末監査が未確定なら、非公開の原因を出さずCLIは失敗する。"""
+        from infra.cdc.generic_contract import BoundaryError
+
+        error = BoundaryError("CDC_REPLAY_TERMINAL_UNVERIFIED")
+        error.__cause__ = OSError("synthetic-private-backend-detail")
+        with (
+            patch.object(cdc, "main", side_effect=error) as run,
+            contextlib.redirect_stdout(io.StringIO()) as stdout,
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+            self.assertRaises(SystemExit) as result,
+        ):
+            cdc.cli(["replay"])
+        run.assert_called_once_with("replay")
+        self.assertEqual(result.exception.code, 1)
+        self.assertEqual(
+            stdout.getvalue().splitlines(),
+            [
+                json.dumps(
+                    {
+                        "event": "cdc.runtime_stopped",
+                        "code": "CDC_REPLAY_TERMINAL_UNVERIFIED",
+                    }
+                )
+            ],
+        )
+        self.assertEqual(stderr.getvalue(), "")

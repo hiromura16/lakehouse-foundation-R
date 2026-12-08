@@ -49,6 +49,7 @@ PUBLIC_CODES = frozenset(
         "CDC_PLAINTEXT_REQUIRES_ISOLATED_TEST",
         "CDC_REPLAY_REQUEST_INVALID",
         "CDC_REPLAY_SOURCE_NOT_SELECTED",
+        "CDC_REPLAY_TERMINAL_UNVERIFIED",
         "CDC_RUNTIME_DUPLICATE_SETTING",
         "CDC_RUNTIME_ISOLATION_REQUIRED",
         "CDC_RUNTIME_SETTINGS_INVALID",
@@ -476,9 +477,9 @@ def main(command="consume"):
     )
 
 
-if __name__ == "__main__":
+def cli(args):
+    """CLIの停止理由を、固定コードだけのJSONで返す。"""
     try:
-        args = sys.argv[1:]
         if args not in ([], ["replay"]):
             raise ValueError("CDC_COMMAND_INVALID")
         main(args[0] if args else "consume")
@@ -494,3 +495,7 @@ if __name__ == "__main__":
             flush=True,
         )
         raise SystemExit(1) from None
+
+
+if __name__ == "__main__":
+    cli(sys.argv[1:])
