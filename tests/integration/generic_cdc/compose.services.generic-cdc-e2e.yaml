@@ -1,0 +1,79 @@
+# GitHubの使い捨てランナー専用。会社・開発機のサービスには接続しない。
+services:
+  generic-broker:
+    image: apache/kafka:4.3.2@sha256:8f325fc00143fed78eabe00b033a86747078bb06edc21345d06651f77ae44f30
+    networks: [generic_cdc_runtime]
+    environment:
+      CLUSTER_ID: ${GENERIC_CDC_CLUSTER_ID:?}
+      KAFKA_NODE_ID: '1'
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: BROKER://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: BROKER://generic-broker:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: BROKER:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: BROKER
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@generic-broker:9093
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1'
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx768m
+    volumes: [generic_kafka:/var/lib/kafka/data]
+    mem_limit: 1400m
+  generic-sqlserver:
+    image: mcr.microsoft.com/mssql/server@sha256:11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd
+    networks: [generic_cdc_runtime]
+    env_file:
+      - ${GENERIC_CDC_STAGE:?}/fixture-sql.env
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_PID: Developer
+      MSSQL_AGENT_ENABLED: 'true'
+      MSSQL_MEMORY_LIMIT_MB: '2048'
+    mem_limit: 3g
+    volumes: [generic_sql:/var/opt/mssql]
+  generic-connect:
+    # 既存OCI/security gateで検証した合成用イメージだけを指定する。
+    image: ${GENERIC_CDC_CONNECT_IMAGE:?}
+    pull_policy: never
+    networks: [generic_cdc_runtime]
+    environment:
+      BOOTSTRAP_SERVERS: generic-broker:9092
+      GROUP_ID: ${GENERIC_CDC_TOPIC_PREFIX:?}-connect
+      CONFIG_STORAGE_TOPIC: ${GENERIC_CDC_TOPIC_PREFIX:?}-config
+      OFFSET_STORAGE_TOPIC: ${GENERIC_CDC_TOPIC_PREFIX:?}-offset
+      STATUS_STORAGE_TOPIC: ${GENERIC_CDC_TOPIC_PREFIX:?}-status
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: '1'
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: '1'
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: '1'
+      CONNECT_OFFSET_STORAGE_PARTITIONS: '1'
+      CONNECT_STATUS_STORAGE_PARTITIONS: '1'
+      CONNECT_TOPIC_CREATION_ENABLE: 'false'
+      CONNECT_CONFIG_PROVIDERS: file
+      CONNECT_CONFIG_PROVIDERS_FILE_CLASS: org.apache.kafka.common.config.provider.FileConfigProvider
+      CONNECT_CONFIG_PROVIDERS_FILE_PARAM_ALLOWED_PATHS: /run/generic-cdc-fixture
+      CONNECT_LISTENERS: http://127.0.0.1:8083
+      ADVERTISED_HOST_NAME: localhost
+      CONNECT_KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: 'true'
+      CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: 'true'
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx768m
+    volumes:
+      - type: bind
+        source: ${GENERIC_CDC_STAGE:?}/connector-sql.properties
+        target: /run/generic-cdc-fixture/sql.properties
+        read_only: true
+        bind:
+          create_host_path: false
+    mem_limit: 1400m
+  native-cdc:
+    networks: [generic_cdc_runtime]
+volumes:
+  generic_kafka:
+  generic_sql:
+networks:
+  generic_cdc_runtime:
+    internal: true

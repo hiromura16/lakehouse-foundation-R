@@ -1,0 +1,448 @@
+#!/usr/bin/env bash
+# 使い捨て合成サービスだけでCDCの前半を実証する。set -xは禁止。
+set -Eeuo pipefail
+umask 077
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+suite=tests/integration/generic_cdc
+repository=${GITHUB_REPOSITORY:-}
+if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ||
+  "${RUNNER_OS:-}" != Linux || "${repository,,}" != hiromura16/lakehouse-foundation-r ||
+  "$(uname -m)" != x86_64 ]]; then
+    echo 'GENERIC_CDC_HOSTED_AMD64_ONLY' >&2
+    exit 1
+fi
+if [[ -v DOCKER_HOST || -v DOCKER_CONTEXT ]]; then
+    echo 'GENERIC_CDC_NO_EXTERNAL_DOCKER' >&2
+    exit 1
+fi
+# 参照は既存のOCI検査が同じrunnerへ読み込んだものに限定する。
+archive="${CDC_INFRA_ARCHIVES_DIR:?run verified local image build first}/connect.json"
+config=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["config"])' "$archive")
+manifest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest"])' "$archive")
+GENERIC_CDC_CONNECT_IMAGE=$(python3 scripts/cdc_infrastructure_images.py local-tag connect ci --config "$config")
+python3 scripts/cdc_infrastructure_images.py inspect-local "$GENERIC_CDC_CONNECT_IMAGE" --manifest "$manifest"
+export GENERIC_CDC_CONNECT_IMAGE
+assignments=$(python3 "$suite/hosted_stage.py" create)
+while IFS='=' read -r name value; do
+    case "$name" in GENERIC_CDC_PROJECT|GENERIC_CDC_STAGE|GENERIC_CDC_NAMESPACE|GENERIC_CDC_TOPIC_PREFIX|GENERIC_CDC_TRINO_CATALOG_DIR)
+        export "$name=$value" ;;
+    *) exit 1 ;;
+    esac
+done <<< "$assignments"
+stage="${GENERIC_CDC_STAGE:?}"
+project="${GENERIC_CDC_PROJECT:?}"
+export COMPOSE_PROJECT_NAME="$project"
+ns="${GENERIC_CDC_NAMESPACE:?}"
+prefix="${GENERIC_CDC_TOPIC_PREFIX:?}"
+python3 setup/initialize_platform.py --output "$stage/site.env" --landing "$stage/landing"
+python3 "$suite/prepare_services.py" prepare
+while IFS='=' read -r name value; do
+    [[ "$name" == GENERIC_CDC_CLUSTER_ID ]] || exit 1
+    export "$name=$value"
+done < "$stage/standalone.env"
+python3 "$suite/hosted_stage.py" trino --warehouse foundation-r
+# HBAには資格情報を入れない。CDC専用規則以外は合成サーバーだけの既定。
+PYTHONPATH="$root" python3 - <<'PY' > "$stage/pg-hba.conf"
+from infra.cdc_control.admin import render_hba
+from infra.cdc_control.config import ControlNames
+print(render_hba(ControlNames()))
+print("local all all trust")
+print("host all all all scram-sha-256")
+PY
+chmod 0444 "$stage/pg-hba.conf"
+export CDC_HBA_FILE="$stage/pg-hba.conf"
+export CDC_SETTINGS_FILE="$stage/cdc-settings.json"
+export CDC_TABLE_CONFIG_FILE="$stage/cdc-tables.json"
+export CDC_CONTROL_PASSWORD_FILE="$stage/control-app.password"
+export CDC_ALLOW_PLAINTEXT=1
+compose=(docker --context default compose --env-file "$stage/site.env" -p "$project"
+    -f compose.yaml -f deploy/sources/compose.cdc.yaml
+    -f "$suite/compose.services.generic-cdc-e2e.yaml"
+    -f "$suite/compose.trino.generic-cdc-e2e.yaml" --profile generic-cdc-e2e)
+phase=preflight
+started=0
+cleanup() {
+    local rc=$?
+    trap - EXIT
+    if [[ -n "${edge_pid:-}" ]]; then
+        kill "$edge_pid" >/dev/null 2>&1 || :
+        wait "$edge_pid" || :
+    fi
+    if [[ $started -eq 1 ]]; then
+        if [[ -v 'diagnostics[0]' ]]; then
+            "${diagnostics[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || rc=1
+        else
+            "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || rc=1
+        fi
+    fi
+    if ((rc)); then printf 'GENERIC_CDC_FAILURE phase=%s\n' "$phase" >&2; fi
+    # stageは必ずrun IDから生成したrunner一時領域であり、再利用しない。
+    rm -rf -- "$stage" || rc=1
+    exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+for kind in container volume network; do
+    case "$kind" in
+    container) ids=$(docker --context default ps -aq --filter "label=com.docker.compose.project=$project") ;;
+    volume) ids=$(docker --context default volume ls -q --filter "label=com.docker.compose.project=$project") ;;
+    network) ids=$(docker --context default network ls -q --filter "label=com.docker.compose.project=$project") ;;
+    esac
+    test -z "$ids"
+done
+"${compose[@]}" config --quiet
+retry() {
+    local attempt
+    for attempt in {1..90}; do
+        if "$@"; then return 0; fi
+        sleep 2
+    done
+    return 1
+}
+sql() {
+    "${compose[@]}" exec -T generic-sqlserver bash -ec '
+      export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
+      exec /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -I -i /dev/stdin
+    '
+}
+probe_sql() { printf 'SELECT 1;\nGO\n' | sql >/dev/null 2>&1; }
+broker() {
+    "${compose[@]}" exec -T generic-broker /opt/kafka/bin/kafka-topics.sh         --bootstrap-server generic-broker:9092 "$@" </dev/null
+}
+probe_broker() { broker --list >/dev/null 2>&1; }
+topic_new() {
+    broker --create --topic "$1" --partitions 1 --replication-factor 1 "${@:2}"         >/dev/null 2>&1
+}
+connect_curl() {
+    "${compose[@]}" exec -T generic-connect curl --proto '=http'         -fsS --connect-timeout 4 --max-time 12 "$@"
+}
+status_connect() {
+    connect_curl http://127.0.0.1:8083/connectors/foundation-generic/status       2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); ts=d.get("tasks",[]); sys.exit(0 if d.get("connector",{}).get("state")=="RUNNING" and len(ts)==1 and ts[0].get("state")=="RUNNING" else 1)' 2>/dev/null
+}
+configure() {
+    python3 "$suite/prepare_services.py" "$1" | connect_curl         -X PUT -H 'Content-Type: application/json' --data-binary @-         http://127.0.0.1:8083/connectors/foundation-generic/config         >/dev/null 2>&1
+    retry status_connect
+}
+readback() {
+    python3 "$suite/trino_readback.py" "$1" --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix"
+}
+phase=services
+started=1
+"${compose[@]}" up -d --build catalog-db catalog storage generic-sqlserver     generic-broker lakehouse trino-generic-cdc > "$stage/start.log" 2>&1
+retry probe_sql
+retry probe_broker
+for name in config offset status; do
+    topic_new "$prefix-$name" --config cleanup.policy=compact
+done
+topic_new "$prefix-schemas" --config cleanup.policy=delete \
+    --config retention.ms=-1 --config retention.bytes=-1
+for name in alerts channels meters segments; do
+    topic_new "$prefix.cdc_generic_fixture.fresh.$name"
+done
+topic_new "$prefix.cdc_generic_fixture.stage_area.___"
+phase=synthetic-sql
+sql < "$suite/10-create.sql" >/dev/null 2>&1
+# 初回の履歴に追加候補のDDLを含める。選択設定への追加は後段。
+sql < "$suite/30-expand.sql" >/dev/null 2>&1
+sql < "$stage/reader-setup.sql" >/dev/null 2>&1
+phase=control
+"${compose[@]}" run --rm -T --no-deps     -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python     native-cdc - bootstrap < "$suite/control_probe.py"
+phase=initial-snapshot
+"${compose[@]}" up -d generic-connect > "$stage/connect.log" 2>&1
+probe_connect() { connect_curl http://127.0.0.1:8083/ >/dev/null 2>&1; }
+retry probe_connect
+configure apply
+"${compose[@]}" up -d native-cdc > "$stage/native-cdc.log" 2>&1
+trino=$("${compose[@]}" port trino-generic-cdc 8080)
+[[ "$trino" =~ ^127[.]0[.]0[.]1:[0-9]+$ ]]
+readback snapshot
+phase=stream
+sql < "$suite/20-stream.sql" >/dev/null 2>&1
+readback stream
+phase=expanded-source
+"${compose[@]}" stop native-cdc >/dev/null
+cp -- "$suite/source-expanded-v2.json" "$stage/cdc-tables.json"
+configure expand
+"${compose[@]}" up -d --force-recreate native-cdc > "$stage/native-expand.log" 2>&1
+sql < "$suite/40-expand-stream.sql" >/dev/null 2>&1
+readback expanded
+phase=nullable-poison
+"${compose[@]}" exec -T native-cdc python - "$prefix"     < "$suite/kafka_fixture.py" > "$stage/fixture-offsets.json"
+python3 "$suite/trino_readback.py" mutations --endpoint "http://$trino"     --namespace "$ns" --logical-server "$prefix"     --broker-evidence "$stage/fixture-offsets.json"
+phase=restart
+"${compose[@]}" restart native-cdc >/dev/null
+control_read() {
+    "${compose[@]}" run --rm -T --no-deps         -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python         native-cdc - "$prefix" "$@" < "$suite/commit_readback.py"
+}
+for boundary in raw bronze before after; do
+    phase="commit-$boundary"
+    # SQLの新規配送だけを対象とし、従来のKafka位置には触れない。
+    "${compose[@]}" stop native-cdc >/dev/null
+    offset=$(control_read 0 initial)
+    [[ "$offset" =~ ^[0-9]+$ ]]
+    case "$boundary" in
+        raw) key=192 ;;
+        bronze) key=193 ;;
+        before) key=194 ;;
+        after) key=195 ;;
+    esac
+    sql <<SQL >/dev/null 2>&1
+USE [cdc_generic_fixture];
+INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
+VALUES ($key,N'Commit boundary',1.125);
+GO
+SQL
+    control_read "$offset" new
+    result=0
+    timeout 180 "${compose[@]}" run --rm -T --no-deps --entrypoint python         native-cdc - "$prefix" "$offset" "$boundary" < "$suite/commit_fault.py"         > "$stage/cdc-fault.log" 2>&1 || result=$?
+    [[ "$result" -eq 71 ]]
+    grep -qx "FIXTURE_COMMIT_CRASH=$boundary" "$stage/cdc-fault.log"
+    control_read "$offset" "$boundary"
+    python3 "$suite/trino_readback.py" boundary-rows --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix"         --offset "$offset" --fault "$boundary"
+    "${compose[@]}" up -d native-cdc > "$stage/native-fault-restart.log" 2>&1
+    control_read "$offset" restored
+    python3 "$suite/trino_readback.py" boundary-rows --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix"         --offset "$offset" --fault restored
+done
+for dependency in catalog storage; do
+    phase="outage-$dependency"
+    "${compose[@]}" stop native-cdc >/dev/null
+    offset=$(control_read 0 initial)
+    [[ "$offset" =~ ^[0-9]+$ ]]
+    case "$dependency" in catalog) key=197 ;; storage) key=198 ;; esac
+    "${compose[@]}" stop "$dependency" >/dev/null
+    sql <<SQL >/dev/null 2>&1
+USE [cdc_generic_fixture];
+INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
+VALUES ($key,N'Unavailable dependency',2.625);
+GO
+SQL
+    control_read "$offset" new
+    result=0
+    timeout 240 "${compose[@]}" run --rm -T --no-deps native-cdc         > "$stage/outage.log" 2>&1 || result=$?
+    [[ "$result" -eq 1 ]]
+    # 実際のプロセス失敗後にKafkaとPostgreSQLを独立して読む。
+    control_read "$offset" outage
+    "${compose[@]}" up -d --wait --wait-timeout 120 "$dependency"         > "$stage/dependency-restart.log" 2>&1
+    "${compose[@]}" up -d native-cdc > "$stage/outage-restart.log" 2>&1
+    control_read "$offset" restored
+    printf 'GENERIC_CDC_DEPENDENCY_RECOVERED=%s\n' "$dependency"
+done
+phase=postgres-outage
+"${compose[@]}" stop native-cdc >/dev/null
+offset=$(control_read 0 initial)
+[[ "$offset" =~ ^[0-9]+$ ]]
+"${compose[@]}" stop catalog-db >/dev/null
+sql <<'SQL' >/dev/null 2>&1
+USE [cdc_generic_fixture];
+INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
+VALUES (203,N'Control DB unavailable',2.625);
+GO
+SQL
+result=0
+timeout 150 "${compose[@]}" run --rm -T --no-deps native-cdc     > "$stage/pg-outage.log" 2>&1 || result=$?
+[[ "$result" -eq 1 ]]
+"${compose[@]}" up -d --wait --wait-timeout 120 catalog-db     > "$stage/pg-start.log" 2>&1
+# PostgreSQLへの接続が復帰してもConsumer再起動前は両方の位置が動かない。
+control_read "$offset" outage
+"${compose[@]}" up -d native-cdc > "$stage/pg-recover.log" 2>&1
+control_read "$offset" restored
+printf 'GENERIC_CDC_DEPENDENCY_RECOVERED=%s\n' catalog-db
+phase=edge-outbox
+edge_pid=''
+edge_python="${GENERIC_CDC_EDGE_PYTHON:?locked Edge fixture environment required}"
+PYTHONPATH="$root" "$edge_python" "$suite/edge_isolation.py"     > "$stage/edge-fixture.log" 2>&1 &
+edge_pid=$!
+for mode in offline replay; do
+    ready() { test "$(cat "$stage/edge-$mode.ready" 2>/dev/null)" = confirmed; }
+    retry ready
+    offset=$(control_read 0 initial)
+    [[ "$offset" =~ ^[0-9]+$ ]]
+    case "$mode" in offline) key=199 ;; replay) key=200 ;; esac
+    sql <<SQL >/dev/null 2>&1
+USE [cdc_generic_fixture];
+INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
+VALUES ($key,N'Edge independent',2.625);
+GO
+SQL
+    control_read "$offset" restored
+    printf 'confirmed\n' > "$stage/edge-$mode.cdc"
+done
+wait "$edge_pid"
+edge_pid=''
+grep -qx GENERIC_CDC_EDGE_OUTBOX_ISOLATION_PASS "$stage/edge-fixture.log"
+echo 'GENERIC_CDC_EDGE_OUTBOX_ISOLATION_PASS'
+phase=raw-parity
+"${compose[@]}" exec -T native-cdc python - "$prefix"     < "$suite/kafka_readback.py" > "$stage/broker-evidence.json"
+python3 "$suite/trino_readback.py" raw-parity --endpoint "http://$trino"     --namespace "$ns" --logical-server "$prefix"     --broker-evidence "$stage/broker-evidence.json"
+phase=bounded-replay
+"${compose[@]}" stop native-cdc >/dev/null
+replay_offset=$(control_read 0 initial)
+"${compose[@]}" run --rm -T --no-deps --entrypoint python native-cdc     - "$prefix" < "$suite/replay_probe.py"
+test "$(control_read 0 initial)" = "$replay_offset"
+"${compose[@]}" up -d native-cdc > "$stage/replay-restart.log" 2>&1
+phase=postgres-logical-restore
+pg() {
+    "${compose[@]}" exec -T catalog-db psql -X -qAt -v ON_ERROR_STOP=1         --username lakekeeper --dbname "$1" "${@:2}"
+}
+# 先に実制御DBを論理保存し、その後に実CDCを1件進める。
+backup_offset=$(control_read 0 initial)
+[[ "$backup_offset" =~ ^[0-9]+$ ]]
+restore_tool() {
+    "${compose[@]}" run --rm -T --no-deps         -v "$stage:/run/generic-cdc-bootstrap" --entrypoint python         native-cdc - "$1" < "$suite/control_backup_probe.py"
+}
+restore_tool backup
+test -s "$stage/control-backup.bin" && test -s "$stage/control-receipt.json"
+sql <<'SQL' >/dev/null 2>&1
+USE [cdc_generic_fixture];
+INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
+VALUES (196,N'After control dump',2.625);
+GO
+SQL
+control_read "$backup_offset" restored
+"${compose[@]}" stop native-cdc >/dev/null
+# Docker bindが参照するinodeはそのままに、合成HBAの規則順だけを更新する。
+chmod 0600 "$stage/pg-hba.conf"
+PYTHONPATH="$root" python3 - <<'PY_HBA' > "$stage/pg-hba.conf"
+from infra.cdc_control.admin import render_hba
+from infra.cdc_control.config import ControlNames
+print(render_hba(ControlNames(
+    database="foundation_r_cdc_control_restore_check",
+    migrator="foundation_r_cdc_restore_migrator",
+    app="foundation_r_cdc_restore_app",
+    reader="foundation_r_cdc_restore_reader",
+)))
+print(render_hba(ControlNames()))
+print("local all all trust")
+print("host all all all scram-sha-256")
+PY_HBA
+chmod 0444 "$stage/pg-hba.conf"
+pg postgres -c 'SELECT pg_reload_conf()' | grep -qx t
+restore_tool restore
+phase=postgres-outdated-reconciliation
+restore_result=0
+CDC_SETTINGS_FILE="$stage/restore-settings.json" CDC_CONTROL_PASSWORD_FILE="$stage/restore-app.password"     timeout 140 "${compose[@]}" run --rm -T --no-deps native-cdc     > "$stage/restore-reconcile.log" 2>&1 || restore_result=$?
+[[ "$restore_result" -eq 1 ]]
+actual=$(pg foundation_r_cdc_control_restore_check -c "
+  SELECT b.reason_code
+  FROM cdc_control.cdc_source_blocks b
+  JOIN cdc_control.cdc_sources s USING (source_id)
+  WHERE b.resolved_at IS NULL AND s.source_table = 'meters'")
+[[ "$actual" == KAFKA_CHECKPOINT_DIVERGED ]]
+# 本来の制御DBでは直近の確定点が維持される。
+control_read "$backup_offset" restored
+echo 'GENERIC_CDC_POSTGRES_RESTORE_STALE_BLOCK_PASS'
+phase=pgadmin-diagnostics
+mapfile -t network_ids < <(docker --context default network ls -q)
+docker --context default network inspect --format '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}'     "${network_ids[@]}" > "$stage/occupied-subnets"
+CDC_PGADMIN_SUBNET=$(python3 - "$stage/occupied-subnets" <<'PY_NET'
+import ipaddress, sys
+active = [ipaddress.ip_network(net) for net in open(sys.argv[1]).read().split()]
+assert len(active) >= 2
+for n in range(1, 255):
+    candidate = ipaddress.ip_network(f"10.248.{n}.0/26")
+    if not any(x.version == 4 and x.overlaps(candidate) for x in active):
+        print(candidate)
+        break
+else:
+    raise SystemExit("FIXTURE_PGADMIN_NO_ISOLATED_CIDR")
+PY_NET
+)
+export CDC_PGADMIN_SUBNET
+export CDC_PGADMIN_EMAIL='synthetic-pgadmin@example.invalid'
+export CDC_PGADMIN_PORT=0
+export CDC_PGADMIN_PASSWORD_FILE="$stage/pgadmin.password"
+export CDC_PGADMIN_TLS_CERT="$stage/pgadmin.cert"
+export CDC_PGADMIN_TLS_KEY="$stage/pgadmin.key"
+openssl rand -hex 32 > "$CDC_PGADMIN_PASSWORD_FILE"
+openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=127.0.0.1     -addext subjectAltName=IP:127.0.0.1 -keyout "$CDC_PGADMIN_TLS_KEY"     -out "$CDC_PGADMIN_TLS_CERT" > "$stage/cert.log" 2>&1
+cat > "$stage/pgadmin-servers.json" <<'JSON_SERVER'
+{"Servers":{"1":{"Name":"Synthetic CDC Reader","Group":"Servers","Host":"catalog-db-control-admin","Port":5432,"MaintenanceDB":"foundation_r_cdc_control","Username":"foundation_r_cdc_control_reader","SSLMode":"disable"}}}
+JSON_SERVER
+# 作成者のみ通過できる0700の合成ステージの中のbindファイル。
+chmod 0444 "$CDC_PGADMIN_PASSWORD_FILE" "$CDC_PGADMIN_TLS_CERT"     "$CDC_PGADMIN_TLS_KEY" "$stage/pgadmin-servers.json"
+chmod 0600 "$stage/pg-hba.conf"
+PYTHONPATH="$root" python3 - "$stage/occupied-subnets" <<'PY_HBA' > "$stage/pg-hba.conf"
+import os, sys
+from infra.cdc_control.admin import render_hba
+from infra.cdc_control.config import ControlNames
+names = ControlNames(diagnostics_subnet=os.environ["CDC_PGADMIN_SUBNET"])
+print(render_hba(names, occupied_subnets=tuple(open(sys.argv[1]).read().split())))
+print(render_hba(ControlNames(
+    database="foundation_r_cdc_control_restore_check",
+    migrator="foundation_r_cdc_restore_migrator",
+    app="foundation_r_cdc_restore_app",
+    reader="foundation_r_cdc_restore_reader",
+)))
+print("local all all trust")
+print("host all all all scram-sha-256")
+PY_HBA
+chmod 0444 "$stage/pg-hba.conf"
+diagnostics=("${compose[@]}" -f deploy/operations/compose.cdc-control-pgadmin.yaml
+    -f "$suite/compose.pgadmin.generic-cdc-e2e.yaml" --profile cdc-control-diagnostics)
+"${diagnostics[@]}" up -d --wait --wait-timeout 120 catalog-db cdc-control-pgadmin     > "$stage/pgadmin-start.log" 2>&1
+"${diagnostics[@]}" run --rm -T --no-deps generic-pgadmin-probe     - "$CDC_PGADMIN_SUBNET" < "$suite/pgadmin_db_probe.py"
+pgadmin=$("${diagnostics[@]}" port cdc-control-pgadmin 8443)
+[[ "$pgadmin" =~ ^127[.]0[.]0[.]1:[0-9]+$ ]]
+probe_ui() { curl --noproxy '*' --cacert "$CDC_PGADMIN_TLS_CERT" -fsS "https://$pgadmin/login" >/dev/null 2>&1; }
+retry probe_ui
+node "$suite/pgadmin_browser.mjs" "https://$pgadmin" "$stage" "$CDC_PGADMIN_EMAIL"
+"${diagnostics[@]}" stop cdc-control-pgadmin >/dev/null
+offset=$(control_read 0 initial)
+"${diagnostics[@]}" up -d native-cdc > "$stage/ui-off-cdc.log" 2>&1
+sql <<'SQL' >/dev/null 2>&1
+USE [cdc_generic_fixture];
+INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
+VALUES (201,N'pgAdmin stopped',1.625);
+GO
+SQL
+control_read "$offset" restored
+"${diagnostics[@]}" stop native-cdc >/dev/null
+phase=isolated-offset-reset
+# 以降は本ランナーで作った合成groupとtopic以外を指定しない。
+only_table() {
+    python3 - "$suite/source-expanded-v2.json" "$1" <<'PY_TABLE' > "$stage/one-table.json"
+import json, sys
+data = json.load(open(sys.argv[1]))
+data["tables"] = [row for row in data["tables"] if row["table"] == sys.argv[2]]
+if len(data["tables"]) != 1:
+    raise SystemExit("FIXTURE_ONE_TABLE_MISMATCH")
+print(json.dumps(data))
+PY_TABLE
+}
+expect_blocked() {
+    local reason="$1" table="$2" rc=0 observed
+    CDC_TABLE_CONFIG_FILE="$stage/one-table.json"         timeout 150 "${compose[@]}" run --rm -T --no-deps native-cdc         > "$stage/blocked.log" 2>&1 || rc=$?
+    [[ "$rc" -eq 1 ]]
+    observed=$(pg foundation_r_cdc_control -c "
+      SELECT b.reason_code
+      FROM cdc_control.cdc_source_blocks b
+      JOIN cdc_control.cdc_sources s USING (source_id)
+      WHERE b.resolved_at IS NULL AND s.source_table = '$table'")
+    [[ "$observed" == "$reason" ]]
+}
+initial=$(control_read 0 initial meters)
+[[ "$initial" =~ ^[0-9]+$ && "$initial" -gt 1 ]]
+reset_topic="$prefix.cdc_generic_fixture.fresh.meters"
+"${compose[@]}" exec -T generic-broker     /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server generic-broker:9092     --group "$prefix-generic-consumer" --topic "$reset_topic:0"     --reset-offsets --to-offset "$((initial-1))" --execute </dev/null     > "$stage/reset.log" 2>&1
+only_table meters
+expect_blocked KAFKA_CHECKPOINT_DIVERGED meters
+control_read "$initial" reset meters
+phase=isolated-retention-gap
+initial=$(control_read 0 initial segments)
+[[ "$initial" =~ ^[0-9]+$ && "$initial" -gt 0 ]]
+sql <<'SQL' >/dev/null 2>&1
+USE [cdc_generic_fixture];
+INSERT INTO [fresh].[segments] VALUES (9003,N'Expired fixture',NULL);
+GO
+SQL
+control_read "$initial" new segments
+gap_topic="$prefix.cdc_generic_fixture.fresh.segments"
+printf '{"version":1,"partitions":[{"topic":"%s","partition":0,"offset":%d}]}\n'     "$gap_topic" "$((initial+1))" | "${compose[@]}" exec -T generic-broker     /opt/kafka/bin/kafka-delete-records.sh --bootstrap-server generic-broker:9092     --offset-json-file /dev/stdin > "$stage/delete-records.log" 2>&1
+only_table segments
+expect_blocked KAFKA_RETENTION_GAP_OR_RESET segments
+control_read "$initial" retention segments
+phase=complete
+# 単独でoverall E2Eとは呼ばない。障害受入は別の必須ステップ。
+echo 'GENERIC_CDC_SQL_TO_TRINO_PHASES_PASS'

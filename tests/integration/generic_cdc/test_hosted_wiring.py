@@ -1,0 +1,100 @@
+"""同一repo・使い捨て境界と受入トリガーを静的検査する。"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from hosted_stage import from_hosted
+from prepare_services import connector_request
+
+ROOT = Path(__file__).resolve().parents[3]
+WORKFLOW = ROOT / ".github/workflows/generic-cdc-e2e.yml"
+
+
+class HostedWiringTest(unittest.TestCase):
+    """単体検査は外部接続やDocker起動を行わない。"""
+
+    def test_effective_dependencies_trigger_ordinary_same_repo_pr(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        for dependency in (
+            "tests/integration/generic_cdc/**",
+            "infra/cdc/**",
+            "infra/cdc_control/**",
+            "infra/cdc-infrastructure/**",
+            "native/cdc.py",
+            "native/Dockerfile",
+            "compose.yaml",
+            "deploy/sources/compose.cdc.yaml",
+            "deploy/operations/compose.cdc-control-pgadmin.yaml",
+            "native/edge/**",
+        ):
+            self.assertIn(f"\n      - {dependency}\n", text)
+        self.assertIn("runs-on: ubuntu-latest", text)
+        self.assertIn("pull_request.head.repo.full_name", text)
+        self.assertNotIn("pull_request_target", text)
+        self.assertIn("persist-credentials: false", text)
+
+    def test_no_local_execution_and_no_stage_reuse(self):
+        with self.assertRaises(ValueError):
+            from_hosted({})
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {
+                "GITHUB_ACTIONS": "true",
+                "RUNNER_ENVIRONMENT": "github-hosted",
+                "RUNNER_TEMP": tmp + "/runner",
+                "GITHUB_RUN_ID": "12345",
+                "GITHUB_RUN_ATTEMPT": "2",
+            }
+            Path(env["RUNNER_TEMP"]).mkdir()
+            with self.assertRaises(ValueError):
+                from_hosted({**env, "RUNNER_ENVIRONMENT": "self-hosted"})
+            stage = from_hosted(env)
+            self.assertEqual(stage.namespace, "generic_e2e_12345_2")
+            stage.create()
+            with self.assertRaises(FileExistsError):
+                stage.create()
+            other = from_hosted({**env, "GITHUB_RUN_ATTEMPT": "3"})
+            self.assertNotEqual(stage.project, other.project)
+
+    def test_connector_marks_exact_topics_no_server_secret(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = Path(tmp).resolve() / "runner"
+            runner.mkdir()
+            with patch.dict(
+                os.environ,
+                {
+                    "GITHUB_ACTIONS": "true",
+                    "RUNNER_ENVIRONMENT": "github-hosted",
+                    "RUNNER_TEMP": str(runner),
+                    "GITHUB_RUN_ID": "12345",
+                    "GITHUB_RUN_ATTEMPT": "1",
+                },
+                clear=True,
+            ):
+                initial = json.loads(connector_request(expanded=False))
+                expanded = json.loads(connector_request(expanded=True))
+        self.assertEqual(len(initial["transforms"].split(",")), 3)
+        self.assertEqual(len(expanded["transforms"].split(",")), 5)
+        self.assertIn(r"fresh\.segments", expanded["table.include.list"])
+        self.assertIn(r"stage\ area\.計測点", expanded["table.include.list"])
+        self.assertTrue(expanded["database.password"].startswith("${file:"))
+        self.assertEqual(
+            expanded["schema.history.internal.store.only.captured.tables.ddl"],
+            "false",
+        )
+        for alias in expanded["predicates"].split(","):
+            pattern = expanded[f"predicates.{alias}.pattern"]
+            self.assertTrue(pattern.endswith("$"))
+            self.assertRegex(
+                expanded[f"transforms.{alias}.value.literal"],
+                r"^capture-[0-9a-f]{64}$",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,24 @@
+# 合成テストだけで使うオーバーレイ。標準のサービスは変更しない。
+services:
+  trino-generic-cdc:
+    image: trinodb/trino:484@sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1
+    profiles: [generic-cdc-e2e]
+    user: "${LANDING_UID:?}:${LANDING_GID:?}"
+    tmpfs:
+      - "/data/trino:uid=${LANDING_UID:?},gid=${LANDING_GID:?},mode=0700"
+    networks: [generic_cdc_query]
+    ports:
+      - "127.0.0.1::8080"
+    volumes:
+      - type: bind
+        source: ${GENERIC_CDC_TRINO_CATALOG_DIR:?}
+        target: /etc/trino/catalog
+        read_only: true
+    mem_limit: 1536m
+  catalog:
+    networks: [generic_cdc_query]
+  storage:
+    networks: [generic_cdc_query]
+networks:
+  generic_cdc_query:
+    internal: true

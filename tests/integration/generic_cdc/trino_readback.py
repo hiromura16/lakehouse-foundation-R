@@ -1,0 +1,447 @@
+"""使い捨てローカル入口から、Trinoと実Icebergの結果を検査する。"""
+
+from __future__ import annotations
+
+import argparse
+import ipaddress
+import json
+import re
+import time
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import (
+    HTTPRedirectHandler,
+    ProxyHandler,
+    Request,
+    build_opener,
+)
+
+from silver_views import (
+    Source,
+    current_sql,
+    history_sql,
+    verify_key_routing_sql,
+)
+
+
+class NoRedirect(HTTPRedirectHandler):
+    """Trinoの応答を外部の接続先に追従させない。"""
+
+    def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:
+        """ループバックの明示的なページングURLだけを許可する。"""
+        return None
+
+
+class ReadbackError(RuntimeError):
+    """入力データや資格情報を含まない検査失敗。"""
+
+
+def checked_origin(url: str) -> tuple[str, int]:
+    """合成環境の動的なループバックポートだけを許可する。"""
+    parts = urlsplit(url)
+    try:
+        valid_host = ipaddress.ip_address(parts.hostname or "").is_loopback
+        port = parts.port
+    except ValueError:
+        valid_host = False
+        port = None
+    if (
+        parts.scheme != "http"
+        or not valid_host
+        or not port
+        or port < 1024
+        or parts.username is not None
+        or parts.password is not None
+        or parts.query
+        or parts.fragment
+    ):
+        raise ReadbackError("検査入口は合成ループバックに限定してください")
+    return str(parts.hostname), port
+
+
+class Trino:
+    """短いタイムアウトでSQLを送信し、同じ入口のnextUriを読む。"""
+
+    def __init__(self, endpoint: str) -> None:
+        self.origin = checked_origin(endpoint)
+        if urlsplit(endpoint).path not in {"", "/"}:
+            raise ReadbackError("Trino入口にはパスを指定しません")
+        self.endpoint = endpoint.rstrip("/")
+        self.opener = build_opener(ProxyHandler({}), NoRedirect())
+
+    def query(self, sql: str) -> list[list[Any]]:
+        """1件の問合せを送信し、失敗時は固定ラベルだけを返す。"""
+        next_url = self.endpoint + "/v1/statement"
+        data = sql.encode("utf-8")
+        rows = []
+        for _ in range(240):
+            path = urlsplit(next_url).path
+            if checked_origin(next_url) != self.origin or not path.startswith(
+                "/v1/statement"
+            ):
+                raise ReadbackError("Trinoページング境界の不一致")
+            request = Request(
+                next_url,
+                data=data,
+                headers={
+                    "X-Trino-User": "synthetic-cdc-e2e",
+                    "Content-Type": "text/plain; charset=utf-8",
+                },
+            )
+            try:
+                with self.opener.open(request, timeout=10) as response:
+                    body = response.read(8 * 1024 * 1024 + 1)
+            except HTTPError as exc:
+                raise ReadbackError(f"TrinoのHTTPエラー {exc.code}") from None
+            if len(body) > 8 * 1024 * 1024:
+                raise ReadbackError("Trino応答サイズが上限を超えました")
+            reply = json.loads(body)
+            if "error" in reply:
+                code = reply["error"].get("errorCode")
+                raise ReadbackError(f"Trinoの問合せエラー code={code!r}")
+            rows.extend(reply.get("data", []))
+            if not reply.get("nextUri"):
+                return rows
+            data = None
+            next_url = reply["nextUri"]
+        raise ReadbackError("Trinoのページング上限に達しました")
+
+
+def require(actual: Any, expected: Any, label: str) -> None:
+    """生データをログに出さず、具体的な判定項目を返す。"""
+    if actual != expected:
+        raise ReadbackError(f"受入不合格: {label}")
+
+
+def wait_for(
+    trino: Trino, sql: str, expected: Any, deadline: float, label: str
+) -> None:
+    """ストリーミング結果を制限時間内で待つ。"""
+    while time.monotonic() < deadline:
+        try:
+            if trino.query(sql) == expected:
+                return
+        except (ReadbackError, URLError):
+            pass
+        time.sleep(2)
+    raise ReadbackError(f"待機上限: {label}")
+
+
+def assert_snapshot(
+    trino: Trino, prefix: str, namespace: str, deadline: float
+) -> None:
+    """3形状のスナップショットをBronzeで照合する。"""
+    wait_for(
+        trino,
+        "SELECT source_table, count(*), count(primary_key_json) "
+        f"FROM lake.{namespace}_bronze_cdc.change_events "
+        "WHERE source_database='cdc_generic_fixture' AND operation='r' "
+        "GROUP BY source_table ORDER BY source_table",
+        [["alerts", 1, 0], ["channels", 2, 2], ["meters", 2, 2]],
+        deadline,
+        "単一・複合・主キーなしのスナップショット",
+    )
+    require(
+        trino.query(
+            "SELECT count(*) = count(DISTINCT event_id) "
+            f"FROM lake.{namespace}_bronze_cdc.change_events"
+        ),
+        [[True]],
+        "BronzeイベントIDの一意性",
+    )
+    meter = Source(
+        prefix, "cdc_generic_fixture", "fresh", "meters", ("meter_id",), True
+    )
+    require(
+        trino.query(
+            verify_key_routing_sql(
+                meter, bronze_schema=f"{namespace}_bronze_cdc"
+            )
+        ),
+        [[0]],
+        "鍵の配送先",
+    )
+
+
+def assert_stream(
+    trino: Trino, prefix: str, namespace: str, deadline: float
+) -> None:
+    """I/U/D、tombstoneと最新状態をTrinoで確認する。"""
+    wait_for(
+        trino,
+        f"SELECT count(*) FROM lake.{namespace}_bronze_cdc.change_events "
+        "WHERE source_database='cdc_generic_fixture' "
+        "AND source_table='meters' AND operation='tombstone'",
+        [[1]],
+        deadline,
+        "業務削除と別のtombstone",
+    )
+    require(
+        trino.query(
+            "SELECT operation, count(*) "
+            f"FROM lake.{namespace}_bronze_cdc.change_events "
+            "WHERE source_table='meters' AND "
+            "source_database='cdc_generic_fixture' "
+            "GROUP BY operation ORDER BY operation"
+        ),
+        [["c", 1], ["d", 1], ["r", 2], ["tombstone", 1], ["u", 1]],
+        "metersの標準CDC全操作",
+    )
+    bronze = f"{namespace}_bronze_cdc"
+    silver = f"{namespace}_silver_cdc"
+    trino.query(f"CREATE SCHEMA IF NOT EXISTS lake.{silver}")
+    sources = (
+        ("meters", ("meter_id",)),
+        ("channels", ("meter_id", "channel_id")),
+    )
+    for name, key_columns in sources:
+        source = Source(
+            prefix, "cdc_generic_fixture", "fresh", name, key_columns, True
+        )
+        require(
+            trino.query(verify_key_routing_sql(source, bronze_schema=bronze)),
+            [[0]],
+            "鍵が複数履歴に分岐していないこと",
+        )
+        fields = tuple((key, "INTEGER") for key in key_columns)
+        fields += (("label", "VARCHAR"),)
+        if name == "meters":
+            fields += (("reading", "DECIMAL(12,3)"),)
+        trino.query(
+            current_sql(
+                source, fields, bronze_schema=bronze, silver_schema=silver
+            )
+        )
+        trino.query(
+            history_sql(
+                source, fields, bronze_schema=bronze, silver_schema=silver
+            )
+        )
+        view = f"lake.{silver}.{source.view_prefix}"
+        if name == "meters":
+            require(
+                trino.query(
+                    f"SELECT meter_id, label, CAST(reading AS VARCHAR) "
+                    f"FROM {view}_current_v "
+                    "ORDER BY meter_id"
+                ),
+                [[101, "更新", "6.750"], [103, "新規", "3.250"]],
+                "削除された主キーは消え、最新値になること",
+            )
+            require(
+                trino.query(
+                    f"SELECT before_row.label, after_row.label "
+                    f"FROM {view}_history WHERE operation='u'"
+                ),
+                [["初回", "更新"]],
+                "Typed Historyで更新前後が読めること",
+            )
+        else:
+            require(
+                trino.query(
+                    f"SELECT meter_id, channel_id, label FROM {view}_current_v"
+                ),
+                [[101, 2, "CH2更新"]],
+                "複合主キーが同一親IDでも区別されること",
+            )
+    require(
+        trino.query(
+            f"SELECT count(*) FROM lake.{namespace}_bronze_cdc.change_events "
+            "WHERE source_table='alerts' AND operation='c' "
+            "AND primary_key_json IS NULL"
+        ),
+        [[1]],
+        "主キーなし表の履歴が残ること",
+    )
+
+
+def assert_expanded(
+    trino: Trino, namespace: str, prefix: str, deadline: float
+) -> None:
+    """新しい対象表とnullable列をデータで確認する。"""
+    wait_for(
+        trino,
+        f"SELECT count(*) FROM lake.{namespace}_bronze_cdc.change_events "
+        "WHERE source_database='cdc_generic_fixture' "
+        "AND source_table='segments' AND operation IN ('r', 'c')",
+        [[2]],
+        deadline,
+        "新規ソースsegments",
+    )
+    require(
+        trino.query(
+            "SELECT json_extract_scalar(after_json, '$.annotation') "
+            f"FROM lake.{namespace}_bronze_cdc.change_events "
+            "WHERE source_table='segments' AND operation IN ('r','c') "
+            "ORDER BY kafka_offset"
+        ),
+        [["追記"], [None]],
+        "nullable列の値とNULL",
+    )
+
+    wait_for(
+        trino,
+        "SELECT source_schema, source_table, kafka_topic, "
+        "json_extract_scalar(after_json, '$.label') "
+        f"FROM lake.{namespace}_bronze_cdc.change_events "
+        "WHERE source_schema='stage area' AND source_table='計測点' "
+        "AND ends_with(kafka_topic, '.stage_area.___')",
+        [
+            [
+                "stage area",
+                "計測点",
+                f"{prefix}.cdc_generic_fixture.stage_area.___",
+                "空白schemaと日本語表",
+            ]
+        ],
+        deadline,
+        "DB上の空白schema・Unicode表とKafka名が混同されないこと",
+    )
+
+
+def assert_boundary_rows(
+    trino: Trino, namespace: str, offset: int, stage: str
+) -> None:
+    """故障直後のRaw／Bronze有無と復旧後の各1件を確認する。"""
+    expected = {
+        "raw": (0, 0),
+        "bronze": (1, 0),
+        "before": (1, 1),
+        "after": (1, 1),
+        "restored": (1, 1),
+    }[stage]
+    predicates = (
+        "WHERE ends_with(kafka_topic, '.meters') AND kafka_partition=0 "
+        f"AND kafka_offset={offset}"
+    )
+    for table, count in zip(
+        (
+            f"{namespace}_raw_cdc.delivery_history",
+            f"{namespace}_bronze_cdc.change_events",
+        ),
+        expected,
+        strict=True,
+    ):
+        actual = trino.query(f"SELECT count(*) FROM lake.{table} {predicates}")
+        require(actual, [[count]], "障害境界のRaw／Bronze保存数")
+
+
+def assert_fixture_mutations(
+    trino: Trino, namespace: str, evidence: Any, deadline: float
+) -> None:
+    """互換スキーマはBronze、非JSONは原本付き隔離に入ることを確認。"""
+    evidence = json.loads(evidence.read(1024))
+    changed = evidence["changed"]
+    poison = evidence["poison"]
+    if type(changed) is not int or type(poison) is not int or changed < 0:
+        raise ReadbackError("合成追加イベントの位置が不正です")
+    if poison != changed + 1:
+        raise ReadbackError("合成追加イベントが連続していません")
+    wait_for(
+        trino,
+        "SELECT json_extract_scalar(after_json, '$.phase2_nullable_note') "
+        f"FROM lake.{namespace}_bronze_cdc.change_events "
+        "WHERE source_table='meters' AND kafka_partition=0 "
+        f"AND kafka_offset={changed}",
+        [["合成通知"]],
+        deadline,
+        "互換nullable追加がBronzeへ保存されること",
+    )
+    wait_for(
+        trino,
+        f"SELECT count(*) FROM lake.{namespace}_quarantine_cdc.invalid_events "
+        "WHERE ends_with(kafka_topic, '.meters') AND kafka_partition=0 "
+        f"AND kafka_offset={poison} AND length(reason_code) > 0 "
+        "AND length(value_bytes) > 0",
+        [[1]],
+        deadline,
+        "不正JSONが原本付きで隔離されること",
+    )
+    require(
+        trino.query(
+            f"SELECT count(*) FROM lake.{namespace}_bronze_cdc.change_events "
+            "WHERE source_table='meters' AND kafka_partition=0 "
+            f"AND kafka_offset={poison}"
+        ),
+        [[0]],
+        "poisonがBronzeへ混入しないこと",
+    )
+
+
+def assert_raw_parity(
+    trino: Trino, namespace: str, evidence: Any, deadline: float
+) -> None:
+    """独立Kafka読取りのハッシュとIceberg原本を座標ごとに比較する。"""
+    expected = json.loads(evidence.read(1024 * 1024))
+    if not expected:
+        raise ReadbackError("Kafka原本証跡が空です")
+    wait_for(
+        trino,
+        "SELECT kafka_topic, kafka_partition, kafka_offset, "
+        "lower(to_hex(sha256(key_bytes))), "
+        "lower(to_hex(sha256(value_bytes))) "
+        f"FROM lake.{namespace}_raw_cdc.delivery_history "
+        "ORDER BY kafka_topic, kafka_partition, kafka_offset",
+        expected,
+        deadline,
+        "KafkaとRawの原本バイト一致、過不足・重複なし",
+    )
+
+
+def main() -> int:
+    """対象段階を1つだけ検証する。"""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--endpoint", required=True)
+    parser.add_argument("--logical-server", required=True)
+    parser.add_argument("--namespace", required=True)
+    parser.add_argument(
+        "phase",
+        choices=(
+            "snapshot",
+            "stream",
+            "expanded",
+            "mutations",
+            "raw-parity",
+            "boundary-rows",
+        ),
+    )
+    parser.add_argument("--broker-evidence", type=argparse.FileType("r"))
+    parser.add_argument("--offset", type=int)
+    parser.add_argument(
+        "--fault", choices=("raw", "bronze", "before", "after", "restored")
+    )
+    args = parser.parse_args()
+    namespace_shape = r"generic_e2e_[0-9]{1,14}_[0-9]{1,14}"
+    if re.fullmatch(namespace_shape, args.namespace) is None:
+        parser.error("合成CDC専用のnamespaceが必要です")
+    trino = Trino(args.endpoint)
+    deadline = time.monotonic() + 240
+    if args.phase == "snapshot":
+        assert_snapshot(trino, args.logical_server, args.namespace, deadline)
+    elif args.phase == "stream":
+        assert_stream(trino, args.logical_server, args.namespace, deadline)
+    elif args.phase == "expanded":
+        assert_expanded(trino, args.namespace, args.logical_server, deadline)
+    elif args.phase == "mutations" and args.broker_evidence:
+        assert_fixture_mutations(
+            trino, args.namespace, args.broker_evidence, deadline
+        )
+    elif args.phase == "boundary-rows":
+        if args.fault is None or args.offset is None:
+            parser.error("offset・故障段階が必須です")
+        if args.offset < 0:
+            parser.error("offsetは0以上です")
+        assert_boundary_rows(trino, args.namespace, args.offset, args.fault)
+    elif args.phase == "raw-parity" and args.broker_evidence:
+        assert_raw_parity(
+            trino, args.namespace, args.broker_evidence, deadline
+        )
+    else:
+        parser.error("Kafka原本のハッシュ証跡が必要です")
+    print(f"GENERIC_CDC_CHECK_SUCCESS phase={args.phase}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
