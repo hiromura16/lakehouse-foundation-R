@@ -32,6 +32,73 @@ await context.route("**/*", async (route) => {
 });
 const page = await context.newPage();
 const secret = (name) => readFileSync(resolve(stage, name), "utf8").trim();
+// REL-9_19 Browser.uiloaded starts these requests asynchronously. Arm before
+// the login click: even a fast response preceding /browser URL wait is seen.
+function observeStartup(page, origin, timeoutMs = 25_000) {
+  const responses = new Map([
+    ["/browser/check_corrupted_db_file", { method: "GET", code: "CORRUPTION" }],
+    ["/browser/master_password", { method: "POST", code: "MASTER" }],
+  ]);
+  let finish;
+  const settled = new Promise((resolve) => { finish = resolve; });
+  let failure = null;
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    clearTimeout(timer);
+    page.off("response", onResponse);
+  };
+  const fail = (code) => {
+    failure ??= code;
+    finish();
+  };
+  const onResponse = async (response) => {
+    const url = new URL(response.url());
+    const entry = responses.get(url.pathname);
+    if (url.origin !== origin || url.search || !entry ||
+        response.request().method() !== entry.method) return;
+    if (entry.seen) {
+      fail("AMBIGUOUS");
+      return;
+    }
+    entry.seen = true;
+    try {
+      if (response.status() !== 200 ||
+          response.headers()["content-type"] !== "application/json") {
+        fail(entry.code + "_HTTP_UNVERIFIED");
+        return;
+      }
+      const body = await response.json();
+      // make_json_response emits data="" for no corruption, not null.
+      const healthy = body?.success === 1 && body.errormsg === "" &&
+        body.info === "" && body.result === null &&
+        (entry.code === "CORRUPTION" ? body.data === "" :
+          body.data?.present === true && body.data.errmsg === null &&
+          body.data.keyring_name === "" && body.data.master_password_hook === false &&
+          body.data.is_error === false);
+      if (!healthy) {
+        fail(entry.code + "_RESPONSE_UNVERIFIED");
+        return;
+      }
+      entry.healthy = true;
+      if ([...responses.values()].every((state) => state.healthy)) finish();
+    } catch {
+      fail(entry.code + "_RESPONSE_UNVERIFIED");
+    }
+  };
+  const timer = setTimeout(() => fail("READINESS_TIMEOUT"), timeoutMs);
+  page.on("response", onResponse);
+  return {
+    stop,
+    wait: async () => {
+      await settled;
+      if (stopped) return "CANCELED";
+      stop();
+      return failure ?? "HEALTHY";
+    },
+  };
+}
+let startup;
 let phase = "wrong-certificate";
 try {
   // Probe the unrelated certificate before reading either login password.
@@ -59,8 +126,20 @@ try {
   phase = "sign-in";
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="password"]').fill(secret("pgadmin.password"));
+  startup = observeStartup(page, endpoint);
   await page.locator('button[type="submit"], input[type="submit"]').first().click();
-  await page.waitForURL((url) => url.pathname.includes("/browser"));
+  await page.waitForURL((url) => url.origin === endpoint && /^\/browser\/?$/.test(url.pathname));
+  phase = "browser-startup-readiness";
+  const startupState = await startup.wait();
+  console.log("GENERIC_CDC_PGADMIN_BROWSER_STARTUP=" + startupState);
+  if (startupState !== "HEALTHY") throw new Error("FIXTURE_PGADMIN_STARTUP_UNVERIFIED");
+  const expectNoDialog = async () => {
+    if (await page.locator(".MuiDialog-root:visible, [role='dialog']:visible").count()) {
+      console.error("GENERIC_CDC_PGADMIN_BROWSER_STARTUP_DIALOG=PENDING");
+      throw new Error("FIXTURE_PGADMIN_STARTUP_DIALOG_PENDING");
+    }
+  };
+  await expectNoDialog();
   // pgAdmin 9.19 regresses this tree path group → reader server → Databases.
   const explorer = page.locator("#id-object-explorer");
   const treeText = (label) => explorer.locator(
@@ -80,6 +159,7 @@ try {
   phase = "reader-server-group";
   await expand("Synthetic CDC Sources", "Synthetic CDC Reader");
   console.log("GENERIC_CDC_PGADMIN_BROWSER_SERVER_TREE_READY");
+  await expectNoDialog();
   phase = "reader-server-connect-precheck";
   const readerName = "Synthetic CDC Reader";
   const readerRole = "foundation_r_cdc_control_reader";
@@ -275,5 +355,6 @@ try {
   console.error("GENERIC_CDC_PGADMIN_BROWSER_FAIL phase=" + phase);
   process.exitCode = 1;
 } finally {
+  startup?.stop();
   await browser.close();
 }
