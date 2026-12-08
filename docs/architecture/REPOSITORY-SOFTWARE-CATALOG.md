@@ -15,13 +15,13 @@
 <!-- doc-purpose:end -->
 
 > **静的収集に基づく初回人手レビュー用ドラフト**
-> 自動分類は確定判断ではありません。 `review_status=needs-review` を含み、人手確認待ちは708件です。
+> 自動分類は確定判断ではありません。 `review_status=needs-review` を含み、人手確認待ちは710件です。
 > 実行時の呼出関係と配備境界はどちらも未確認です。
 > 高権限候補4件と破壊的操作候補1件は人手レビュー対象です。
-> 自動呼出候補なし197件は孤立と判定していません。
+> 自動呼出候補なし199件は孤立と判定していません。
 > 厳格な台帳CIは未有効。人手レビューと厳格CIは後続変更で実施します。
 
-対象ソースコミット: `2e1cec4154ac94ababa0bb4db3e569aeb64036cf`
+対象ソースコミット: `3b1210eb66488da23627f876ab9e4a14cdd7f974`
 
 収集条件: クリーンな追跡済みソースのみ（dirty=false）。
 
@@ -44,39 +44,39 @@
 
 | 項目 | 件数 |
 | --- | ---: |
-| 追跡ファイル | 546 |
+| 追跡ファイル | 548 |
 | POSIX実行bit | 5 |
-| Pythonファイル | 244 |
+| Pythonファイル | 246 |
 | Shellファイル | 13 |
 | SQLファイル | 23 |
 | ブラウザーJavaScript | 4 |
-| Python起点候補 | 134 |
+| Python起点候補 | 135 |
 | Composeファイル候補 | 33 |
 | 解析できたComposeサービス | 92 |
 | 解析できたワークフロージョブ | 27 |
 | 異なるサービス名 | 56 |
 | 異なる上流イメージ参照 | 25 |
 | 変数指定のイメージを持つ定義 | 17 |
-| 台帳レコード | 708 |
-| 高変更リスク候補 | 239 |
+| 台帳レコード | 710 |
+| 高変更リスク候補 | 240 |
 | 強い権限の確認候補（明示分） | 4 |
 | 破壊性を記載した資産（明示分） | 1 |
-| 初回人手確認待ち | 708 |
+| 初回人手確認待ち | 710 |
 
 検出したサービスは解析できた定義単位の件数です。合成オーバーレイと標準サービスを合算した数は稼働コンテナ数ではありません。
 
-追跡ファイル546件はGitで追跡された物理ファイルの件数です。台帳708件は物理ファイルに加え、外部製品、Composeサービス、自作アプリケーション、比較評価コンポーネント、生成物などを扱う資産レコードの件数です。資産の種類によってはファイル自体の分類にも使うため、追跡ファイル数と用途別件数を足した値ではありません。
+追跡ファイル548件はGitで追跡された物理ファイルの件数です。台帳710件は物理ファイルに加え、外部製品、Composeサービス、自作アプリケーション、比較評価コンポーネント、生成物などを扱う資産レコードの件数です。資産の種類によってはファイル自体の分類にも使うため、追跡ファイル数と用途別件数を足した値ではありません。
 件数の内訳は以下のとおりです。
 
 | IDの区分 | 件数 |
 | --- | ---: |
 | `bundle` | 1 |
 | `compose-service` | 92 |
-| `file` | 546 |
+| `file` | 548 |
 | `product` | 42 |
 | `workflow-job` | 27 |
 
-比較評価66件と隔離PoC338件は区分に重複があり、単純合計できません。
+比較評価66件と隔離PoC339件は区分に重複があり、単純合計できません。
 
 ## 静的収集時の伏字・非掲載（redaction）
 
@@ -104,17 +104,17 @@
 
 | 区分（重複あり） | 件数 |
 | --- | ---: |
-| acceptance | 141 |
-| cdc-runtime | 49 |
-| ci-only | 279 |
+| acceptance | 142 |
+| cdc-runtime | 50 |
+| ci-only | 280 |
 | comparative-evaluation | 66 |
 | demo-only | 30 |
 | development-only | 74 |
 | generated-only | 13 |
 | initial-setup | 12 |
-| isolated-poc | 338 |
+| isolated-poc | 339 |
 | legacy-compatibility | 2 |
-| operations | 186 |
+| operations | 187 |
 | recovery | 4 |
 | standard-runtime | 89 |
 
@@ -194,7 +194,7 @@
 
 - `scripts/cdc_infrastructure_local.py`: ローカル隔離のConnectプローブを管理し、自身で作成した専用コンテナと付属ボリュームを終了時に破棄する。 [運用資料](../../docs/testing/CDC-CI.md)
 
-- 呼出候補なし: 197件。孤立とは断定しません。
+- 呼出候補なし: 199件。孤立とは断定しません。
 - 明示の旧互換パス: 2件。未使用だけでは追加しません。
 - 影響・秘密境界・維持の採否が未確認の項目はJSONで追跡します。
 
@@ -583,7 +583,7 @@
 | `samples/generate-demo.py` | first-party-operations | デモ専用の合成入力を生成する。 | low |
 | `samples/source_scenarios.py` | first-party-application | 再現可能な合成データと例示シナリオを生成・定義する。 | low |
 
-### scripts（22件）
+### scripts（23件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
@@ -595,6 +595,7 @@
 | `scripts/cdc_infrastructure_records.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
 | `scripts/cdc_namespace_config.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
 | `scripts/cdc_operator_config.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
+| `scripts/cdc_pgadmin_loopback.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
 | `scripts/cdc_table_config.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
 | `scripts/cdc_topic_layout.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
 | `scripts/cdc_ui.py` | first-party-orchestrator | CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。 | high |
@@ -625,7 +626,7 @@
 | `setup/preflight.py` | first-party-operations | セットアップ前に接続や構成条件を確認する。配備の代替ではない。 | high |
 | `setup/sqlserver/requirements.txt` | configuration | 初期化・容量／権限の事前検査・配置計画を運用環境から分ける。 | high |
 
-### tests（177件）
+### tests（178件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
@@ -760,6 +761,7 @@
 | `tests/test_cdc_native_entry.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_observe_selection.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_operator_config.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
+| `tests/test_cdc_pgadmin_loopback.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_restore_reconcile.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_selection_update.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/test_cdc_table_config.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
