@@ -14,7 +14,10 @@
 > **文書一覧:** [文書マニフェスト](../../../docs/DOCUMENTATION-MANIFEST.md)
 <!-- doc-purpose:end -->
 
-本書は未実行の受入計画です。SQLスクリプトを会社VM、手持ちの
+本ファイルは実行前の設計記録として残しています。実行済みの結果と
+現行の判断基準は docs/operations/GENERIC-CDC.md を参照してください。
+
+本書は作成時点で未実行の受入計画です。SQLスクリプトを会社VM、手持ちの
 SQL Server、共有Docker上で実行しません。DDLは使い捨ての
 SQL Serverで合成表を用意するためのものです。運用環境の
 DBA作業を自動化しません。
