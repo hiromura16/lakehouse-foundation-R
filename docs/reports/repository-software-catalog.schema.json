@@ -1,0 +1,396 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Repository software catalog",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "source_commit",
+    "dirty",
+    "review_status",
+    "summary",
+    "coverage_gaps",
+    "review_queues",
+    "assets",
+    "compose_association_gaps"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "source_commit": {
+      "$ref": "#/$defs/git_sha"
+    },
+    "dirty": {
+      "const": false
+    },
+    "review_status": {
+      "enum": [
+        "auto-collected",
+        "human-reviewed",
+        "needs-review"
+      ]
+    },
+    "summary": {
+      "type": "object"
+    },
+    "coverage_gaps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "review_queues": {
+      "type": "object"
+    },
+    "assets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/asset"
+      }
+    },
+    "compose_association_gaps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "git_sha": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "relationship": {
+      "type": "object",
+      "required": [
+        "asset_id",
+        "mechanism"
+      ],
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mechanism": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "required": [
+        "asset_id",
+        "asset_kind",
+        "auto_called_by",
+        "auto_calls",
+        "change_risk",
+        "dependencies",
+        "destructive_operations",
+        "display_name",
+        "entrypoints",
+        "fail_closed",
+        "inputs",
+        "known_limitations",
+        "language_or_format",
+        "last_reviewed_commit",
+        "license",
+        "lifecycle_scope",
+        "network_access",
+        "origin",
+        "outputs",
+        "owner_role",
+        "path",
+        "primary_responsibility",
+        "privilege_boundary",
+        "record_type",
+        "replacement_candidate",
+        "review_status",
+        "reviewed_called_by",
+        "reviewed_calls",
+        "runtime_location",
+        "secret_access",
+        "side_effects",
+        "status",
+        "tests_evidence"
+      ],
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "language_or_format": {
+          "type": "string",
+          "minLength": 1
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "active",
+            "deprecated",
+            "experimental",
+            "generated",
+            "legacy",
+            "needs-review",
+            "retained-for-evaluation"
+          ]
+        },
+        "primary_responsibility": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtime_location": {
+          "type": "string",
+          "minLength": 1
+        },
+        "secret_access": {
+          "type": "string",
+          "minLength": 1
+        },
+        "network_access": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owner_role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "privilege_boundary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "asset_kind": {
+          "enum": [
+            "browser-runtime",
+            "ci-pipeline",
+            "configuration",
+            "documentation",
+            "external-oss-component",
+            "first-party-acceptance",
+            "first-party-application",
+            "first-party-data-processing",
+            "first-party-operations",
+            "first-party-orchestrator",
+            "generated-artifact",
+            "oss-wrapper",
+            "repository-metadata",
+            "test-fixture",
+            "unknown-review-required",
+            "upstream-derived",
+            "vendored-third-party"
+          ]
+        },
+        "origin": {
+          "enum": [
+            "first-party",
+            "generated",
+            "unknown-review-required",
+            "upstream",
+            "upstream-modified",
+            "vendored"
+          ]
+        },
+        "review_status": {
+          "enum": [
+            "auto-collected",
+            "human-reviewed",
+            "needs-review"
+          ]
+        },
+        "side_effects": {
+          "enum": [
+            null,
+            "additive",
+            "destructive-capable",
+            "mutating",
+            "none",
+            "read-only"
+          ]
+        },
+        "fail_closed": {
+          "enum": [
+            null,
+            true,
+            false,
+            "partial"
+          ]
+        },
+        "last_reviewed_commit": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/git_sha"
+            }
+          ]
+        },
+        "lifecycle_scope": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "acceptance",
+              "cdc-runtime",
+              "ci-only",
+              "comparative-evaluation",
+              "demo-only",
+              "deprecated",
+              "development-only",
+              "generated-only",
+              "initial-setup",
+              "isolated-poc",
+              "legacy-compatibility",
+              "operations",
+              "production-candidate",
+              "recovery",
+              "standard-runtime",
+              "upgrade"
+            ]
+          }
+        },
+        "change_risk": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "entrypoints": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "destructive_operations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tests_evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "replacement_candidate": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "known_limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "auto_calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relationship"
+          }
+        },
+        "auto_called_by": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relationship"
+          }
+        },
+        "reviewed_calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relationship"
+          }
+        },
+        "reviewed_called_by": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relationship"
+          }
+        },
+        "record_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "component_associations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "asset_id",
+              "basis"
+            ],
+            "properties": {
+              "asset_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "basis": {
+                "enum": [
+                  "structured-image-or-build",
+                  "tracked-entrypoint-build-or-overlay-reference"
+                ]
+              }
+            }
+          }
+        },
+        "association_status": {
+          "enum": [
+            "linked-static",
+            "needs-review"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "record_type": {
+                "const": "compose-service"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "component_associations",
+              "association_status"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

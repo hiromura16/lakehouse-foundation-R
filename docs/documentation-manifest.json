@@ -821,6 +821,25 @@
         "docs/testing/ACCEPTANCE.md"
       ],
       "status": "active"
+    },
+    {
+      "path": "docs/architecture/REPOSITORY-SOFTWARE-CATALOG.md",
+      "title": "リポジトリのソフトウェア・スクリプト資産台帳",
+      "purpose": "責務・由来・配備境界・未確認箇所を静的証跡からたどる。",
+      "audience": [
+        "開発・設計担当",
+        "基盤構築担当",
+        "運用担当"
+      ],
+      "when_to_use": "構成変更、依存更新、初回の資産確認を行うとき。",
+      "category": "06 開発・レビュー",
+      "prerequisites": [
+        "docs/architecture/ARCHITECTURE.md"
+      ],
+      "next": [
+        "docs/operations/OPERATIONS.md"
+      ],
+      "status": "reference"
     }
   ]
 }

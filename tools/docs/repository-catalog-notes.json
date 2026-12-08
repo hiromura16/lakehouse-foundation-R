@@ -1,0 +1,1395 @@
+{
+  "families": [
+    [
+      "infra/cdc-infrastructure/",
+      [
+        "cdc",
+        "operations"
+      ],
+      "CDC運用担当（候補）",
+      "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "設定・イメージビルド環境",
+      "high",
+      "docs/testing/CDC-CI.md"
+    ],
+    [
+      "infra/cdc/",
+      [
+        "cdc"
+      ],
+      "CDC運用担当（候補）",
+      "Connectの変更イベントを取り込み、原本・進捗・再処理を分離して管理する。",
+      "CDCコンシューマー",
+      "high",
+      "docs/testing/CDC-CI.md"
+    ],
+    [
+      "scripts/cdc_",
+      [
+        "cdc",
+        "operations"
+      ],
+      "CDC運用担当（候補）",
+      "CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。",
+      "オペレーター端末／CI",
+      "high",
+      "docs/testing/CDC-CI.md"
+    ],
+    [
+      "native/edge/",
+      [
+        "standard",
+        "operations"
+      ],
+      "公開境界担当（候補）",
+      "Goldの外部接続用境界、送信ポリシー、Outboxや外部ストレージを管理する。",
+      "任意のエッジゲートウェイ",
+      "high",
+      "docs/architecture/GOLD-OUTBOX.md"
+    ],
+    [
+      "native/gui/",
+      [
+        "operations"
+      ],
+      "閲覧機能担当（候補）",
+      "公開データを閲覧するUIと読み取り用のプロキシ設定。",
+      "任意GUI",
+      "medium",
+      "docs/operations/GUI.md"
+    ],
+    [
+      "native/",
+      [
+        "standard"
+      ],
+      "基盤運用担当（候補）",
+      "標準レイクハウスの取込、契約、保存、計算、公開または読取を構成する。",
+      "標準スタック内のワーカー／API",
+      "high",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    [
+      "medallion/",
+      [
+        "standard"
+      ],
+      "データ製品担当（候補）",
+      "Bronze由来の記録をSilver・隔離結果・Goldの契約に従って変換する。",
+      "データ処理エンジン",
+      "high",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    [
+      "operations/backup/",
+      [
+        "operations"
+      ],
+      "バックアップ運用担当（候補）",
+      "データ保存先とカタログのバックアップ、復元アーカイブの境界を管理する。",
+      "明示承認した保守端末",
+      "high",
+      "docs/operations/OPERATIONS.md"
+    ],
+    [
+      "operations/",
+      [
+        "operations"
+      ],
+      "運用ツール担当（候補）",
+      "運用ポータルまたは監視確認。運用対象の起動権限とは分離する。",
+      "運用ポータル／保守端末",
+      "medium",
+      "docs/operations/OPERATIONS.md"
+    ],
+    [
+      "monitoring/",
+      [
+        "monitoring",
+        "operations"
+      ],
+      "監視運用担当（候補）",
+      "メトリクス収集、疎通、ダッシュボードまたは通知を定義する。",
+      "監視スタック",
+      "medium",
+      "docs/monitoring/MONITORING.md"
+    ],
+    [
+      "evaluation/telemetry/",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "テレメトリ検証担当（候補）",
+      "合成設備信号の入力、変換、バッファまたは読取権限を照合する。",
+      "隔離テレメトリ用Compose／受入端末",
+      "medium",
+      "docs/operations/TELEMETRY.md"
+    ],
+    [
+      "evaluation/",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "評価担当（候補）",
+      "合成入力で別エンジンの互換性、処理結果または測定条件を比較する。",
+      "離隔した評価プロジェクト",
+      "medium",
+      "docs/testing/EVALUATION.md"
+    ],
+    [
+      "poc/sqlserver/writer_legacy",
+      [
+        "fixed-demo",
+        "legacy",
+        "isolated-poc"
+      ],
+      "SQL Server試験担当（候補）",
+      "旧デモ用SQL Server権限契約を明示的に再現する。通常経路の既定ではない。",
+      "隔離された模擬SQL Server",
+      "high",
+      "docs/setup/CDC-CONFIGURATION.md"
+    ],
+    [
+      "poc/",
+      [
+        "fixed-demo",
+        "isolated-poc"
+      ],
+      "PoC検証担当（候補）",
+      "固定した合成データのデモと診断。標準配備の採用扱いにはしない。",
+      "独立PoCプロジェクト",
+      "medium",
+      "poc/README.md"
+    ],
+    [
+      "tests/",
+      [
+        "ci",
+        "isolated-poc"
+      ],
+      "テスト担当（候補）",
+      "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "CIまたは使い捨て検証環境",
+      "medium",
+      "docs/testing/CI.md"
+    ],
+    [
+      ".github/",
+      [
+        "ci"
+      ],
+      "CI運用担当（候補）",
+      "静的チェック、隔離受入または依存更新のワークフローを定義する。",
+      "GitHub Actions",
+      "medium",
+      "docs/testing/CI.md"
+    ],
+    [
+      "setup/",
+      [
+        "operations"
+      ],
+      "基盤運用担当（候補）",
+      "初期化・容量／権限の事前検査・配置計画を運用環境から分ける。",
+      "明示承認した構築端末",
+      "high",
+      "docs/setup/START.md"
+    ],
+    [
+      "deploy/",
+      [
+        "operations"
+      ],
+      "配備担当（候補）",
+      "監視・公開境界・閲覧・CDCなどの任意の配備差分を定義する。",
+      "選択したCompose構成",
+      "high",
+      "docs/setup/COMPOSE-MODES.md"
+    ],
+    [
+      "infra/",
+      [
+        "standard",
+        "operations"
+      ],
+      "基盤運用担当（候補）",
+      "コンテナ、接続設定、依存ロックを組み合わせる。",
+      "各対象コンテナ／ビルド環境",
+      "high",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    [
+      "scripts/",
+      [
+        "standard",
+        "operations"
+      ],
+      "データ投入担当（候補）",
+      "SQL行、素材ファイル、準備済み入力などの取込境界を支える。",
+      "オペレーター端末／取込ワーカー",
+      "high",
+      "docs/setup/SOURCES.md"
+    ],
+    [
+      "samples/",
+      [
+        "fixed-demo"
+      ],
+      "デモ保守担当（候補）",
+      "再現可能な合成データと例示シナリオを生成・定義する。",
+      "ローカル演習",
+      "low",
+      "samples/README.md"
+    ],
+    [
+      "examples/",
+      [
+        "isolated-poc"
+      ],
+      "例示・比較検証担当（候補）",
+      "標準配備とは別に、合成入力と専用入口で連携方式を例示する。",
+      "独立した例示環境",
+      "medium",
+      "docs/reference/REFERENCES.md"
+    ],
+    [
+      "tools/",
+      [
+        "ci",
+        "operations"
+      ],
+      "開発基盤担当（候補）",
+      "静的な品質検査、供給網検査、文書生成を補助する。",
+      "開発端末／CI",
+      "medium",
+      "docs/testing/CI.md"
+    ]
+  ],
+  "default_family": [
+    "",
+    [
+      "repository"
+    ],
+    "リポジトリ保守担当（候補）",
+    "版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。",
+    "リポジトリ",
+    "low",
+    "docs/architecture/ARCHITECTURE.md"
+  ],
+  "details": {
+    "compose.yaml": [
+      "標準カタログ、保存、レイクハウス、監視を編成する。CDC専用ブローカーは含めない。",
+      "mutating",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    "compose.cdc.infrastructure.yaml": [
+      "標準と分離したKafka／Connectを選択したプロファイルで定義する。",
+      "mutating",
+      "docs/testing/CDC-CI.md"
+    ],
+    "compose.cdc.infrastructure.verified-tls.yaml": [
+      "専用CDC接続のTLS構成差分。既存環境へ自動適用しない。",
+      "mutating",
+      "docs/testing/CDC-CI.md"
+    ],
+    "native/api.py": [
+      "サービス受付と状態のAPI境界。公開世代の読取と更新用の入口を区別する。",
+      "mutating",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    "native/engine.py": [
+      "DuckDBで業務SQLを計算し、処理結果とGold公開世代を管理する。",
+      "mutating",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    "native/storage.py": [
+      "データ保存先へのI/Oとコネクションを扱う。",
+      "mutating",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    "native/private_files.py": [
+      "設定や認証に関わるファイルの読み込み境界。",
+      "read-only",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    "native/archive_uploads.py": [
+      "原本のアップロード状態、再試行、照合を扱う。",
+      "mutating",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    "native/catalog_audit.py": [
+      "カタログの状態を検査し、異常を区別して報告する。",
+      "read-only",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    "native/archive.py": [
+      "原本と格納先の契約をつなぐ。",
+      "mutating",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    "native/check_contracts.py": [
+      "版管理されたネイティブ契約を照合する。",
+      "read-only",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    "native/source_files.py": [
+      "受け付ける入力ファイルとその境界を扱う。",
+      "read-only",
+      "docs/architecture/ARCHITECTURE.md"
+    ],
+    "infra/cdc/connector.py": [
+      "変更イベントの取得元とConnectorの構成を扱う。",
+      "mutating",
+      "docs/testing/CDC-CI.md"
+    ],
+    "infra/cdc/raw_writer.py": [
+      "CDCから取得した業務変更を原本領域へ記録する。",
+      "additive",
+      "docs/testing/CDC-CI.md"
+    ],
+    "infra/cdc/state.py": [
+      "CDC処理の進捗と復旧の状態を管理する。",
+      "mutating",
+      "docs/testing/CDC-CI.md"
+    ],
+    "infra/cdc/cdc_replay.py": [
+      "保存済みCDCイベントを再始動・再投入する経路。実データでは対象範囲の確認が必要。",
+      "mutating",
+      "docs/testing/CDC-CI.md"
+    ],
+    "operations/backup/backup-native.py": [
+      "標準ネイティブ資産のバックアップを一時名で作成し、完了後に正式名へ変更する。",
+      "additive",
+      "docs/operations/OPERATIONS.md"
+    ],
+    "operations/backup/native_restore_tar.py": [
+      "復元に渡すアーカイブを扱う。復元先の既存データとの境界は運用手順で確認する。",
+      "mutating",
+      "docs/operations/OPERATIONS.md"
+    ],
+    "setup/preflight.py": [
+      "セットアップ前に接続や構成条件を確認する。配備の代替ではない。",
+      "read-only",
+      "docs/setup/START.md"
+    ],
+    "setup/initialize_platform.py": [
+      "非公開設定とlandingを初期化する。設定は排他的に新規作成し、失敗時に自身の途中ファイルを破棄する。",
+      "additive",
+      "docs/setup/START.md"
+    ],
+    "setup/configure_openobserve.py": [
+      "OpenObserve用設定を反映する。",
+      "mutating",
+      "docs/monitoring/OBSERVABILITY.md"
+    ],
+    "scripts/cdc_infrastructure.py": [
+      "専用インフラの資産・名前空間を照合し、運用コマンドをまとめる。",
+      "mutating",
+      "docs/testing/CDC-CI.md"
+    ],
+    "scripts/cdc_infrastructure_images.py": [
+      "専用イメージの版と供給網証跡を扱う。",
+      "mutating",
+      "docs/testing/CDC-CI.md"
+    ],
+    "scripts/cdc_infrastructure_local.py": [
+      "ローカル隔離のConnectプローブを管理し、自身で作成した専用コンテナと付属ボリュームを終了時に破棄する。",
+      "destructive-capable",
+      "docs/testing/CDC-CI.md"
+    ],
+    "scripts/cdc_ui_scan.py": [
+      "固定したUI候補イメージの供給網検査を支援する。",
+      "read-only",
+      "docs/testing/CDC-UI.md"
+    ],
+    "scripts/collect_repository_inventory.py": [
+      "tracked fileを静的に集計し、設定値を除外した証跡を出力する。",
+      "additive",
+      "docs/architecture/REPOSITORY-SOFTWARE-CATALOG.md"
+    ],
+    "infra/duckdb-ui/relay.py": [
+      "公式UIの固定済みブラウザー資材をローカル境界で中継する。",
+      "read-only",
+      "docs/testing/DUCKDB-OFFICIAL-UI.md"
+    ],
+    "infra/duckdb-ui/start.py": [
+      "差し替えない公式DuckDB UIと実行境界を用意する。",
+      "mutating",
+      "docs/testing/DUCKDB-OFFICIAL-UI.md"
+    ],
+    "operations/portal/web/portal.js": [
+      "運用サービスへの案内画面をブラウザーで構成する。",
+      "read-only",
+      "docs/operations/TOOLS.md"
+    ],
+    "operations/portal/web/status.js": [
+      "定義済みの疎通表示をブラウザーで更新する。",
+      "read-only",
+      "docs/operations/TOOLS.md"
+    ],
+    "tools/docs/export-docs.py": [
+      "版管理された説明文書から成果物を書き出す。",
+      "additive",
+      "docs/DOCUMENTATION-MANIFEST.md"
+    ],
+    "samples/generate-demo.py": [
+      "デモ専用の合成入力を生成する。",
+      "additive",
+      "samples/README.md"
+    ],
+    "examples/marimo/make_fixture.py": [
+      "Marimo例示で使う合成データを用意する。",
+      "additive",
+      "examples/marimo/README.md"
+    ],
+    "examples/rill/prepare_duckdb.py": [
+      "Rill隔離例示用のDuckDB入力を準備する。",
+      "additive",
+      "examples/rill/README.md"
+    ]
+  },
+  "products": [
+    [
+      "postgresql",
+      "PostgreSQL",
+      "https://www.postgresql.org/",
+      "PostgreSQL License",
+      "docs/reference/REFERENCES.md",
+      [
+        "standard"
+      ],
+      "LakekeeperのメタデータDB。",
+      [
+        "postgres:"
+      ]
+    ],
+    [
+      "lakekeeper",
+      "Lakekeeper",
+      "https://docs.lakekeeper.io/",
+      "Apache-2.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "standard"
+      ],
+      "Iceberg RESTカタログ。移行と稼働を分離。",
+      [
+        "lakekeeper/catalog"
+      ]
+    ],
+    [
+      "seaweedfs",
+      "SeaweedFS",
+      "https://github.com/seaweedfs/seaweedfs",
+      "Apache-2.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "standard"
+      ],
+      "標準のS3互換オブジェクト保存先。",
+      [
+        "chrislusf/seaweedfs"
+      ]
+    ],
+    [
+      "iceberg",
+      "Apache Iceberg／PyIceberg",
+      "https://iceberg.apache.org/",
+      "Apache-2.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "standard"
+      ],
+      "表形式とPython経由のメタデータ・ファイル操作。",
+      []
+    ],
+    [
+      "duckdb",
+      "DuckDB",
+      "https://duckdb.org/",
+      "MIT",
+      "docs/reference/REFERENCES.md",
+      [
+        "standard"
+      ],
+      "内蔵の分析SQL。別置きの公式UIは別資産。",
+      []
+    ],
+    [
+      "python",
+      "Python",
+      "https://www.python.org/",
+      "PSF License",
+      "docs/reference/REFERENCES.md",
+      [
+        "standard",
+        "ci"
+      ],
+      "処理、スクリプト、受入の実行基盤。",
+      [
+        "library/python",
+        "python:"
+      ]
+    ],
+    [
+      "kafka",
+      "Apache Kafka",
+      "https://kafka.apache.org/",
+      "Apache-2.0",
+      "docs/testing/CDC-CI.md",
+      [
+        "cdc",
+        "ci"
+      ],
+      "専用CDCブローカーと隔離試験。",
+      [
+        "apache/kafka",
+        "CDC_INFRA_KAFKA_IMAGE"
+      ]
+    ],
+    [
+      "debezium",
+      "Debezium",
+      "https://debezium.io/",
+      "Apache-2.0",
+      "docs/testing/CDC-CI.md",
+      [
+        "cdc"
+      ],
+      "外部DBの変更取得。専用Connect構成へ固定版を組み込む。",
+      [
+        "debezium",
+        "CDC_INFRA_CONNECT_IMAGE"
+      ]
+    ],
+    [
+      "kafbat",
+      "Kafbat UI",
+      "https://github.com/kafbat/kafka-ui",
+      "Apache-2.0",
+      "docs/testing/CDC-UI.md",
+      [
+        "isolated-poc",
+        "cdc"
+      ],
+      "専用ブローカー向けの隔離閲覧候補。標準外。",
+      [
+        "CDC_UI_IMAGE",
+        "kafbat"
+      ]
+    ],
+    [
+      "prometheus",
+      "Prometheus",
+      "https://prometheus.io/",
+      "Apache-2.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "standard",
+        "monitoring"
+      ],
+      "監視対象の時系列収集。",
+      [
+        "prom/prometheus"
+      ]
+    ],
+    [
+      "grafana",
+      "Grafana OSS",
+      "https://grafana.com/licensing/",
+      "AGPL-3.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "standard",
+        "monitoring"
+      ],
+      "監視ダッシュボード。",
+      [
+        "grafana/grafana"
+      ]
+    ],
+    [
+      "blackbox-exporter",
+      "Blackbox Exporter",
+      "https://github.com/prometheus/blackbox_exporter",
+      "Apache-2.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "standard",
+        "monitoring"
+      ],
+      "疎通試験のExporter。",
+      [
+        "blackbox-exporter"
+      ]
+    ],
+    [
+      "node-exporter",
+      "Node Exporter",
+      "https://github.com/prometheus/node_exporter",
+      "Apache-2.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "monitoring",
+        "operations"
+      ],
+      "任意のホストメトリクス。",
+      [
+        "prom/node-exporter"
+      ]
+    ],
+    [
+      "cadvisor",
+      "cAdvisor",
+      "https://github.com/google/cadvisor",
+      "Apache-2.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "monitoring",
+        "operations"
+      ],
+      "任意のコンテナメトリクス。ホスト境界に注意。",
+      [
+        "google/cadvisor"
+      ]
+    ],
+    [
+      "alertmanager",
+      "Alertmanager",
+      "https://prometheus.io/docs/alerting/latest/alertmanager/",
+      "Apache-2.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "monitoring",
+        "operations"
+      ],
+      "任意の通知配送。",
+      [
+        "prom/alertmanager"
+      ]
+    ],
+    [
+      "nginx",
+      "NGINX",
+      "https://nginx.org/en/",
+      "BSD-2-Clause",
+      "docs/reference/REFERENCES.md",
+      [
+        "standard",
+        "operations"
+      ],
+      "読み取り経路、疎通、UI入口のプロキシ。",
+      [
+        "library/nginx",
+        "nginx:"
+      ]
+    ],
+    [
+      "streamlit",
+      "Streamlit",
+      "https://docs.streamlit.io/",
+      "Apache-2.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "operations"
+      ],
+      "任意の表形式データ閲覧機能。",
+      []
+    ],
+    [
+      "openobserve",
+      "OpenObserve OSS",
+      "https://github.com/openobserve/openobserve",
+      "AGPL-3.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "monitoring",
+        "operations"
+      ],
+      "運用ログ／メトリクスの任意調査。",
+      [
+        "openobserve"
+      ]
+    ],
+    [
+      "influxdb",
+      "InfluxDB 3 Core（隔離インスタンス含む）",
+      "https://docs.influxdata.com/influxdb3/core/",
+      "MIT OR Apache-2.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "operations",
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "運用補助と、標準の永続領域を共有しない時系列比較。",
+      [
+        "influxdb:"
+      ]
+    ],
+    [
+      "influx-explorer",
+      "InfluxDB 3 Explorer",
+      "https://docs.influxdata.com/influxdb3/explorer/",
+      "専用Software License Agreement（配布イメージ同梱）",
+      "docs/reference/REFERENCES.md",
+      [
+        "operations"
+      ],
+      "任意の時系列閲覧。Coreとは別の配布条件。",
+      [
+        "influxdb3-ui"
+      ]
+    ],
+    [
+      "cloudflared",
+      "cloudflared",
+      "https://github.com/cloudflare/cloudflared",
+      "Apache-2.0",
+      "docs/setup/CLOUDFLARE.md",
+      [
+        "operations"
+      ],
+      "外部公開の任意トンネル。外部DNS／認証と区別。",
+      [
+        "cloudflare/cloudflared"
+      ]
+    ],
+    [
+      "risingwave",
+      "RisingWave",
+      "https://risingwave.com/",
+      "Apache-2.0（固定版・同梱条件は確認待ち）",
+      "docs/testing/EVALUATION.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "Kafkaの現在値とIcebergへの反映を比較する。標準CDCの置換ではない。",
+      [
+        "risingwavelabs/risingwave"
+      ]
+    ],
+    [
+      "greptimedb",
+      "GreptimeDB",
+      "https://docs.greptime.com/",
+      "Apache-2.0（固定版・同梱条件は確認待ち）",
+      "docs/testing/EVALUATION.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "InfluxDBと対応する時系列の保存・SQL比較。",
+      [
+        "greptime/greptimedb"
+      ]
+    ],
+    [
+      "sail",
+      "Sail",
+      "https://github.com/lakehq/sail",
+      "Apache-2.0（固定版・同梱条件は確認待ち）",
+      "docs/testing/EVALUATION.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "Spark Connect互換SQLを合成データで測る。",
+      []
+    ],
+    [
+      "datafusion",
+      "Apache DataFusion",
+      "https://datafusion.apache.org/",
+      "Apache-2.0",
+      "docs/testing/EVALUATION.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "DuckDBと業務SQL・Parquetを比較する。",
+      []
+    ],
+    [
+      "ballista",
+      "Apache DataFusion Ballista",
+      "https://datafusion.apache.org/ballista/",
+      "Apache-2.0",
+      "docs/testing/EVALUATION.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "隔離したSchedulerとExecutorによる分散SQL。",
+      [
+        "datafusion-ballista"
+      ]
+    ],
+    [
+      "comet",
+      "Apache DataFusion Comet",
+      "https://datafusion.apache.org/comet/",
+      "Apache-2.0",
+      "docs/testing/EVALUATION.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "Spark実行プランとComet演算子を比較。",
+      []
+    ],
+    [
+      "redpanda",
+      "Redpanda Community",
+      "https://docs.redpanda.com/streaming/current/get-started/licensing/overview/",
+      "専用Community Edition License（26.3.1、OSSとは区別）",
+      "docs/reference/REFERENCES.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "Kafka互換の隔離比較ブローカー。権利条件からOSSの一括分類対象外。",
+      [
+        "redpandadata/redpanda"
+      ]
+    ],
+    [
+      "rustfs",
+      "RustFS",
+      "https://docs.rustfs.com/",
+      "Apache-2.0",
+      "docs/testing/EVALUATION.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "S3互換の保存先をSeaweedFSと隔離比較。",
+      [
+        "rustfs/rustfs"
+      ]
+    ],
+    [
+      "duckdb-ui",
+      "公式 DuckDB UI",
+      "https://duckdb.org/docs/stable/core_extensions/ui",
+      "UI資材の同梱ライセンス確認先は隔離PoC文書",
+      "docs/testing/DUCKDB-OFFICIAL-UI.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "公開済みデータへの読み取り専用の公式UI。",
+      []
+    ],
+    [
+      "mosquitto",
+      "Eclipse Mosquitto",
+      "https://mosquitto.org/",
+      "EPL-2.0 OR EDL-1.0",
+      "docs/operations/TELEMETRY.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "合成MQTTの取込口。",
+      [
+        "eclipse-mosquitto"
+      ]
+    ],
+    [
+      "telegraf",
+      "Telegraf",
+      "https://docs.influxdata.com/telegraf/",
+      "MIT",
+      "docs/operations/TELEMETRY.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "合成設備プロトコルの収集。",
+      [
+        "telegraf:"
+      ]
+    ],
+    [
+      "vector",
+      "Vector",
+      "https://vector.dev/",
+      "MPL-2.0",
+      "docs/operations/TELEMETRY.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "合成信号の変換・転送・一時バッファ。",
+      [
+        "timberio/vector"
+      ]
+    ],
+    [
+      "nisshi",
+      "Nisshi",
+      "https://docs.nisshi.io/",
+      "Apache-2.0",
+      "docs/reference/REFERENCES.md",
+      [
+        "comparative-evaluation",
+        "isolated-poc"
+      ],
+      "隔離テレメトリのKafka互換比較。標準外。",
+      [
+        "solace-nisshi",
+        "nisshi"
+      ]
+    ],
+    [
+      "marimo",
+      "marimo",
+      "https://docs.marimo.io/",
+      "Apache-2.0",
+      "examples/marimo/README.md",
+      [
+        "isolated-poc"
+      ],
+      "読み取り対象を限定したノートブック例示。",
+      [
+        "marimo-team/marimo"
+      ]
+    ],
+    [
+      "rill",
+      "Rill",
+      "https://docs.rilldata.com/",
+      "Apache-2.0",
+      "examples/rill/README.md",
+      [
+        "isolated-poc"
+      ],
+      "合成Goldのダッシュボード例示。",
+      [
+        "rilldata/rill"
+      ]
+    ],
+    [
+      "sql-server",
+      "Microsoft SQL Server",
+      "https://learn.microsoft.com/sql/",
+      "Microsoft配布条件。OSSとは別。",
+      "docs/setup/SOURCES.md",
+      [
+        "cdc",
+        "isolated-poc"
+      ],
+      "対応する変更データと隔離受入の取得元。",
+      [
+        "mssql/server"
+      ]
+    ],
+    [
+      "sqlite",
+      "SQLite",
+      "https://sqlite.org/",
+      "パブリックドメイン（上流）",
+      "docs/setup/SOURCES.md",
+      [
+        "operations",
+        "ci"
+      ],
+      "導入時のファイル型取込と隔離試験の入力。",
+      []
+    ],
+    [
+      "uv",
+      "uv",
+      "https://docs.astral.sh/uv/",
+      "MIT OR Apache-2.0",
+      "docs/testing/CI.md",
+      [
+        "ci"
+      ],
+      "固定依存の環境構築。",
+      []
+    ],
+    [
+      "trivy",
+      "Trivy",
+      "https://trivy.dev/",
+      "Apache-2.0",
+      "docs/testing/CI.md",
+      [
+        "ci"
+      ],
+      "コンテナ・依存の脆弱性検査。",
+      []
+    ],
+    [
+      "gitleaks",
+      "Gitleaks",
+      "https://gitleaks.io/",
+      "MIT",
+      "docs/testing/CI.md",
+      [
+        "ci"
+      ],
+      "リポジトリ差分の機微情報検査。",
+      []
+    ]
+  ],
+  "comparisons": {
+    "risingwave": [
+      "Kafka更新から現在値・Iceberg V2に反映できるか",
+      "標準CDC、標準Icebergリーダー",
+      "標準なし、隔離broker、Iceberg試験は専用カタログと保存先",
+      "現在値試験でP1のrevision 20、cycle 14.25。更新・削除は別試験。",
+      "Icebergの更新と復旧を同じ出力契約で再評価する"
+    ],
+    "greptimedb": [
+      "設備系列の書込・SQL・保持を比較",
+      "InfluxDB 3 Core",
+      "標準／CDCなし。時系列の評価とは別にテレメトリが接続候補として参照",
+      "合成3点で平均23.5・最新24.5。保持・復旧は別の試験記録。",
+      "保持、再送、復元と負荷を同条件で比較する"
+    ],
+    "sail": [
+      "Spark Connect SQLの意味と運用を照合",
+      "DataFusion、PySpark",
+      "標準／CDCなし。Spark Connectと合成Parquetのみ",
+      "P1の14.25を採用し、削除行と型不正を区別する試験。",
+      "同じCPU・起動条件で再計測し、SQL互換性も確認する"
+    ],
+    "datafusion": [
+      "業務SQL・Parquetを同じ成果で比較",
+      "DuckDB、Sail",
+      "標準／CDCなし。合成Parquet",
+      "合成件数3・平均23.5、別の業務20表照合記録あり。",
+      "同じ型付きSilverと隔離出力で性能・計算一致を再試験する"
+    ],
+    "ballista": [
+      "SQLをSchedulerからExecutorへ分散できるか",
+      "単一プロセスのDataFusion・DuckDB",
+      "標準／CDCなし。隔離Scheduler・Executor",
+      "合計10を返す単一プロジェクト合成試験。",
+      "複数ホスト、途中停止、再作成、分散コストを確認する"
+    ],
+    "comet": [
+      "既存SparkでSIMD系演算子を利用できるか",
+      "Sparkの標準実行",
+      "標準／CDCなし。隔離Spark、JVM、固定JAR",
+      "合成Parquet合計5,050とComet演算子を確認した記録。",
+      "業務SQLとSpark／JVMの版を固定して計画・結果・故障を検証する"
+    ],
+    "redpanda": [
+      "Kafka互換の合成ブローカーを評価",
+      "Apache Kafka、Nisshi",
+      "標準／CDCへ接続しない。評価専用トピック・専用ネットワーク",
+      "ストリームとテレメトリ比較記録あり。配布条件はKafkaと異なる。",
+      "互換性、復旧、費用・組織配布条件を再評価する"
+    ],
+    "rustfs": [
+      "S3原本とIcebergの互換性・復旧を照合",
+      "SeaweedFS",
+      "同名の標準既存ボリュームを共有しない独立Compose合成プロジェクト",
+      "2 GiBの原本照合とワーカー中断試験の記録。書き込み性能の一般保証ではない。",
+      "復元・中断および同一バージョンで原本・メタデータを照合する"
+    ],
+    "duckdb-ui": [
+      "公開したデータのみ公式ブラウザーで読めるか",
+      "標準読み取りAPI、別の閲覧UI候補",
+      "隔離専用。標準／CDCへの権限共有なし。合成カタログと公開済みスナップショット",
+      "公式UIのSQL・EXPLAIN・Notebook復元、入口境界の合成受入記録。",
+      "権限と配備先ネットワーク、任意のLAN公開、チャート要件を別に確認する"
+    ],
+    "influxdb": [
+      "独立した時系列の書込、保持、検索を比較",
+      "GreptimeDB",
+      "隔離InfluxDBは標準／CDCとは別のボリューム。運用ツール版とも区分",
+      "時系列比較記録あり。保持・復旧はデータサイズや配備先に依存。",
+      "連続書込・別ボリューム復元、共有しないことを確認する"
+    ],
+    "mosquitto": [
+      "標準を使わない合成MQTT受入",
+      "直接ファイル／時系列投入",
+      "隔離テレメトリ。実設備・標準CDCに接続しない",
+      "合成イベントの連続送信・停止復帰記録あり。",
+      "読取ACLと停止復帰を独立ゾーンで再検証する"
+    ],
+    "telegraf": [
+      "MQTT、OPC UA、Modbusの合成収集",
+      "標準のデータ取込、個別アダプター",
+      "標準／CDCなし。隔離MQTT・設備シミュレーター",
+      "署名・暗号化、読み取り、変換、欠測を個別に確認する手順あり。",
+      "対象計測器の読取専用権限と欠測を合成で確認する"
+    ],
+    "vector": [
+      "合成入力を変換し一時バッファから転送する",
+      "別の収集・転送方式",
+      "隔離ネットワーク。標準／CDCへ送信しない",
+      "再送・欠測と長期保存の責務分離を記録。",
+      "バッファ満杯、再送、復旧時の順序と保存境界を照合する"
+    ],
+    "nisshi": [
+      "Kafka互換の設備イベント転送を比較",
+      "Redpanda、Kafka",
+      "標準／CDCなし。隔離テレメトリの代替broker",
+      "代替の隔離バッファ構成を記録。採用は未確定。",
+      "再起動、互換性、永続状態を比較する"
+    ]
+  },
+  "product_links": {
+    "postgresql": [
+      "compose.yaml",
+      "infra/postgresql/gosu-rebuild.Dockerfile"
+    ],
+    "kafka": [
+      "compose.cdc.infrastructure.yaml",
+      "infra/cdc-infrastructure/kafka.Dockerfile"
+    ],
+    "debezium": [
+      "compose.cdc.infrastructure.yaml",
+      "infra/cdc-infrastructure/connect.Dockerfile"
+    ],
+    "duckdb": [
+      "native/requirements.lock",
+      "native/engine.py"
+    ],
+    "iceberg": [
+      "native/requirements.lock",
+      "native/catalog_schema.py"
+    ],
+    "sail": [
+      "tests/compose/compose.evaluation.yaml",
+      "evaluation/sail.Dockerfile",
+      "evaluation/sail.lock"
+    ],
+    "datafusion": [
+      "evaluation/compute.lock",
+      "evaluation/business_parity.py",
+      "evaluation/typed_gold_benchmark.py"
+    ],
+    "ballista": [
+      "tests/compose/compose.evaluation.yaml",
+      "evaluation/ballista.lock",
+      "evaluation/ballista.Dockerfile"
+    ],
+    "comet": [
+      "tests/compose/compose.evaluation.yaml",
+      "evaluation/comet.Dockerfile",
+      "evaluation/comet_smoke.py"
+    ],
+    "duckdb-ui": [
+      "tests/compose/compose.duckdb-ui.yaml",
+      "infra/duckdb-ui/Dockerfile",
+      "infra/duckdb-ui/relay.py"
+    ],
+    "rustfs": [
+      "tests/compose/compose.storage.rustfs.yaml"
+    ],
+    "influxdb": [
+      "deploy/operations/compose.influx.local.yaml",
+      "deploy/operations/compose.tools.yaml",
+      "infra/influx/Dockerfile"
+    ],
+    "alertmanager": [
+      "deploy/monitoring/compose.alerting.yaml",
+      "monitoring/core/alertmanager.yml"
+    ],
+    "blackbox-exporter": [
+      "compose.yaml",
+      "monitoring/core/blackbox.yml"
+    ],
+    "openobserve": [
+      "deploy/operations/compose.tools.yaml",
+      "infra/openobserve/Dockerfile"
+    ],
+    "nisshi": [
+      "tests/compose/compose.telemetry.nisshi.yaml"
+    ],
+    "telegraf": [
+      "tests/compose/compose.telemetry.yaml",
+      "evaluation/telemetry/telegraf.toml"
+    ],
+    "vector": [
+      "tests/compose/compose.telemetry.yaml",
+      "evaluation/telemetry/vector.toml"
+    ],
+    "mosquitto": [
+      "tests/compose/compose.telemetry.yaml",
+      "evaluation/telemetry/mosquitto.conf"
+    ]
+  },
+  "eval_resources": {
+    "risingwave": [
+      [
+        "risingwave",
+        "broker（評価側）"
+      ],
+      [
+        "loopback 18602の既定値"
+      ]
+    ],
+    "greptimedb": [
+      [
+        "greptime"
+      ],
+      [
+        "loopback 18603の既定値"
+      ]
+    ],
+    "sail": [
+      [],
+      [
+        "loopback 18601の既定値"
+      ]
+    ],
+    "ballista": [
+      [],
+      []
+    ],
+    "comet": [
+      [],
+      []
+    ],
+    "redpanda": [
+      [
+        "broker（評価側）"
+      ],
+      []
+    ],
+    "rustfs": [
+      [
+        "rustfs-data（隔離）"
+      ],
+      []
+    ],
+    "duckdb-ui": [
+      [
+        "notebook-state（隔離）"
+      ],
+      [
+        "loopback 18514の既定値"
+      ]
+    ],
+    "influxdb": [
+      [
+        "influx-local-data（隔離）"
+      ],
+      []
+    ]
+  },
+  "version_notes": {
+    "postgresql": "標準Compose PostgreSQL 18.7-alpine3.24。隔離試験の別版とは区別。",
+    "lakekeeper": "標準Compose Lakekeeper 0.15.1。",
+    "seaweedfs": "標準Compose SeaweedFS 4.55。",
+    "iceberg": "ネイティブ実行ロックでPyIceberg 0.12.0。",
+    "duckdb": "ネイティブ実行ロックのDuckDB 2.0.1。",
+    "kafka": "専用コンテナビルドのKafkaベース 4.3.2。",
+    "debezium": "専用コンテナビルドのConnectベース 3.7.1.Final。",
+    "influxdb": "コンテナビルドのInfluxDB 3.12.3 Core。",
+    "duckdb-ui": "隔離Dockerfileの公式DuckDB CLI 2.0.1。",
+    "rustfs": "現在の隔離Compose 1.0.7。過去の2GiB比較記録は1.0.6。"
+  },
+  "service_products": {
+    "sail": "sail",
+    "comet": "comet",
+    "influxdb3": "influxdb",
+    "influxdb-local": "influxdb",
+    "blackbox": "blackbox-exporter",
+    "alertmanager": "alertmanager",
+    "openobserve": "openobserve",
+    "grafana": "grafana",
+    "prometheus": "prometheus",
+    "engine": "duckdb-ui",
+    "catalog": "lakekeeper",
+    "catalog-migrate": "lakekeeper"
+  },
+  "generated": [
+    "docs/DOCUMENTATION-MANIFEST.md",
+    "docs/documentation-manifest.json",
+    "evaluation/parquet_benchmark_reference.json",
+    "native/openapi.json"
+  ],
+  "legacy": [
+    "infra/cdc-infrastructure/config/examples/cdc-legacy-demo-map.json"
+  ],
+  "derived": [
+    "docs/native/images/iceberg-LICENSE.txt",
+    "docs/native/images/iceberg-NOTICE.txt"
+  ],
+  "provenance": "参考文書と公開構成から記録した初期候補。人手承認済みの値ではない。",
+  "compose_app_refs": {
+    "cdc-infrastructure-connect": [
+      "file:infra/cdc-infrastructure/connect.Dockerfile",
+      "product:debezium"
+    ],
+    "health-relay": [
+      "file:native/network/health-relay.conf",
+      "file:native/Dockerfile.configured"
+    ],
+    "lakehouse": [
+      "file:native/api.py",
+      "file:native/Dockerfile"
+    ],
+    "read-api": [
+      "file:native/network/read-api.conf",
+      "file:native/Dockerfile.configured"
+    ],
+    "edge-gold": [
+      "file:native/edge/gateway.py",
+      "file:native/edge/Dockerfile"
+    ],
+    "data-browser": [
+      "file:native/gui/app.py",
+      "file:native/gui/Dockerfile",
+      "product:streamlit"
+    ],
+    "ops-proxy": [
+      "file:native/gui/nginx.conf",
+      "file:native/Dockerfile.configured",
+      "product:nginx"
+    ],
+    "poc/compose.diagnostics.yaml#ops-proxy": [
+      "file:poc/diagnostic-servers.conf",
+      "file:native/Dockerfile.configured",
+      "product:nginx"
+    ],
+    "tools-portal": [
+      "file:operations/portal/web/index.html",
+      "file:operations/portal/nginx.conf"
+    ],
+    "native-cdc": [
+      "file:native/cdc.py",
+      "file:native/Dockerfile"
+    ],
+    "asset-relay": [
+      "file:infra/duckdb-ui/relay.py",
+      "file:infra/duckdb-ui/Dockerfile"
+    ],
+    "ballista-check": [
+      "file:evaluation/ballista_check.py",
+      "file:evaluation/ballista.Dockerfile"
+    ],
+    "tests/integration/iceberg/compose.yaml#reader": [
+      "file:tests/integration/iceberg/readback.py",
+      "file:tests/integration/iceberg/reader.Dockerfile"
+    ],
+    "tests/integration/modbus/compose.yaml#simulator": [
+      "file:tests/integration/modbus/simulator.py",
+      "file:tests/integration/modbus/simulator.Dockerfile"
+    ],
+    "tests/integration/modbus/rtu/compose.yaml#fixture": [
+      "file:tests/integration/modbus/rtu/rtu_fixture.py",
+      "file:tests/integration/modbus/rtu/rtu.Dockerfile"
+    ],
+    "tests/integration/native/compose.cdc-continuity.yaml#test-broker": [
+      "file:tests/integration/native/compose.broker.yaml",
+      "product:redpanda"
+    ],
+    "opcua-simulator": [
+      "file:evaluation/telemetry/opcua_simulator.py",
+      "file:evaluation/telemetry/opcua.Dockerfile"
+    ]
+  }
+}
