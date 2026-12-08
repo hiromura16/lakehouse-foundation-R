@@ -357,6 +357,30 @@ def _probe_hba(
         raise ControlError("CONTROL_DIAGNOSTICS_PROBE_REQUIRED")
 
 
+def _login_windows(conn: Any, roles: tuple[str, ...]) -> dict[str, tuple]:
+    # サーバー時計を使い、もとの有効期限を延ばさずに短い試験窓を作る。
+    rows = conn.execute(
+        "SELECT rolname,coalesce(rolvaliduntil::text,'infinity'),"
+        "least(rolvaliduntil,clock_timestamp()+interval '90 seconds')::text "
+        "FROM pg_catalog.pg_authid WHERE rolname=ANY(%s) AND NOT rolcanlogin",
+        (list(roles),),
+    ).fetchall()
+    if {row[0] for row in rows} != set(roles):
+        raise ControlError("CONTROL_LOGIN_ROLE_NOT_READY")
+    return {row[0]: (row[1], row[2]) for row in rows}
+
+
+def _set_role_login(conn: Any, role: str, login: bool, expires: str) -> None:
+    from psycopg import sql
+
+    mode = sql.SQL("LOGIN") if login else sql.SQL("NOLOGIN")
+    conn.execute(
+        sql.SQL("ALTER ROLE {} {} VALID UNTIL {}").format(
+            sql.Identifier(role), mode, sql.Literal(expires)
+        )
+    )
+
+
 def activate_logins(
     conn: Any,
     names: ControlNames,
@@ -424,12 +448,12 @@ def activate_logins(
     verify_hba(conn, names)
     if stamp != _reload_stamp(conn):
         raise ControlError("CONTROL_HBA_RELOADED_DURING_PROBE")
-    activated = False
+    windows = _login_windows(conn, enabled)
     try:
+        # COMMITの応答前に割り込まれてもNOLOGINへの復帰を試みる。
         with conn.transaction():
             for role in enabled:
-                conn.execute(f"ALTER ROLE {quote(role)} LOGIN")
-        activated = True
+                _set_role_login(conn, role, True, windows[role][1])
         for role in enabled:
             password = role_passwords[role]
             _probe_accept(
@@ -480,11 +504,25 @@ def activate_logins(
         verify_hba(conn, names)
         if stamp != _reload_stamp(conn):
             raise ControlError("CONTROL_HBA_RELOADED_DURING_PROBE")
-    except Exception:
-        if activated:
+        with conn.transaction():
+            for role in enabled:
+                original, staged = windows[role]
+                if conn.execute(
+                    "SELECT clock_timestamp()<%s::timestamptz", (staged,)
+                ).fetchone() != (True,):
+                    raise ControlError("CONTROL_HBA_PROBE_WINDOW_EXPIRED")
+                _set_role_login(conn, role, True, original)
+    except BaseException as exc:
+        try:
             with conn.transaction():
                 for role in enabled:
-                    conn.execute(f"ALTER ROLE {quote(role)} NOLOGIN")
+                    _set_role_login(conn, role, False, windows[role][0])
+        except BaseException:
+            raise ControlError("CONTROL_HBA_ROLLBACK_UNVERIFIED") from None
+        if not isinstance(exc, Exception):
+            raise
+        if isinstance(exc, ControlError):
+            raise
         raise ControlError("CONTROL_HBA_ACTIVE_UNVERIFIED") from None
 
 
@@ -678,6 +716,9 @@ def main() -> int:
                 apply_migration(conn, names)
         print("CDC制御DBの処理が完了しました。")
         return 0
+    except KeyboardInterrupt:
+        print("CONTROL_ADMIN_INTERRUPTED")
+        return 130
     except ControlError as exc:
         print(exc.code)
         return 1

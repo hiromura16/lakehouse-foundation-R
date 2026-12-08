@@ -7,7 +7,7 @@
 1. 既存の `catalog-db` を使用します。既存のLakekeeper DB・ロール・network・PGDATAは変更しません。専用の内部ネットワークと、下記のCDCロール限定接続規則を環境側に設定します。DBの公開ポートは作りません。CDC runtimeが同じ権限を自己発行する経路はありません。
 2. 明示の管理者作業で `python -m infra.cdc_control.admin render-hba` を使用し、現在のHBA規則の前に限定規則を追加する計画を作ります。既存規則は順序を含めて維持し、既存構成を保全してから承認済みのPostgreSQL設定経路で適用します。現在のファイルを確認できないときは先に進めません。
 3. 管理ターミナルで `bootstrap` を実行すると、専用DB・3ロールを作ります。ロールは初期状態でNOLOGINです。HBA構文だけでは再読込み・負の接続結果を証明できません。設定の再読込みを確認し、承認済みの暗号化経路でSCRAMのパスワードを設定します。専用の一時プローブロールも通常はNOLOGINです。HBAの変更作業中は他の管理者による同時変更を止め、検証前にConsumerへ資格情報を渡しません。
-4. `activate-logins` は3ロールをNOLOGINに保ったまま、非権限の一時プローブで対象DBへの正しいSCRAM認証・誤パスワードの拒否・他の全接続可能DBへのHBA拒否を確かめます。稼働中HBAの証明後に専用ロールを開放して実接続を照合し、不一致があれば再びNOLOGINに戻します。既存Lakekeeperロールの通常接続は別の受入で確認します。`migrate` をCDCのmigratorで実行します。管理者パスワードはConsumerやpgAdminへ渡しません。
+4. `activate-logins` は3ロールをNOLOGINに保ったまま、非権限の一時プローブで対象DBへの正しいSCRAM認証・誤パスワードの拒否・他の全接続可能DBへのHBA拒否を確かめます。稼働中HBAの証明後に専用ロールを開放して実接続を照合し、不一致があれば再びNOLOGINに戻します。既存Lakekeeperロールの通常接続は別の受入で確認します。 開放直後の実接続検査はサーバー時計で最大90秒（元の期限より延長しない）です。すべての検査が通ってから元の期限に戻します。端末割り込みでは再ロックし、強制終了や管理接続喪失で復帰を確認できない場合は、利用者に資格情報を渡さずNOLOGINを管理側で確認します。認証済みセッションの切断機構ではないため、検査完了まで利用クライアントを接続しません。`migrate` をCDCのmigratorで実行します。管理者パスワードはConsumerやpgAdminへ渡しません。
 5. 専用の移行ロールでschemaを作り、通常ConsumerにはDML、pgAdminにはreaderの読取りだけを付与します。Consumer用秘密はGit外の所有者限定ファイルを読み取り専用でマウントします。PostgreSQLの非TLSモードは `catalog-db` の専用Docker内部ネットワークに限定し、それ以外はCAを用いた `verify-full` が必要です。
 
 構成名はCLIの `--database`、`--migrator`、`--app`、`--reader` で同じ組を指定します。接続には `--host`、`--sslmode`、TLS時の `--sslrootcert`、管理時の `--maintenance-role` を使います。PGDATA初回初期化フックには依存しません。DB作成直後に中断し、所有と由来の刻印を両方確認できない同名DBが残った場合、CLIは取り込まず停止します。

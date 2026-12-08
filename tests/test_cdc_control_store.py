@@ -208,6 +208,49 @@ class AdminTests(unittest.TestCase):
         self.assertFalse(any(stmt.endswith(" LOGIN") for stmt in issued))
         self.assertIn("NOLOGIN PASSWORD NULL", issued[-1])
 
+    def test_interrupted_live_role_probe_restores_nologin(self):
+        """開放後のCtrl-Cでも3ロールの再ロックと期限の復元を行う。"""
+        names = ControlNames()
+        conn = MagicMock()
+        conn.autocommit = True
+        conn.execute.return_value.fetchall.return_value = [
+            ("lakekeeper",),
+            ("postgres",),
+        ]
+        windows = {
+            r: ("infinity", "synthetic-test-window") for r in names.roles
+        }
+        with (
+            patch.object(admin, "verify_hba"),
+            patch.object(admin, "_reload_stamp", return_value=1),
+            patch.object(admin, "_server", return_value=("123", 1)),
+            patch.object(
+                admin,
+                "_owned_role_status",
+                return_value=(True, False),
+            ),
+            patch.object(admin, "_prepare_probe"),
+            patch.object(admin, "_probe_hba"),
+            patch.object(admin, "_login_windows", return_value=windows),
+            patch.object(admin, "_set_role_login") as set_role,
+            patch.object(
+                admin, "_probe_accept", side_effect=KeyboardInterrupt
+            ),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            admin.activate_logins(
+                conn,
+                names,
+                probe_connection=MagicMock(),
+                role_passwords={r: "synthetic" for r in names.roles},
+            )
+        calls = [c.args[1:] for c in set_role.call_args_list]
+        self.assertEqual(
+            calls,
+            [(r, True, "synthetic-test-window") for r in names.roles]
+            + [(r, False, "infinity") for r in names.roles],
+        )
+
 
 class StoreTests(unittest.TestCase):
     """フェンスと外部確定証跡が不足した更新を止める。"""
