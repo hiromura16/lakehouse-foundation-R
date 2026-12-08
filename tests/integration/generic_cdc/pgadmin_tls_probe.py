@@ -11,6 +11,8 @@ _CERT = Path("/certs/server.cert")
 _PEER = "cdc-control-pgadmin"
 _PORT = 8443
 _PIN_NAME = "127.0.0.1"
+_LISTENER_WAIT = 60
+_SOCKET_TIMEOUT = 3
 
 
 class ProbeFailed(RuntimeError):
@@ -59,8 +61,13 @@ def prove(address: str, ctx, expected: bytes, *, deadline: float) -> int:
     """最初のTCP拒否だけを待ち、TLS拒否や検証失敗はその場で停止。"""
     refused = 0
     while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ProbeFailed("TCP_LISTENER_NOT_READY", refused)
         try:
-            sock = socket.create_connection((address, _PORT), timeout=3)
+            sock = socket.create_connection(
+                (address, _PORT), timeout=min(_SOCKET_TIMEOUT, remaining)
+            )
         except ConnectionRefusedError:
             refused += 1
             remaining = deadline - time.monotonic()
@@ -73,6 +80,7 @@ def prove(address: str, ctx, expected: bytes, *, deadline: float) -> int:
         break
     with sock:
         try:
+            sock.settimeout(_SOCKET_TIMEOUT)
             with ctx.wrap_socket(sock, server_hostname=_PIN_NAME) as tls:
                 actual = tls.getpeercert(binary_form=True)
         except ssl.SSLCertVerificationError:
@@ -97,7 +105,10 @@ def main() -> int:
     try:
         ctx, expected = tls_pin(_CERT)
         refused = prove(
-            destination(), ctx, expected, deadline=time.monotonic() + 30
+            destination(),
+            ctx,
+            expected,
+            deadline=time.monotonic() + _LISTENER_WAIT,
         )
     except ProbeFailed as error:
         print(f"GENERIC_CDC_PGADMIN_INTERNAL_TLS={error}", file=sys.stderr)
