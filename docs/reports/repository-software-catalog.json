@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_commit": "2289d7fec11ebf314830a16d5c0665b9239a86fe",
+  "source_commit": "091232ea8104ef135f1f244e4a3fdb90d0065943",
   "dirty": false,
   "review_status": "needs-review",
   "summary": {
@@ -132,8 +132,8 @@
       "self-repository-url": 98,
       "sensitive-path-omitted": 4,
       "sensitive-url-path": 26,
-      "url-fragment": 46,
-      "url-query": 7
+      "url-fragment": 45,
+      "url-query": 6
     }
   },
   "coverage_gaps": [],

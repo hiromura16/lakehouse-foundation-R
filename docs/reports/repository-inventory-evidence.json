@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "source_commit": "2289d7fec11ebf314830a16d5c0665b9239a86fe",
+  "source_commit": "091232ea8104ef135f1f244e4a3fdb90d0065943",
   "dirty": false,
   "repository": {
-    "head": "2289d7fec11ebf314830a16d5c0665b9239a86fe",
+    "head": "091232ea8104ef135f1f244e4a3fdb90d0065943",
     "dirty": false
   },
   "collection_policy": {
@@ -25,8 +25,8 @@
     "self-repository-url": 98,
     "sensitive-path-omitted": 4,
     "sensitive-url-path": 26,
-    "url-fragment": 46,
-    "url-query": 7
+    "url-fragment": 45,
+    "url-query": 6
   },
   "summary": {
     "tracked_files": 562,
@@ -9666,9 +9666,9 @@
       "auto_asset_kind": "first-party-application",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 38426,
+      "bytes": 38450,
       "content_status": "parsed",
-      "line_count": 1106,
+      "line_count": 1109,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -15957,9 +15957,9 @@
         "acceptance"
       ],
       "review_status": "auto-collected",
-      "bytes": 7327,
+      "bytes": 7338,
       "content_status": "parsed",
-      "line_count": 225,
+      "line_count": 226,
       "public_url_candidates": [
         "https://docs.python.org"
       ],
