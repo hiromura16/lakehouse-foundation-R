@@ -656,6 +656,9 @@ phase="pgadmin-compose-start"
 "${diagnostics[@]}" up -d --wait --wait-timeout 120 catalog-db cdc-control-pgadmin     > "$stage/pgadmin-start.log" 2>&1
 phase="pgadmin-network-roles"
 "${diagnostics[@]}" run --rm -T --no-deps generic-pgadmin-probe     - "$CDC_PGADMIN_SUBNET" < "$suite/pgadmin_db_probe.py"
+phase="pgadmin-internal-tls"
+# pgAdminのコンテナーrunningとは別に、GunicornのTLS準備を内部IPv4で確認。
+timeout 45 "${diagnostics[@]}" exec -T cdc-control-pgadmin /venv/bin/python3 -     < "$suite/pgadmin_tls_probe.py"
 phase="pgadmin-private-route"
 # 実製品と同じ専用TLS中継を使う。Composeからのホストport公開はない。
 python3 "$root/scripts/cdc_pgadmin_loopback.py" --project "$project" \

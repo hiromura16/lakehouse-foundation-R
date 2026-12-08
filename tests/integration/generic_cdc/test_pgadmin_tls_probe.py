@@ -1,0 +1,64 @@
+"""内部TLS探針はTCP拒否以外を再試行せず、TLSピンを確認する。"""
+
+import ssl
+import unittest
+from unittest.mock import MagicMock, patch
+
+from pgadmin_tls_probe import ProbeFailed, prove
+
+
+class PgAdminTlsProbeTest(unittest.TestCase):
+    def test_only_tcp_refusal_is_retried_and_pinned(self):
+        context = MagicMock()
+        tls = context.wrap_socket.return_value.__enter__.return_value
+        tls.getpeercert.return_value = b"pinned"
+        with (
+            patch("pgadmin_tls_probe.time.monotonic", return_value=10),
+            patch("pgadmin_tls_probe.time.sleep") as sleep,
+            patch(
+                "pgadmin_tls_probe.socket.create_connection",
+                side_effect=[ConnectionRefusedError(), MagicMock()],
+            ) as tcp,
+        ):
+            prove("private-test-peer", context, b"pinned", deadline=20)
+        self.assertEqual(tcp.call_count, 2)
+        sleep.assert_called_once()
+        self.assertEqual(
+            context.wrap_socket.call_args.kwargs["server_hostname"],
+            "127.0.0.1",
+        )
+
+    def test_other_network_and_tls_errors_are_terminal(self):
+        for error, code in (
+            (TimeoutError("private-path"), "INTERNAL_TCP_FAILED"),
+            (ConnectionRefusedError(), "TCP_LISTENER_NOT_READY"),
+        ):
+            with (
+                self.subTest(code=code),
+                patch("pgadmin_tls_probe.time.monotonic", return_value=10),
+                patch(
+                    "pgadmin_tls_probe.socket.create_connection",
+                    side_effect=error,
+                ) as tcp,
+                self.assertRaisesRegex(ProbeFailed, "^" + code + "$"),
+            ):
+                prove("private-test-peer", MagicMock(), b"pinned", deadline=10)
+            self.assertEqual(tcp.call_count, 1)
+        context = MagicMock()
+        context.wrap_socket.side_effect = ssl.SSLCertVerificationError()
+        with (
+            patch("pgadmin_tls_probe.socket.create_connection") as tcp,
+            self.assertRaisesRegex(ProbeFailed, "^CERT_IDENTITY_UNVERIFIED$"),
+        ):
+            prove("private-test-peer", context, b"pinned", deadline=20)
+        self.assertEqual(tcp.call_count, 1)
+
+    def test_other_leaf_is_rejected_even_after_tls_handshake(self):
+        context = MagicMock()
+        tls = context.wrap_socket.return_value.__enter__.return_value
+        tls.getpeercert.return_value = b"wrong"
+        with (
+            patch("pgadmin_tls_probe.socket.create_connection"),
+            self.assertRaisesRegex(ProbeFailed, "^CERT_IDENTITY_UNVERIFIED$"),
+        ):
+            prove("private-test-peer", context, b"pinned", deadline=20)
