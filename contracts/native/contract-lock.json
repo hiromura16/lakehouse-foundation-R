@@ -21,7 +21,7 @@
     "scripts/cdc_infrastructure.py": "fbdcbb4d7e6c484be911cbf2281a14a12f79ce111c937de88211a842b34da751",
     "native/cdc.py": "eed7a2138606ab5eb578118f4487a8bd6953bf93e6cb126cd1676613b1ddfbaa",
     "infra/cdc/generic_contract.py": "d86a2333fb3d91866a94873f94901e93ebe5a3187490bde90d52e9602c2fcea4",
-    "infra/cdc/generic_kafka.py": "c8a5e4f0a0d6d05dbc57d1bd7070db89042f2b76600b0277739a55a57818d5d1",
+    "infra/cdc/generic_kafka.py": "75a3fd3f0bd35de7d2876fb8bd2c3e12d6a69c5208a43dc0d96cde41de9dfd68",
     "infra/cdc/generic_storage.py": "08161d637a124a430a3251a50543c745f245c992b93da136c831387e97543372",
     "infra/cdc/generic_runtime.py": "80bf1aa2f7eecc6f3186d255c19ea17220bfd0522cba02b40f0455e9b0b6aae7",
     "infra/cdc/generic_replay.py": "2b6872fac35074b022d45028a80c57832e2111d437ed7d1799e1f8cdeee5dccb",
