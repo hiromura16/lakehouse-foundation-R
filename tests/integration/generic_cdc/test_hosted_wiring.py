@@ -120,6 +120,22 @@ class HostedWiringTest(unittest.TestCase):
             browser.index('secret("control-reader.password")'),
         )
 
+    def test_pgadmin_reader_tree_and_distinct_sql_permissions(self):
+        suite = ROOT / "tests/integration/generic_cdc"
+        browser = (suite / "pgadmin_browser.mjs").read_text()
+        self.assertIn("#id-object-explorer", browser)
+        self.assertLess(
+            browser.index('expand("Synthetic CDC Sources",'),
+            browser.index('secret("control-reader.password")'),
+        )
+        self.assertLess(
+            browser.index('expand("Databases",'),
+            browser.index("Execute script"),
+        )
+        self.assertIn("current_user, current_database(), count(*)", browser)
+        self.assertIn("permission denied for schema cdc_control", browser)
+        self.assertIn("permission denied for table cdc_sources", browser)
+
     def test_no_local_execution_and_no_stage_reuse(self):
         with self.assertRaises(ValueError):
             from_hosted({})

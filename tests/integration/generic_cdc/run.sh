@@ -629,7 +629,7 @@ if cmp -s "$CDC_PGADMIN_TLS_CERT" "$stage/pgadmin-wrong.cert"; then
 fi
 chmod 0600 "$stage/pgadmin-wrong.key" "$stage/pgadmin-wrong.cert"
 cat > "$stage/pgadmin-servers.json" <<'JSON_SERVER'
-{"Servers":{"1":{"Name":"Synthetic CDC Reader","Group":"Servers","Host":"catalog-db-control-admin","Port":5432,"MaintenanceDB":"foundation_r_cdc_control","Username":"foundation_r_cdc_control_reader","SSLMode":"disable"}}}
+{"Servers":{"1":{"Name":"Synthetic CDC Reader","Group":"Synthetic CDC Sources","Host":"catalog-db-control-admin","Port":5432,"MaintenanceDB":"foundation_r_cdc_control","Username":"foundation_r_cdc_control_reader","SSLMode":"disable"}}}
 JSON_SERVER
 # 作成者のみ通過できる0700の合成ステージの中のbindファイル。
 chmod 0444 "$CDC_PGADMIN_PASSWORD_FILE" "$CDC_PGADMIN_TLS_CERT"     "$CDC_PGADMIN_TLS_KEY" "$stage/pgadmin-servers.json"
