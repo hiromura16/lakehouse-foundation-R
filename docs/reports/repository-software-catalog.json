@@ -1,25 +1,25 @@
 {
   "schema_version": 1,
-  "source_commit": "2e1cec4154ac94ababa0bb4db3e569aeb64036cf",
+  "source_commit": "3b1210eb66488da23627f876ab9e4a14cdd7f974",
   "dirty": false,
   "review_status": "needs-review",
   "summary": {
     "evidence": {
-      "tracked_files": 546,
+      "tracked_files": 548,
       "posix_executable_files": 5,
-      "python_files": 244,
+      "python_files": 246,
       "shell_files": 13,
       "sql_files": 23,
       "browser_javascript_files": 4,
-      "detected_python_entrypoints": 134,
+      "detected_python_entrypoints": 135,
       "compose_files": 33,
       "compose_services": 92,
       "compose_build_services": 32,
       "workflow_jobs": 27,
-      "needs_human_review": 416,
-      "published_file_records": 546
+      "needs_human_review": 418,
+      "published_file_records": 548
     },
-    "records": 708,
+    "records": 710,
     "deployment_candidates": {
       "unique_service_names": 56,
       "unique_external_image_references": 25,
@@ -67,11 +67,11 @@
       "configuration": 238,
       "documentation": 48,
       "external-oss-component": 39,
-      "first-party-acceptance": 141,
+      "first-party-acceptance": 142,
       "first-party-application": 87,
       "first-party-data-processing": 21,
       "first-party-operations": 15,
-      "first-party-orchestrator": 18,
+      "first-party-orchestrator": 19,
       "generated-artifact": 13,
       "repository-metadata": 21,
       "test-fixture": 12,
@@ -92,39 +92,39 @@
       "generated-artifact": 13,
       "generator": 4,
       "operation": 11,
-      "orchestration-wrapper": 18,
+      "orchestration-wrapper": 19,
       "other": 1,
-      "test": 141,
+      "test": 142,
       "upstream-product": 42,
       "workflow": 19,
       "workflow-job": 27
     },
     "by_origin": {
-      "first-party": 587,
+      "first-party": 589,
       "generated": 13,
       "unknown-review-required": 64,
       "upstream": 42,
       "vendored": 2
     },
     "by_scope": {
-      "acceptance": 141,
-      "cdc-runtime": 49,
-      "ci-only": 279,
+      "acceptance": 142,
+      "cdc-runtime": 50,
+      "ci-only": 280,
       "comparative-evaluation": 66,
       "demo-only": 30,
       "development-only": 74,
       "generated-only": 13,
       "initial-setup": 12,
-      "isolated-poc": 338,
+      "isolated-poc": 339,
       "legacy-compatibility": 2,
-      "operations": 186,
+      "operations": 187,
       "recovery": 4,
       "standard-runtime": 89
     },
-    "high_change_risk": 239,
+    "high_change_risk": 240,
     "high_privilege_candidates": 4,
     "known_destructive_capable": 1,
-    "human_review_pending": 708,
+    "human_review_pending": 710,
     "evidence_redactions": {
       "config-value-omitted": 23,
       "image-value-omitted": 1,
@@ -271,6 +271,7 @@
       "file:poc/sqlserver/sqlserver_demo.py",
       "file:poc/sqlserver/writer_legacy_delegation.sql",
       "file:poc/sqlserver/writer_legacy_policy.sql",
+      "file:scripts/cdc_pgadmin_loopback.py",
       "file:scripts/collect_repository_inventory.py",
       "file:setup/compose_assessment.py",
       "file:tests/integration/alerting/endpoint.py",
@@ -291,6 +292,7 @@
       "file:tests/test_cdc_gate_diagnostics.py",
       "file:tests/test_cdc_infrastructure_acceptance.py",
       "file:tests/test_cdc_infrastructure_image_gate.py",
+      "file:tests/test_cdc_pgadmin_loopback.py",
       "file:tests/test_cdc_ui_acceptance.py",
       "file:tests/test_cdc_ui_scan.py",
       "file:tests/test_check_source.py",
@@ -2073,11 +2075,10 @@
         "command_present": false,
         "entrypoint_present": false,
         "healthcheck_present": false,
-        "ports_present": true,
+        "ports_present": false,
         "volumes_present": true,
         "ports": {
-          "form": "list",
-          "count": 1
+          "form": "not-set"
         },
         "volumes": {
           "form": "list",
@@ -25809,6 +25810,55 @@
       "source_ref": "tracked:scripts/cdc_operator_config.py"
     },
     {
+      "asset_id": "file:scripts/cdc_pgadmin_loopback.py",
+      "path": "scripts/cdc_pgadmin_loopback.py",
+      "display_name": "cdc_pgadmin_loopback.py",
+      "asset_kind": "first-party-orchestrator",
+      "record_type": "orchestration-wrapper",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "cdc-runtime",
+        "operations"
+      ],
+      "status": "needs-review",
+      "primary_responsibility": "CDC構成、版、サービス識別、入力契約または専用リソースを照合・管理する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "オペレーター端末／CI",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "CDC運用担当（候補）",
+      "change_risk": "high",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CDC-CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:scripts/cdc_pgadmin_loopback.py"
+    },
+    {
       "asset_id": "file:scripts/cdc_table_config.py",
       "path": "scripts/cdc_table_config.py",
       "display_name": "cdc_table_config.py",
@@ -34634,6 +34684,54 @@
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
       "source_ref": "tracked:tests/test_cdc_operator_config.py"
+    },
+    {
+      "asset_id": "file:tests/test_cdc_pgadmin_loopback.py",
+      "path": "tests/test_cdc_pgadmin_loopback.py",
+      "display_name": "test_cdc_pgadmin_loopback.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/test_cdc_pgadmin_loopback.py"
     },
     {
       "asset_id": "file:tests/test_cdc_restore_reconcile.py",

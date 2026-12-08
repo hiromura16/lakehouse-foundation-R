@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "source_commit": "2e1cec4154ac94ababa0bb4db3e569aeb64036cf",
+  "source_commit": "3b1210eb66488da23627f876ab9e4a14cdd7f974",
   "dirty": false,
   "repository": {
-    "head": "2e1cec4154ac94ababa0bb4db3e569aeb64036cf",
+    "head": "3b1210eb66488da23627f876ab9e4a14cdd7f974",
     "dirty": false
   },
   "collection_policy": {
@@ -29,19 +29,19 @@
     "url-query": 7
   },
   "summary": {
-    "tracked_files": 546,
+    "tracked_files": 548,
     "posix_executable_files": 5,
-    "python_files": 244,
+    "python_files": 246,
     "shell_files": 13,
     "sql_files": 23,
     "browser_javascript_files": 4,
-    "detected_python_entrypoints": 134,
+    "detected_python_entrypoints": 135,
     "compose_files": 33,
     "compose_services": 92,
     "compose_build_services": 32,
     "workflow_jobs": 27,
-    "needs_human_review": 416,
-    "published_file_records": 546
+    "needs_human_review": 418,
+    "published_file_records": 548
   },
   "assets": [
     {
@@ -1949,7 +1949,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 1835,
+      "bytes": 1937,
       "content_status": "parsed",
       "line_count": 55,
       "public_url_candidates": [],
@@ -2010,10 +2010,9 @@
             "healthcheck": {
               "form": "not-set"
             },
-            "ports_present": true,
+            "ports_present": false,
             "ports": {
-              "form": "list",
-              "count": 1
+              "form": "not-set"
             },
             "volumes_present": true,
             "volumes": {
@@ -2786,9 +2785,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 110518,
+      "bytes": 110845,
       "content_status": "parsed",
-      "line_count": 837,
+      "line_count": 839,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -3368,9 +3367,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 551544,
+      "bytes": 557705,
       "content_status": "parsed",
-      "line_count": 18626,
+      "line_count": 18826,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -3420,9 +3419,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 1649736,
+      "bytes": 1658543,
       "content_status": "parsed",
-      "line_count": 43349,
+      "line_count": 43617,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -9651,6 +9650,29 @@
       "reviewed_calls": []
     },
     {
+      "asset_id": "file:scripts/cdc_pgadmin_loopback.py",
+      "path": "scripts/cdc_pgadmin_loopback.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-application",
+      "auto_lifecycle_scope": [
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 16324,
+      "content_status": "parsed",
+      "line_count": 472,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
       "asset_id": "file:scripts/cdc_table_config.py",
       "path": "scripts/cdc_table_config.py",
       "language_or_format": "Python",
@@ -15093,6 +15115,30 @@
         "scripts/cdc_infrastructure.py",
         "scripts/cdc_operator_config.py"
       ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/test_cdc_pgadmin_loopback.py",
+      "path": "tests/test_cdc_pgadmin_loopback.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "test-fixture",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 9376,
+      "content_status": "parsed",
+      "line_count": 247,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [],
       "reviewed_called_by": [],
       "reviewed_calls": []
     },
