@@ -1,5 +1,6 @@
 """CDC 汎用契約と、確定前後の障害を合成原本で検証する。"""
 
+import base64
 import json
 import unittest
 from contextlib import contextmanager
@@ -264,6 +265,7 @@ class _Control:
         self.active = None
         self.retryable = None
         self.reject_checkpoint = False
+        self.reject_raw_transition = False
 
     @contextmanager
     def writer_lock(self):
@@ -305,6 +307,8 @@ class _Control:
         return self.active
 
     def advance_batch(self, _batch, _generation, old, next_stage, proof=None):
+        if next_stage == "raw_committed" and self.reject_raw_transition:
+            raise OSError("dummy")
         if self.active.phase != old:
             raise AssertionError("invalid test phase")
         self.active.phase = next_stage
@@ -356,7 +360,6 @@ class _Storage:
     def __init__(self, trace):
         self.trace = trace
         self.error = None
-        self.replay = (_delivery(),)
         self.data = {}
         self.history = {}
         self.windows = {}
@@ -370,7 +373,8 @@ class _Storage:
             raise BoundaryError("ICEBERG_COMMIT_NOT_CONFIRMED")
         self.data[kind] = rows
         saved = self.history.setdefault(kind, {})
-        saved.update({row["event_id"]: row for row in rows})
+        for row in rows:
+            saved.setdefault(row["event_id"], row)
         if kind == "bronze" and self.lose_bronze_receipt:
             raise BoundaryError("ICEBERG_COMMIT_NOT_CONFIRMED")
         return Receipt(kind, 9)
@@ -382,8 +386,11 @@ class _Storage:
         if kind == "raw":
             self.raw_references.append(("verify", reference))
         if any(
-            self.history.get(kind, {}).get(row["event_id"]) != row
+            self.history.get(kind, {}).get(row["event_id"], {}).get(key)
+            != value
             for row in rows
+            for key, value in row.items()
+            if key not in ("received_at_ms", "ingested_at_ms")
         ):
             raise BoundaryError("ICEBERG_EVENTS_MISSING")
 
@@ -391,7 +398,36 @@ class _Storage:
         self, _topic_id, _part, _first, _last, _guard, *, reference=None
     ):
         self.raw_references.append(("read", reference))
-        return self.replay
+        rows = self.history.get("raw", {}).values()
+        selected = sorted(
+            (
+                r
+                for r in rows
+                if r["kafka_topic_id"] == _topic_id
+                and r["kafka_partition"] == _part
+                and _first <= r["kafka_offset"] <= _last
+            ),
+            key=lambda r: r["kafka_offset"],
+        )
+        return tuple(
+            Delivery(
+                Position(
+                    r["kafka_cluster_id"],
+                    _topic_id,
+                    r["kafka_topic"],
+                    _part,
+                    r["kafka_offset"],
+                ),
+                r["key_bytes"],
+                r["value_bytes"],
+                r["received_at_ms"],
+                tuple(
+                    base64.b64decode(h) if h is not None else None
+                    for h in json.loads(r["capture_headers_json"])
+                ),
+            )
+            for r in selected
+        )
 
     def schema_windows(
         self, _source, _guard, *, baseline=None, receipt=None, resumed_rows=()
@@ -530,7 +566,8 @@ class TestRuntime(unittest.TestCase):
         self.assertEqual(self.worker.assign(BROKER), 1)
         self.assertEqual(
             self.storage.raw_references,
-            [("read", self.ctrl.cp.raw), ("verify", self.ctrl.cp.raw)] * 2,
+            [("verify", self.ctrl.cp.raw), ("read", self.ctrl.cp.raw)]
+            + [("read", self.ctrl.cp.raw), ("verify", self.ctrl.cp.raw)] * 2,
         )
 
     def test_unknown_terminal_replay_is_not_reported_as_success(self):
@@ -686,7 +723,6 @@ class TestRuntime(unittest.TestCase):
 
     def test_unreceipted_bronze_resumes_multiple_promotions(self):
         events = self._three_schema_versions()
-        self.storage.replay = events
         self.storage.lose_bronze_receipt = True
         with self.assertRaisesRegex(BoundaryError, "ICEBERG_COMMIT"):
             self.worker.ingest(("sample", 0), events)
@@ -702,7 +738,6 @@ class TestRuntime(unittest.TestCase):
 
     def test_receipted_bronze_resumes_after_failed_checkpoint(self):
         events = self._three_schema_versions()
-        self.storage.replay = events
         self.ctrl.reject_checkpoint = True
         with self.assertRaisesRegex(
             BoundaryError, "CDC_DEPENDENCY_UNAVAILABLE"
@@ -719,6 +754,75 @@ class TestRuntime(unittest.TestCase):
         self.assertEqual(
             self.storage.window_calls[-1], (None, saved_bronze, 3)
         )
+
+    def test_raw_clock_survives_two_independent_interruptions(self):
+        events = self._three_schema_versions()
+        redelivered = tuple(
+            replace(event, received_at_ms=event.received_at_ms + 1000)
+            for event in events
+        )
+        self.ctrl.reject_raw_transition = True
+        with self.assertRaisesRegex(
+            BoundaryError, "CDC_DEPENDENCY_UNAVAILABLE"
+        ):
+            self.worker.ingest(("sample", 0), events)
+        self.assertEqual(self.ctrl.active.phase, "polled")
+        self.assertIsNone(self.kafka.observed.committed)
+        self.ctrl.reject_raw_transition = False
+        self.assertEqual(self.worker.assign(BROKER), 0)
+        self.storage.lose_bronze_receipt = True
+        with self.assertRaisesRegex(BoundaryError, "ICEBERG_COMMIT"):
+            self.worker.ingest(("sample", 0), redelivered)
+        self.assertEqual(self.ctrl.active.phase, "raw_committed")
+        self.assertIsNone(self.kafka.observed.committed)
+        self.assertEqual(
+            [
+                r["ingested_at_ms"]
+                for r in self.storage.history["bronze"].values()
+            ],
+            [event.received_at_ms for event in events],
+        )
+        self.storage.lose_bronze_receipt = False
+        self.assertEqual(self.worker.assign(BROKER), 3)
+        self.worker.after_assign()
+        self.assertEqual(self.kafka.observed.committed, 3)
+        self.assertEqual(len(self.storage.history["raw"]), 3)
+        self.assertEqual(len(self.storage.history["bronze"]), 3)
+
+    def _poison_reason(self, event):
+        with self.assertRaises(Rejected) as result:
+            bronze_row(SOURCE, event)
+        return str(result.exception)
+
+    def test_schema_boundary_quarantines_only_offender_and_actual_poison(self):
+        valid, offending, third = self._three_schema_versions()
+        poison = replace(third, value=b"not-json")
+        version = bronze_row(SOURCE, valid)[0]["schema_version"]
+        self.storage.windows[version] = (
+            "00000000:00000000:000a",
+            "00000000:00000000:0014",
+        )
+        with self.assertRaisesRegex(BoundaryError, "CDC_SCHEMA_ORDER"):
+            self.worker.ingest(("sample", 0), (valid, offending, poison))
+        quarantined = self.storage.history["quarantine"]
+        self.assertEqual(len(self.storage.history["raw"]), 3)
+        self.assertNotIn(valid.position.event_id, quarantined)
+        self.assertEqual(
+            quarantined[poison.position.event_id]["reason_code"],
+            self._poison_reason(poison),
+        )
+        self.assertTrue(
+            quarantined[offending.position.event_id]["reason_code"].startswith(
+                "CDC_SCHEMA_ORDER"
+            )
+        )
+        self.assertNotEqual(
+            quarantined[poison.position.event_id]["reason_code"],
+            quarantined[offending.position.event_id]["reason_code"],
+        )
+        self.assertIsNone(self.kafka.observed.committed)
+        self.assertEqual(self.ctrl.cp.offset, -1)
+        self.assertNotIn("bronze", self.storage.history)
 
     def test_old_consumer_generation_cannot_write(self):
         self.ctrl.cp.generation += 1

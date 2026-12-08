@@ -153,7 +153,9 @@ def _event_rows(source, deliveries, fields, lsn, *, check_schema=None):
                 observed = _fields(contract)
                 _check_fields(fields, observed)
                 if check_schema is not None:
-                    check_schema(observed, row["schema_version"], row_lsn)
+                    check_schema(
+                        delivery, observed, row["schema_version"], row_lsn
+                    )
                 fingerprint = row["schema_version"]
                 fields = observed
             bronze.append(row)
@@ -513,18 +515,32 @@ class Ingestor:
             )
         else:
             raw_proof = batch.raw
-            if raw_proof is None:
-                raise BoundaryError("BATCH_RAW_RECEIPT_UNVERIFIED")
-            self.storage.verify("raw", raw_proof, guard)
-            self.storage.assert_present("raw", raw, guard)
+        if raw_proof is None:
+            raise BoundaryError("BATCH_RAW_RECEIPT_UNVERIFIED")
+        self.storage.verify("raw", raw_proof, guard)
+        self.storage.assert_present("raw", raw, guard, reference=raw_proof)
+        # 再配送の受信時刻ではなく、原本に確定した時刻を派生行に使う。
+        deliveries = self.storage.replay_deliveries(
+            broker.topic_id,
+            broker.partition,
+            batch.first_offset,
+            batch.last_offset,
+            guard,
+            reference=raw_proof,
+        )
+        if (
+            _range(deliveries, broker, batch.first_offset)[1]
+            != batch.last_offset
+        ):
+            raise BoundaryError("BATCH_REPLAY_RANGE_MISMATCH")
 
         global_fields = state.schema_contract
         global_fingerprint = state.schema_fingerprint
         versions = []
 
-        def collect_schema(observed, fingerprint, event_lsn):
+        def collect_schema(delivery, observed, fingerprint, event_lsn):
             """Raw と同じ原本から得た順番の維持に使う。"""
-            versions.append((observed, fingerprint, event_lsn))
+            versions.append((delivery, observed, fingerprint, event_lsn))
 
         try:
             bronze, quarantine, lsn, fingerprint, fields = _event_rows(
@@ -558,7 +574,7 @@ class Ingestor:
                 resumed_rows=candidates,
             )
             try:
-                for observed, version, event_lsn in versions:
+                for delivery, observed, version, event_lsn in versions:
                     if global_fields != observed:
                         try:
                             _check_fields(global_fields, observed)
@@ -580,8 +596,8 @@ class Ingestor:
                 self.storage.append(
                     "quarantine",
                     [
-                        item.quarantine_row(source.source_id, _code(exc))
-                        for item in deliveries
+                        *quarantine,
+                        delivery.quarantine_row(source.source_id, _code(exc)),
                     ],
                     guard,
                 )
