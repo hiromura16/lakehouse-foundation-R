@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -49,12 +51,14 @@ class MetadataTests(unittest.TestCase):
             "cluster-id",
             "topic-id",
         )
-        src = Source(*arguments, ("id1", "id2"), True)
+        src = Source(*arguments, ("id1", "id2"), True, "capture-" + SOURCE)
         self.assertEqual(src.primary_key, ("id1", "id2"))
-        self.assertFalse(Source(*arguments, (), False).current_state)
+        self.assertFalse(
+            Source(*arguments, (), False, "capture-" + SOURCE).current_state
+        )
         for keys in ((), ("id", "id")):
             with self.assertRaisesRegex(ValueError, "CONTROL_KEY_INVALID"):
-                Source(*arguments, keys, True)
+                Source(*arguments, keys, True, "capture-" + SOURCE)
 
     def test_deterministic_batch_id(self):
         """範囲やパーティションが違えばIDを共有しない。"""
@@ -139,20 +143,70 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(conn.execute.call_count, 1)
 
     def test_restore_rejects_unknown_objects(self):
-        """関数・他スキーマ・未知テーブルを復旧対象にしない。"""
-        acceptable = "\n".join(
-            f"{i}; 0 1 TABLE DATA cdc_control {name} example"
-            for i, name in enumerate(backup._TABLES, start=1)
+        """任意SQLや未知スキーマをアーカイブから持ち込ませない。"""
+        receipt = backup.BackupReceipt(
+            "cdc_data", SOURCE, (1, SOURCE), {}, "123", 10, 18
         )
-        result = backup.validate_toc(acceptable)
-        self.assertEqual(len(result), len(backup._TABLES) - 1)
-        with self.assertRaisesRegex(
-            ControlError, "CONTROL_RESTORE_ARCHIVE_SCOPE"
+        blob = io.BytesIO()
+        with zipfile.ZipFile(blob, "w") as archive:
+            archive.writestr("evil.sql", "SELECT 1;")
+        blob.seek(0)
+        with (
+            zipfile.ZipFile(blob, "r") as archive,
+            self.assertRaisesRegex(ControlError, "CONTROL_ARCHIVE_SCOPE"),
         ):
-            backup.validate_toc(
-                acceptable
-                + "\n22; 0 0 TABLE DATA lakekeeper unrelated example"
+            backup._read_manifest(archive, receipt)
+
+    def test_diagnostics_requires_known_separate_network(self):
+        """不明・重複した診断網を通常の認証境界へ重ねない。"""
+        names = ControlNames(diagnostics_subnet="10.100.5.0/28")
+        with self.assertRaisesRegex(ControlError, "NETWORK_UNKNOWN"):
+            admin.render_hba(names)
+        with self.assertRaisesRegex(ControlError, "NETWORK_OVERLAP"):
+            admin.render_hba(
+                names, occupied_subnets=("10.100.5.0/24", "10.11.0.0/24")
             )
+        result = admin.render_hba(
+            names, occupied_subnets=("10.12.0.0/24", "10.11.0.0/24")
+        ).splitlines()
+        self.assertIn(names.reader, result[1])
+        self.assertEqual(result[2], "host all all 10.100.5.0/28 reject")
+
+    def test_unproven_active_hba_never_enables_role(self):
+        """ファイル上の規則に合格しても実接続が取れないと開放しない。"""
+        names = ControlNames()
+        conn = MagicMock()
+        conn.autocommit = True
+        conn.execute.return_value.fetchall.return_value = [
+            ("lakekeeper",),
+            ("postgres",),
+        ]
+        with (
+            patch.object(admin, "verify_hba"),
+            patch.object(admin, "_reload_stamp", return_value=1),
+            patch.object(admin, "_server", return_value=("123", 1)),
+            patch.object(
+                admin, "_owned_role_status", return_value=(True, False)
+            ),
+            patch.object(admin, "_prepare_probe"),
+            patch.object(
+                admin,
+                "_probe_hba",
+                side_effect=ControlError("CONTROL_HBA_ACTIVE_UNVERIFIED"),
+            ),
+            self.assertRaisesRegex(
+                ControlError, "CONTROL_HBA_ACTIVE_UNVERIFIED"
+            ),
+        ):
+            admin.activate_logins(
+                conn,
+                names,
+                probe_connection=MagicMock(),
+                role_passwords={role: "synthetic" for role in names.roles},
+            )
+        issued = [call.args[0] for call in conn.execute.call_args_list]
+        self.assertFalse(any(stmt.endswith(" LOGIN") for stmt in issued))
+        self.assertIn("NOLOGIN PASSWORD NULL", issued[-1])
 
 
 class StoreTests(unittest.TestCase):

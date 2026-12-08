@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from infra.cdc_control.model import (
+    CAPTURE_ID,
     CODE,
     HEX,
     TOKEN,
@@ -40,7 +41,7 @@ _BATCH_FIELDS = (
 _SOURCE_FIELDS = (
     "source_id, logical_server, source_database, source_schema, source_table, "
     "topic, cluster_id, topic_id, primary_key, current_state, "
-    "schema_fingerprint, schema_contract, status"
+    "capture_generation, schema_fingerprint, schema_contract, status"
 )
 
 
@@ -82,7 +83,10 @@ class SourceState:
 
 def _source(row: tuple) -> SourceState:
     return SourceState(
-        Source(*row[:8], tuple(row[8]), row[9]), row[10], row[11], row[12]
+        Source(*row[:8], tuple(row[8]), row[9], row[10]),
+        row[11],
+        row[12],
+        row[13],
     )
 
 
@@ -181,7 +185,8 @@ class PostgresControlStore:
                 "INSERT INTO cdc_control.cdc_sources ("
                 "source_id,logical_server,source_database,source_schema,"
                 "source_table,topic,cluster_id,topic_id,primary_key,"
-                "current_state) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "current_state,capture_generation) VALUES "
+                "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                 "ON CONFLICT DO NOTHING",
                 (
                     source.source_id,
@@ -194,6 +199,7 @@ class PostgresControlStore:
                     source.topic_id,
                     list(source.primary_key),
                     source.current_state,
+                    source.capture_generation,
                 ),
             )
             row = c.execute(
@@ -605,6 +611,41 @@ class PostgresControlStore:
                 "CONTROL_TOPIC_IDENTITY_CHANGED",
             )
 
+    def record_capture_conflict(
+        self,
+        source_id: str,
+        partition: int,
+        expected_generation: str,
+        observed_generation: str,
+    ) -> None:
+        """承認時のcapture世代と異なる配送を、値を伏せて停止する。"""
+        checked(expected_generation, CAPTURE_ID)
+        checked(observed_generation, CAPTURE_ID)
+        if expected_generation == observed_generation:
+            raise ControlError("CONTROL_IDENTITY_CONFLICT_NOT_OBSERVED")
+        with self._tx() as c:
+            row = c.execute(
+                "SELECT capture_generation,status "
+                "FROM cdc_control.cdc_sources WHERE source_id=%s FOR UPDATE",
+                (checked(source_id, HEX),),
+            ).fetchone()
+            if row is None or row[0] != expected_generation:
+                raise ControlError("CONTROL_IDENTITY_CONFLICT_UNPROVEN")
+            cp = self._read_checkpoint(c, source_id, partition, lock=True)
+            if cp is None:
+                raise ControlError("CONTROL_IDENTITY_CONFLICT_UNPROVEN")
+            if row[1] == "blocked":
+                return
+            if row[1] != "active":
+                raise ControlError("CONTROL_SOURCE_NOT_ACTIVE")
+            self._block(
+                c,
+                source_id,
+                partition,
+                cp.generation,
+                "CAPTURE_GENERATION_CHANGED",
+            )
+
     def block_source(
         self,
         source_id: str,
@@ -689,7 +730,9 @@ class PostgresControlStore:
         checked(replay_id, HEX)
         batch_key(source_id, partition, first_offset, last_offset)
         with self._tx() as c:
-            cp = self._require_generation(c, source_id, partition, generation)
+            cp = self._require_generation(
+                c, source_id, partition, generation, active=False
+            )
             if pending_batch_id is not None:
                 checked(pending_batch_id, HEX)
                 pending = self._pending(c, source_id, partition)
@@ -737,7 +780,9 @@ class PostgresControlStore:
         if reason_code is not None:
             checked(reason_code, CODE)
         with self._tx() as c:
-            self._require_generation(c, source_id, partition, generation)
+            self._require_generation(
+                c, source_id, partition, generation, active=False
+            )
             cur = c.execute(
                 "UPDATE cdc_control.cdc_replay_runs SET status=%s,"
                 "reason_code=%s,finished_at=statement_timestamp() "

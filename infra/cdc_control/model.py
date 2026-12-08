@@ -11,6 +11,7 @@ from enum import StrEnum
 
 HEX = re.compile(r"[0-9a-f]{64}\Z")
 TOKEN = re.compile(r"[A-Za-z0-9_+=./:-]{1,256}\Z")
+CAPTURE_ID = re.compile(r"capture-[0-9a-f]{64}\Z")
 CODE = re.compile(r"[A-Z][A-Z0-9_]{1,63}\Z")
 IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]{0,62}\Z")
 
@@ -153,10 +154,12 @@ class Source:
     topic_id: str
     primary_key: tuple[str, ...]
     current_state: bool
+    capture_generation: str
 
     def __post_init__(self) -> None:
         """名前と主キー契約を有界に保つ。"""
         checked(self.source_id, HEX)
+        checked(self.capture_generation, CAPTURE_ID)
         checked(self.cluster_id, TOKEN)
         checked(self.topic_id, TOKEN)
         for value in (

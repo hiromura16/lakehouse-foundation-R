@@ -10,6 +10,8 @@ CREATE TABLE cdc_control.cdc_sources (
     topic_id text NOT NULL,
     primary_key text[] NOT NULL,
     current_state boolean NOT NULL,
+    capture_generation text NOT NULL
+        CHECK (capture_generation ~ '^capture-[0-9a-f]{64}$'),
     schema_fingerprint text,
     schema_contract jsonb,
     status text NOT NULL DEFAULT 'active'

@@ -5,7 +5,12 @@ from __future__ import annotations
 import argparse
 import getpass
 import hashlib
+import re
+import secrets
 import sys
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 from typing import Any
 
@@ -32,13 +37,51 @@ def quote(name: str) -> str:
     return '"' + namespace_identifier(name) + '"'
 
 
-def render_hba(names: ControlNames) -> str:
-    """既存HBAより前に置く、CDCロール専用の四つの規則を返す。"""
-    users = ",".join(quote(role) for role in names.roles)
+def _probe_role(names: ControlNames) -> str:
+    return (
+        "fr_cdc_auth_probe_"
+        + hashlib.sha256(names.database.encode("ascii")).hexdigest()[:24]
+    )
+
+
+def _check_diagnostics_network(
+    names: ControlNames, occupied_subnets: tuple[str, ...]
+) -> None:
+    if names.diagnostics_subnet is None:
+        return
+    try:
+        scope = ip_network(names.diagnostics_subnet)
+        active = {ip_network(x, strict=True) for x in occupied_subnets}
+    except (TypeError, ValueError):
+        raise ControlError("CONTROL_DIAGNOSTICS_NETWORK_UNKNOWN") from None
+    if len(active) < 2 or not any(x.version == scope.version for x in active):
+        raise ControlError("CONTROL_DIAGNOSTICS_NETWORK_UNKNOWN")
+    if any(
+        net.version == scope.version and net.overlaps(scope) for net in active
+    ):
+        raise ControlError("CONTROL_DIAGNOSTICS_NETWORK_OVERLAP")
+
+
+def render_hba(
+    names: ControlNames, *, occupied_subnets: tuple[str, ...] = ()
+) -> str:
+    """既存HBAより前に置く、CDCロールと診断網の規則を返す。"""
+    _check_diagnostics_network(names, occupied_subnets)
+    users = ",".join(
+        quote(role) for role in (*names.roles, _probe_role(names))
+    )
     db = quote(names.database)
+    prefix = ""
+    if names.diagnostics_subnet:
+        subnet = names.diagnostics_subnet
+        prefix = (
+            f"host {db} {quote(names.reader)} {subnet} scram-sha-256\n"
+            f"host all all {subnet} reject\n"
+        )
     return (
         "# Foundation R CDC専用: 既存規則より前に置く。\n"
-        f"local {db} {users} scram-sha-256\n"
+        + prefix
+        + f"local {db} {users} scram-sha-256\n"
         f"local all {users} reject\n"
         f"host {db} {users} all scram-sha-256\n"
         f"host all {users} all reject\n"
@@ -46,37 +89,67 @@ def render_hba(names: ControlNames) -> str:
 
 
 def verify_hba(conn: Any, names: ControlNames) -> None:
-    """現在のHBAファイル先頭の順序と既存規則の構文を検査する。"""
+    """HBAファイル構文を検査する。読み込まれた規則の証明ではない。"""
     rows = conn.execute(
-        "SELECT type,database,user_name,address,auth_method,error "
+        "SELECT type,database,user_name,address,netmask,auth_method,error "
         "FROM pg_catalog.pg_hba_file_rules ORDER BY rule_number NULLS LAST"
     ).fetchall()
-    roles = list(names.roles)
+    roles = [*names.roles, _probe_role(names)]
     target = [names.database]
-    expected = [
-        ("local", target, roles, None, "scram-sha-256", None),
-        ("local", ["all"], roles, None, "reject", None),
-        ("host", target, roles, "all", "scram-sha-256", None),
-        ("host", ["all"], roles, "all", "reject", None),
-    ]
+    expected = []
+    if names.diagnostics_subnet:
+        network = ip_network(names.diagnostics_subnet)
+        base = str(network.network_address)
+        mask = str(network.netmask)
+        expected.extend(
+            [
+                (
+                    "host",
+                    target,
+                    [names.reader],
+                    base,
+                    mask,
+                    "scram-sha-256",
+                    None,
+                ),
+                ("host", ["all"], ["all"], base, mask, "reject", None),
+            ]
+        )
+    expected.extend(
+        [
+            ("local", target, roles, None, None, "scram-sha-256", None),
+            ("local", ["all"], roles, None, None, "reject", None),
+            ("host", target, roles, "all", None, "scram-sha-256", None),
+            ("host", ["all"], roles, "all", None, "reject", None),
+        ]
+    )
     if (
         len(rows) <= len(expected)
         or rows[: len(expected)] != expected
-        or any(row[5] is not None for row in rows)
+        or any(row[6] is not None for row in rows)
     ):
         raise ControlError("CONTROL_HBA_ISOLATION_UNVERIFIED")
 
 
-def bootstrap(conn: Any, names: ControlNames) -> None:
+def bootstrap(
+    conn: Any,
+    names: ControlNames,
+    *,
+    restore_target: bool = False,
+    occupied_subnets: tuple[str, ...] = (),
+) -> None:
     """管理者の明示操作で専用DB・無資格のロールだけ作成する。"""
+    _check_diagnostics_network(names, occupied_subnets)
     if not conn.autocommit:
         raise ControlError("CONTROL_BOOTSTRAP_AUTOCOMMIT_REQUIRED")
+    if restore_target and "_restore_" not in names.database:
+        raise ControlError("CONTROL_RESTORE_SCOPE_INVALID")
     verify_hba(conn, names)
     with conn.transaction():
         conn.execute(
             "SELECT pg_catalog.pg_advisory_xact_lock(%s)", (_MIGRATION_LOCK,)
         )
-        for role in names.roles:
+        for role in (*names.roles, _probe_role(names)):
             record = conn.execute(
                 "SELECT oid,rolsuper,rolinherit,rolcreaterole,rolcreatedb,"
                 "rolreplication,rolbypassrls,"
@@ -112,22 +185,24 @@ def bootstrap(conn: Any, names: ControlNames) -> None:
         raise ControlError("CONTROL_BOOTSTRAP_BUSY")
     try:
         record = conn.execute(
-            "SELECT pg_catalog.pg_get_userbyid(datdba),"
+            "SELECT pg_catalog.pg_get_userbyid(datdba),datconnlimit,"
             "pg_catalog.shobj_description(oid,'pg_database') "
             "FROM pg_catalog.pg_database WHERE datname=%s",
             (names.database,),
         ).fetchone()
         if record is None:
+            limit = 1 if restore_target else -1
             conn.execute(
-                f"CREATE DATABASE {db} WITH OWNER {owner} TEMPLATE template0"
+                f"CREATE DATABASE {db} WITH OWNER {owner} TEMPLATE template0 "
+                f"CONNECTION LIMIT {limit}"
             )
-        elif record != (names.migrator, _MARK):
+        elif record != (names.migrator, 1 if restore_target else -1, _MARK):
             raise ControlError("CONTROL_BOOTSTRAP_DATABASE_COLLISION")
         with conn.transaction():
             conn.execute(f"REVOKE ALL ON DATABASE {db} FROM PUBLIC")
             conn.execute(
                 f"GRANT CONNECT ON DATABASE {db} TO {quote(names.app)}, "
-                f"{quote(names.reader)}"
+                f"{quote(names.reader)}, {quote(_probe_role(names))}"
             )
             conn.execute(f"COMMENT ON DATABASE {db} IS '{_MARK}'")
     finally:
@@ -137,34 +212,280 @@ def bootstrap(conn: Any, names: ControlNames) -> None:
         )
 
 
-def activate_logins(conn: Any, names: ControlNames) -> None:
-    """SCRAMの準備済みロールだけ、明示操作で接続可能にする。"""
+_CONNECT_REJECT = re.compile(
+    r'pg_hba[.]conf rejects connection for host "([^"]+)"'
+)
+_Connection = Callable[[str, str, str], Any]
+
+
+def _server(conn: Any) -> tuple:
+    row = conn.execute(
+        "SELECT system_identifier::text,pg_catalog.pg_postmaster_start_time() "
+        "FROM pg_catalog.pg_control_system()"
+    ).fetchone()
+    if row is None:
+        raise ControlError("CONTROL_HBA_ACTIVE_UNVERIFIED")
+    return row
+
+
+def _reload_stamp(conn: Any) -> Any:
+    return conn.execute("SELECT pg_catalog.pg_conf_load_time()").fetchone()[0]
+
+
+def _owned_role_status(conn: Any, role: str) -> tuple:
+    row = conn.execute(
+        "SELECT pg_catalog.shobj_description(oid,'pg_authid'),"
+        "starts_with(rolpassword,'SCRAM-SHA-256$'),"
+        "rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls,"
+        "rolinherit,rolcanlogin, "
+        "NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members "
+        "WHERE member=r.oid OR roleid=r.oid) "
+        "FROM pg_catalog.pg_authid AS r WHERE rolname=%s",
+        (role,),
+    ).fetchone()
+    if row is None or (row[0] != _MARK or any(row[2:8]) or row[9] is not True):
+        raise ControlError("CONTROL_LOGIN_ROLE_NOT_READY")
+    return (row[1], row[8])
+
+
+def _address_matches(
+    address: str | None, subnet: str | None, diag: bool
+) -> bool:
+    found = address is not None and address != "[local]"
+    matches = (
+        found
+        and subnet is not None
+        and ip_address(address) in ip_network(subnet)
+    )
+    return matches == diag
+
+
+def _probe_accept(
+    factory: _Connection,
+    db: str,
+    role: str,
+    password: str,
+    server: tuple,
+    subnet: str | None,
+    *,
+    diag: bool = False,
+) -> None:
+    with factory(db, role, password) as conn:
+        identity = conn.execute(
+            "SELECT current_database(), current_user, "
+            "pg_catalog.host(inet_client_addr())"
+        ).fetchone()
+        if (
+            identity is None
+            or identity[:2] != (db, role)
+            or _server(conn) != server
+            or not _address_matches(identity[2], subnet, diag)
+        ):
+            raise ControlError("CONTROL_HBA_ACTIVE_UNVERIFIED")
+
+
+def _probe_reject(
+    factory: _Connection,
+    db: str,
+    role: str,
+    password: str,
+    subnet: str | None,
+    *,
+    diag: bool = False,
+    wrong_password: bool = False,
+) -> None:
+    # 接続エラーの生データ、DB名、接続元、秘密は外部へ返さない。
+    try:
+        with factory(db, role, password):
+            raise ControlError("CONTROL_HBA_UNEXPECTED_LOGIN")
+    except ControlError:
+        raise
+    except Exception as exc:
+        text = str(exc)
+        match = _CONNECT_REJECT.search(text)
+        if wrong_password:
+            if "password authentication failed" in text:
+                return
+        elif match and _address_matches(match[1], subnet, diag):
+            return
+        raise ControlError("CONTROL_HBA_ACTIVE_UNVERIFIED") from None
+
+
+def _prepare_probe(conn: Any, role: str, password: str) -> None:
+    # 平文パスワードをSQLへ埋め込まず、短時間のSCRAM検証子だけ渡す。
+    from psycopg import sql
+
+    verifier = conn.pgconn.encrypt_password(
+        password.encode("ascii"), role.encode("ascii"), b"scram-sha-256"
+    ).decode("ascii")
+    expires = datetime.now(UTC) + timedelta(seconds=90)
+    conn.execute(
+        sql.SQL("ALTER ROLE {} LOGIN PASSWORD {} VALID UNTIL {}").format(
+            sql.Identifier(role),
+            sql.Literal(verifier),
+            sql.Literal(expires.isoformat()),
+        )
+    )
+
+
+def _probe_hba(
+    conn: Any,
+    names: ControlNames,
+    role: str,
+    token: str,
+    server: tuple,
+    others: list[str],
+    factory: _Connection,
+    diagnostics: _Connection | None,
+) -> None:
+    subnet = names.diagnostics_subnet
+    _probe_accept(factory, names.database, role, token, server, subnet)
+    _probe_reject(
+        factory,
+        names.database,
+        role,
+        secrets.token_urlsafe(32),
+        subnet,
+        wrong_password=True,
+    )
+    for db in others:
+        _probe_reject(factory, db, role, token, subnet)
+    if diagnostics is not None:
+        for db in [names.database, *others]:
+            _probe_reject(diagnostics, db, role, token, subnet, diag=True)
+    elif subnet:
+        raise ControlError("CONTROL_DIAGNOSTICS_PROBE_REQUIRED")
+
+
+def activate_logins(
+    conn: Any,
+    names: ControlNames,
+    *,
+    probe_connection: _Connection,
+    role_passwords: Mapping[str, str],
+    diagnostics_connection: _Connection | None = None,
+    migrator_only: bool = False,
+    occupied_subnets: tuple[str, ...] = (),
+) -> None:
+    """検証用ロールで稼働中HBAを証明後、実用ロールだけ開放する。"""
+    _check_diagnostics_network(names, occupied_subnets)
+    if (
+        not conn.autocommit
+        or bool(names.diagnostics_subnet) != bool(diagnostics_connection)
+        or (migrator_only and names.diagnostics_subnet)
+    ):
+        raise ControlError("CONTROL_HBA_PROBE_CONFIG_INVALID")
     verify_hba(conn, names)
-    with conn.transaction():
-        for role in names.roles:
-            row = conn.execute(
-                "SELECT pg_catalog.shobj_description(oid,'pg_authid'),"
-                "starts_with(rolpassword,'SCRAM-SHA-256$'),"
-                "rolsuper,rolcreaterole,"
-                "rolcreatedb,rolreplication,rolbypassrls,rolinherit,"
-                "NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members "
-                "WHERE member=r.oid OR roleid=r.oid) "
-                "FROM pg_catalog.pg_authid AS r WHERE rolname=%s",
-                (role,),
-            ).fetchone()
-            if row != (
-                _MARK,
-                True,
-                False,
-                False,
-                False,
-                False,
-                False,
-                False,
-                True,
-            ):
-                raise ControlError("CONTROL_LOGIN_ROLE_NOT_READY")
-            conn.execute(f"ALTER ROLE {quote(role)} LOGIN")
+    stamp, server = _reload_stamp(conn), _server(conn)
+    probe = _probe_role(names)
+    enabled = (names.migrator,) if migrator_only else names.roles
+    if (
+        set(role_passwords) != set(enabled)
+        or any(
+            not isinstance(x, str) or not x for x in role_passwords.values()
+        )
+        or any(
+            _owned_role_status(conn, role)[1] for role in (*names.roles, probe)
+        )
+        or any(
+            _owned_role_status(conn, role)[0] is not True for role in enabled
+        )
+    ):
+        raise ControlError("CONTROL_LOGIN_ROLE_NOT_READY")
+    others = [
+        row[0]
+        for row in conn.execute(
+            "SELECT datname FROM pg_catalog.pg_database "
+            "WHERE datallowconn AND datname<>%s ORDER BY datname",
+            (names.database,),
+        ).fetchall()
+    ]
+    if not others or not {"lakekeeper", "postgres"}.issubset(others):
+        raise ControlError("CONTROL_HBA_BOUNDARY_DATABASES_MISSING")
+    token = secrets.token_urlsafe(36)
+    try:
+        _prepare_probe(conn, probe, token)
+        _probe_hba(
+            conn,
+            names,
+            probe,
+            token,
+            server,
+            others,
+            probe_connection,
+            diagnostics_connection,
+        )
+    except ControlError:
+        raise
+    except Exception:
+        raise ControlError("CONTROL_HBA_ACTIVE_UNVERIFIED") from None
+    finally:
+        conn.execute(f"ALTER ROLE {quote(probe)} NOLOGIN PASSWORD NULL")
+    verify_hba(conn, names)
+    if stamp != _reload_stamp(conn):
+        raise ControlError("CONTROL_HBA_RELOADED_DURING_PROBE")
+    activated = False
+    try:
+        with conn.transaction():
+            for role in enabled:
+                conn.execute(f"ALTER ROLE {quote(role)} LOGIN")
+        activated = True
+        for role in enabled:
+            password = role_passwords[role]
+            _probe_accept(
+                probe_connection,
+                names.database,
+                role,
+                password,
+                server,
+                names.diagnostics_subnet,
+            )
+            for db in others:
+                _probe_reject(
+                    probe_connection,
+                    db,
+                    role,
+                    password,
+                    names.diagnostics_subnet,
+                )
+            if diagnostics_connection is not None:
+                if role == names.reader:
+                    _probe_accept(
+                        diagnostics_connection,
+                        names.database,
+                        role,
+                        password,
+                        server,
+                        names.diagnostics_subnet,
+                        diag=True,
+                    )
+                else:
+                    _probe_reject(
+                        diagnostics_connection,
+                        names.database,
+                        role,
+                        password,
+                        names.diagnostics_subnet,
+                        diag=True,
+                    )
+                for db in others:
+                    _probe_reject(
+                        diagnostics_connection,
+                        db,
+                        role,
+                        password,
+                        names.diagnostics_subnet,
+                        diag=True,
+                    )
+        verify_hba(conn, names)
+        if stamp != _reload_stamp(conn):
+            raise ControlError("CONTROL_HBA_RELOADED_DURING_PROBE")
+    except Exception:
+        if activated:
+            with conn.transaction():
+                for role in enabled:
+                    conn.execute(f"ALTER ROLE {quote(role)} NOLOGIN")
+        raise ControlError("CONTROL_HBA_ACTIVE_UNVERIFIED") from None
 
 
 def apply_migration(conn: Any, names: ControlNames) -> bool:
@@ -235,6 +556,11 @@ def _parser() -> argparse.ArgumentParser:
     for name in ("database", "migrator", "app", "reader"):
         parser.add_argument("--" + name, default=getattr(defaults, name))
     parser.add_argument("--host", default="catalog-db")
+    parser.add_argument("--diagnostics-subnet")
+    parser.add_argument("--diagnostics-host")
+    parser.add_argument("--reserved-subnet", action="append", default=[])
+    parser.add_argument("--restore-target", action="store_true")
+    parser.add_argument("--migrator-only", action="store_true")
     parser.add_argument("--port", type=int, default=5432)
     parser.add_argument("--maintenance-database", default="postgres")
     parser.add_argument("--maintenance-role")
@@ -251,7 +577,12 @@ def main() -> int:
             args.database, args.migrator, args.app, args.reader
         )
         if args.action == "render-hba":
-            print(render_hba(names), end="")
+            print(
+                render_hba(
+                    names, occupied_subnets=tuple(args.reserved_subnet)
+                ),
+                end="",
+            )
             return 0
         if (
             args.sslmode not in ("disable", "verify-full")
@@ -289,9 +620,60 @@ def main() -> int:
             params["sslrootcert"] = args.sslrootcert
         with psycopg.connect(**params) as conn:
             if args.action == "bootstrap":
-                bootstrap(conn, names)
+                bootstrap(
+                    conn,
+                    names,
+                    restore_target=args.restore_target,
+                    occupied_subnets=tuple(args.reserved_subnet),
+                )
             elif args.action == "activate-logins":
-                activate_logins(conn, names)
+                if bool(args.diagnostics_host) != bool(
+                    names.diagnostics_subnet
+                ):
+                    raise ControlError("CONTROL_DIAGNOSTICS_PROBE_REQUIRED")
+                if (
+                    args.sslmode == "disable"
+                    and args.diagnostics_host
+                    and args.diagnostics_host != "catalog-db-control-admin"
+                ):
+                    raise ControlError("CONTROL_DIAGNOSTICS_PROBE_REQUIRED")
+
+                def factory(host: str) -> _Connection:
+                    def connect(
+                        database: str, role: str, password: str
+                    ) -> Any:
+                        return psycopg.connect(
+                            **{
+                                **params,
+                                "host": host,
+                                "dbname": database,
+                                "user": role,
+                                "password": password,
+                            }
+                        )
+
+                    return connect
+
+                roles = (
+                    (names.migrator,) if args.migrator_only else names.roles
+                )
+                passwords = {
+                    role: getpass.getpass(f"{role} の準備済みパスワード: ")
+                    for role in roles
+                }
+                activate_logins(
+                    conn,
+                    names,
+                    probe_connection=factory(args.host),
+                    role_passwords=passwords,
+                    diagnostics_connection=(
+                        factory(args.diagnostics_host)
+                        if args.diagnostics_host
+                        else None
+                    ),
+                    migrator_only=args.migrator_only,
+                    occupied_subnets=tuple(args.reserved_subnet),
+                )
             else:
                 apply_migration(conn, names)
         print("CDC制御DBの処理が完了しました。")

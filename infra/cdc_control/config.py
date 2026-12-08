@@ -6,6 +6,7 @@ import os
 import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
+from ipaddress import ip_network
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,7 @@ class ControlNames:
     migrator: str = "foundation_r_cdc_control_migrator"
     app: str = "foundation_r_cdc_control_app"
     reader: str = "foundation_r_cdc_control_reader"
+    diagnostics_subnet: str | None = None
 
     def __post_init__(self) -> None:
         """予約名、データベースとロールの名前衝突は拒否する。"""
@@ -38,6 +40,28 @@ class ControlNames:
             namespace_identifier(value)
         if len(set(names)) != len(names):
             raise ValueError("CONTROL_IDENTIFIERS_COLLIDE")
+        if self.diagnostics_subnet is not None:
+            try:
+                cidr = ip_network(self.diagnostics_subnet, strict=True)
+            except ValueError:
+                raise ValueError(
+                    "CONTROL_DIAGNOSTICS_SUBNET_INVALID"
+                ) from None
+            private = (
+                ip_network("10.0.0.0/8"),
+                ip_network("172.16.0.0/12"),
+                ip_network("192.168.0.0/16"),
+                ip_network("fd00::/8"),
+            )
+            if (
+                cidr.with_prefixlen != self.diagnostics_subnet
+                or cidr.num_addresses < 4
+                or not any(
+                    cidr.version == segment.version and cidr.subnet_of(segment)
+                    for segment in private
+                )
+            ):
+                raise ValueError("CONTROL_DIAGNOSTICS_SUBNET_INVALID")
 
     @property
     def roles(self) -> tuple[str, str, str]:

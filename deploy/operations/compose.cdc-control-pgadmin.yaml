@@ -2,7 +2,8 @@
 services:
   catalog-db:
     networks:
-      cdc_control_admin: {}
+      cdc_control_admin:
+        aliases: [catalog-db-control-admin]
   cdc-control-pgadmin:
     profiles: [cdc-control-diagnostics]
     image: dpage/pgadmin4:9.19@sha256:3591b3d02910dcd817dec6fcaa681c278ba6966945283dd0ea0042731c330c83
@@ -46,6 +47,9 @@ services:
 networks:
   cdc_control_admin:
     internal: true
+    ipam:
+      config:
+        - subnet: ${CDC_PGADMIN_SUBNET:?HBAと一致する専用CIDRを指定}
 
 volumes:
   cdc-control-pgadmin:
