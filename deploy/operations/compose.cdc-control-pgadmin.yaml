@@ -1,0 +1,51 @@
+# 既存Composeに重ねる任意の診断UI。CDC取り込み側のネットワークとは分離。
+services:
+  catalog-db:
+    networks:
+      cdc_control_admin: {}
+  cdc-control-pgadmin:
+    profiles: [cdc-control-diagnostics]
+    image: dpage/pgadmin4:9.19@sha256:3591b3d02910dcd817dec6fcaa681c278ba6966945283dd0ea0042731c330c83
+    restart: "no"
+    security_opt: [no-new-privileges:true]
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${CDC_PGADMIN_EMAIL:?要設定}
+      PGADMIN_DEFAULT_PASSWORD_FILE: /run/secrets/pgadmin-ui-password
+      PGADMIN_ENABLE_TLS: "True"
+      PGADMIN_LISTEN_PORT: "8443"
+      PGADMIN_CONFIG_ALLOW_SAVE_PASSWORD: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "True"
+    depends_on:
+      catalog-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${CDC_PGADMIN_PORT:-18443}:8443"
+    networks:
+      cdc_control_admin: {}
+    volumes:
+      - cdc-control-pgadmin:/var/lib/pgadmin
+      - type: bind
+        source: ${CDC_PGADMIN_PASSWORD_FILE:?診断UI専用の秘密ファイルを指定}
+        target: /run/secrets/pgadmin-ui-password
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CDC_PGADMIN_TLS_CERT:?ループバック入口用の証明書を指定}
+        target: /certs/server.cert
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CDC_PGADMIN_TLS_KEY:?ループバック入口用の秘密鍵を指定}
+        target: /certs/server.key
+        read_only: true
+        bind:
+          create_host_path: false
+
+networks:
+  cdc_control_admin:
+    internal: true
+
+volumes:
+  cdc-control-pgadmin:
