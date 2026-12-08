@@ -74,6 +74,7 @@ CREATE TABLE cdc_control.cdc_ingest_batches (
     bronze_snapshot_id bigint CHECK (bronze_snapshot_id > 0),
     created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    UNIQUE (batch_id, source_id, partition),
     FOREIGN KEY (source_id, partition)
         REFERENCES cdc_control.cdc_partition_checkpoints,
     CHECK ((raw_table_uuid IS NULL) = (raw_snapshot_id IS NULL)),
@@ -115,10 +116,26 @@ CREATE TABLE cdc_control.cdc_replay_runs (
     generation bigint NOT NULL CHECK (generation > 0),
     first_offset bigint NOT NULL CHECK (first_offset >= 0),
     last_offset bigint NOT NULL CHECK (last_offset >= first_offset),
-    status text NOT NULL CHECK (status IN ('running', 'complete', 'blocked')),
+    pending_batch_id text,
+    status text NOT NULL CHECK (status IN (
+        'running', 'complete', 'blocked', 'interrupted'
+    )),
     reason_code text CHECK (reason_code ~ '^[A-Z][A-Z0-9_]{1,63}$'),
     started_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     finished_at timestamptz,
     FOREIGN KEY (source_id, partition)
-        REFERENCES cdc_control.cdc_partition_checkpoints
+        REFERENCES cdc_control.cdc_partition_checkpoints,
+    FOREIGN KEY (pending_batch_id, source_id, partition)
+        REFERENCES cdc_control.cdc_ingest_batches
+        (batch_id, source_id, partition),
+    CHECK ((status = 'running') = (finished_at IS NULL)),
+    CHECK (status <> 'interrupted' OR (
+        pending_batch_id IS NOT NULL AND
+        reason_code IS NOT NULL AND
+        reason_code = 'CDC_REPLAY_TERMINAL_UNVERIFIED'
+    ))
 );
+
+CREATE INDEX cdc_replay_pending_generation
+ON cdc_control.cdc_replay_runs (source_id, partition, generation)
+WHERE status = 'running' AND pending_batch_id IS NOT NULL;

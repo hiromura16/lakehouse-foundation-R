@@ -391,6 +391,67 @@ class StoreTests(unittest.TestCase):
             )
         self.conn.execute.assert_not_called()
 
+    def test_claim_only_marks_superseded_batch_replay_unknown(self):
+        """別ソース、別partition、運用者履歴、現世代を巻き込まない。"""
+        source = MagicMock()
+        source.fetchone.return_value = ("cluster", "topic", "active")
+        claim = MagicMock()
+        claim.fetchone.return_value = (
+            SOURCE,
+            0,
+            "cluster",
+            "topic",
+            2,
+            None,
+            None,
+            None,
+            None,
+            None,
+            8,
+            None,
+            None,
+        )
+        self.conn.execute.side_effect = [
+            source,
+            claim,
+            MagicMock(),
+            MagicMock(),
+        ]
+        cp = self.store.claim_generation(SOURCE, 0, "cluster", "topic", -1)
+        self.assertEqual((cp.offset, cp.generation), (2, 8))
+        stmt, params = self.conn.execute.call_args.args
+        self.assertIn("status='interrupted'", stmt)
+        self.assertIn("CDC_REPLAY_TERMINAL_UNVERIFIED", stmt)
+        self.assertIn("WHERE source_id=%s AND partition=%s", stmt)
+        self.assertIn("generation<%s AND status='running'", stmt)
+        self.assertIn("pending_batch_id IS NOT NULL", stmt)
+        self.assertEqual(params, (SOURCE, 0, 8))
+        self.assertEqual(self.conn.transaction.call_count, 1)
+
+    def test_diagnostic_replay_does_not_write_operator_row(self):
+        """保存状態と現在の観測状態を両方返し、成功にはしない。"""
+        self.conn.execute.return_value.fetchall.return_value = [
+            (
+                "e" * 64,
+                7,
+                0,
+                2,
+                None,
+                "running",
+                "unverified",
+                "CDC_REPLAY_TERMINAL_UNVERIFIED",
+            ),
+        ]
+        result = self.store.load_replay_runs(SOURCE, 0, limit=5)
+        self.assertEqual(result[0].status, "running")
+        self.assertEqual(result[0].observed_status, "unverified")
+        self.assertEqual(
+            result[0].reason_code, "CDC_REPLAY_TERMINAL_UNVERIFIED"
+        )
+        stmt, params = self.conn.execute.call_args.args
+        self.assertTrue(stmt.startswith("SELECT "))
+        self.assertEqual(params, (SOURCE, 0, 5))
+
     def test_writer_lock_scope(self):
         """外部処理の例外は隠さず、後続の誤使用は止める。"""
         put_result(self.conn, (True,))

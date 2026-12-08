@@ -28,7 +28,7 @@
 
 ## 通常運用と復旧
 
-- 取り込みはPostgreSQLの世代確認と協調ライター排他、Iceberg側のコミット結果の照合、Kafka同期commitを組み合わせます。PostgreSQL側だけのロックでIcebergやKafkaを原子的に更新できません。外部状態が曖昧な場合は停止し、resetや自動前進をしません。
+- 取り込みはPostgreSQLの世代確認と協調ライター排他、Iceberg側のコミット結果の照合、Kafka同期commitを組み合わせます。PostgreSQL側だけのロックでIcebergやKafkaを原子的に更新できません。外部状態が曖昧な場合は停止し、resetや自動前進をしません。 旧世代の未完了バッチ再開ジャーナルは、同じsource／partitionの新世代取得と同じトランザクションで `interrupted / CDC_REPLAY_TERMINAL_UNVERIFIED` と記録します。IcebergやKafkaの結果を推定した印ではありません。独立した運用者リプレイ履歴は自動変更せず、世代を失った未完了行は読み取り診断で `unverified` に区別します。
 - pgAdminは任意の診断プロファイルです。専用volume・重複しない明示CIDRの内部networkとループバックのTLS入口を使います。 `CDC_PGADMIN_SUBNET` をHBAの `--diagnostics-subnet` と一致させ、既存のカタログ網・制御網等の確認済みCIDRをそれぞれ `--reserved-subnet` で指定します。診断網は対象DBへのreader接続だけ許可し、それ以外はHBA先頭で拒否します。 `activate-logins` に別経路の `--diagnostics-host` を指定し、実際の接続元CIDRで認証境界を確認します。通常はreaderで、登録時のMaintenance DBも専用CDC DBに指定します。リポジトリ内の接続登録JSONに秘密を置かず、DBパスワードは実行時入力にします。管理者・アプリ・移行・Lakekeeperロールを日常診断に使用しません。UIからcheckpointやbatchを直接更新しません。
 - `python -m infra.cdc_control.backup_cli` の `backup`、`inspect-target`、`restore` を、承認済みの専用ネットワークから一回ずつ実行します。 `--database`、`--migrator`、`--app`、`--reader`、`--host`、`--sslmode` は環境に合わせ、アーカイブ・レシート・復旧先証跡のパスはそれぞれ `--archive`、`--receipt`、`--target-proof` で指定します。パスワードは端末にだけ入力します。これはCDC専用メタデータの論理保全であり、一般用途のpg_dumpや既存Lakekeeper物理バックアップの代替ではありません。
 - バックアップはreaderの単一スナップショットで、固定したCDC専用表だけをPostgreSQLのbinary COPYで保全します。レシートはアーカイブと別の信頼できる経路へ保存します。

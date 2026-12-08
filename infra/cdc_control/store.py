@@ -90,6 +90,20 @@ def _source(row: tuple) -> SourceState:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class ReplayRun:
+    """履歴の保存値と現世代から見た観測結果を区別する。"""
+
+    replay_id: str
+    generation: int
+    first_offset: int
+    last_offset: int
+    pending_batch_id: str | None
+    status: str
+    observed_status: str
+    reason_code: str | None
+
+
 class WriterGuard:
     """外部書込み前に、専用セッションが継続中と確認する。"""
 
@@ -362,6 +376,16 @@ class PostgresControlStore:
                 "WHERE source_id=%s AND partition=%s "
                 "AND phase <> 'kafka_committed'",
                 (cp.generation, source_id, partition),
+            )
+            # 旧世代のバッチ再開記録のみ。外部の成功・失敗は推測しない。
+            c.execute(
+                "UPDATE cdc_control.cdc_replay_runs "
+                "SET status='interrupted',"
+                "reason_code='CDC_REPLAY_TERMINAL_UNVERIFIED',"
+                "finished_at=statement_timestamp() WHERE source_id=%s "
+                "AND partition=%s AND generation<%s AND status='running' "
+                "AND pending_batch_id IS NOT NULL",
+                (source_id, partition, cp.generation),
             )
             return cp
 
@@ -715,6 +739,35 @@ class PostgresControlStore:
                     c, batch.source_id, batch.partition, generation, code
                 )
 
+    def load_replay_runs(
+        self,
+        source_id: str,
+        partition: int,
+        *,
+        limit: int = 100,
+    ) -> list[ReplayRun]:
+        """世代を失った未完了の操作を、成功扱いせず読み取り表示する。"""
+        if bounded(limit, 1) > 1000:
+            raise ControlError("CONTROL_REPLAY_LIMIT_INVALID")
+        checked(source_id, HEX)
+        _partition(partition)
+        with self._tx() as c:
+            rows = c.execute(
+                "SELECT r.replay_id,r.generation,r.first_offset,r.last_offset,"
+                "r.pending_batch_id,r.status, "
+                "CASE WHEN r.status='running' AND r.generation<cp.generation "
+                "THEN 'unverified' ELSE r.status END, "
+                "CASE WHEN r.status='running' AND r.generation<cp.generation "
+                "THEN 'CDC_REPLAY_TERMINAL_UNVERIFIED' ELSE r.reason_code END "
+                "FROM cdc_control.cdc_replay_runs AS r "
+                "JOIN cdc_control.cdc_partition_checkpoints AS cp "
+                "USING (source_id,partition) WHERE r.source_id=%s "
+                "AND r.partition=%s ORDER BY r.started_at DESC,r.replay_id "
+                "LIMIT %s",
+                (source_id, partition, limit),
+            ).fetchall()
+            return [ReplayRun(*row) for row in rows]
+
     def begin_replay(
         self,
         replay_id: str,
@@ -755,7 +808,8 @@ class PostgresControlStore:
             c.execute(
                 "INSERT INTO cdc_control.cdc_replay_runs "
                 "(replay_id,source_id,partition,generation,first_offset,"
-                "last_offset,status) VALUES (%s,%s,%s,%s,%s,%s,'running')",
+                "last_offset,pending_batch_id,status) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,'running')",
                 (
                     replay_id,
                     source_id,
@@ -763,6 +817,7 @@ class PostgresControlStore:
                     generation,
                     first_offset,
                     last_offset,
+                    pending_batch_id,
                 ),
             )
 
