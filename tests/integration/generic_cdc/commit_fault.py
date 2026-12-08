@@ -8,7 +8,6 @@ import sys
 
 from infra.cdc.generic_kafka import KafkaDeliveries
 from infra.cdc.generic_storage import IcebergHistory
-
 from native import cdc
 
 

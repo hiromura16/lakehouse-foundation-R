@@ -10,6 +10,8 @@ from os import open as open_file
 from pathlib import Path
 
 import psycopg
+from psycopg import sql
+
 from infra.cdc_control.admin import activate_logins, apply_migration, bootstrap
 from infra.cdc_control.backup import (
     BackupReceipt,
@@ -18,7 +20,6 @@ from infra.cdc_control.backup import (
     restore,
 )
 from infra.cdc_control.config import ControlNames
-from psycopg import sql
 
 _STAGE = Path("/run/generic-cdc-bootstrap")
 _ARCHIVE = _STAGE / "control-backup.bin"

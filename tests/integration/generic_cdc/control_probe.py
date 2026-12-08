@@ -6,9 +6,10 @@ import argparse
 from pathlib import Path
 
 import psycopg
+from psycopg import sql
+
 from infra.cdc_control.admin import activate_logins, apply_migration, bootstrap
 from infra.cdc_control.config import ControlNames
-from psycopg import sql
 
 FIXTURE = Path("/run/generic-cdc-bootstrap")
 

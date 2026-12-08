@@ -9,6 +9,7 @@ from pathlib import Path
 
 import psycopg
 from confluent_kafka import Consumer, TopicPartition
+
 from infra.cdc_control.config import ControlNames
 
 _FIXTURE = Path("/run/generic-cdc-bootstrap")

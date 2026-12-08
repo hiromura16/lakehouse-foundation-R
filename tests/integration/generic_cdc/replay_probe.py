@@ -9,7 +9,6 @@ import sys
 from infra.cdc.generic_replay import ReplayRequest, replay_history
 from infra.cdc_control.config import ControlSettings
 from infra.cdc_control.store import PostgresControlStore
-
 from native import cdc
 
 
