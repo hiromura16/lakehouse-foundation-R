@@ -214,7 +214,7 @@ def _verify_schema_window(observed, prior, latest, lsn):
         raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
 
 
-def _seen(table, expected, reference=None):
+def _seen(table, expected, reference=None, *, exact_clock=False):
     """固定した同じ snapshot でのみ重複を調べる。"""
     from pyiceberg.expressions import In
 
@@ -234,7 +234,7 @@ def _seen(table, expected, reference=None):
             if any(
                 record.get(key) != value
                 for key, value in expected[event_id].items()
-                if key not in _TIMESTAMP
+                if exact_clock or key not in _TIMESTAMP
             ):
                 raise BoundaryError("ICEBERG_EVENT_CONTENT_MISMATCH")
             ids.add(event_id)
@@ -370,24 +370,50 @@ class IcebergHistory:
         if newest != last_lsn:
             raise BoundaryError("CHECKPOINT_LSN_UNVERIFIED")
 
-    def schema_windows(self, source_id, guard):
-        """現在のBronzeスナップショットのソース版観測区間を取得する。"""
+    def schema_windows(
+        self, source_id, guard, *, baseline=None, receipt=None, resumed_rows=()
+    ):
+        """検証済みの再開バッチだけを除外し、他の全履歴を比較する。"""
         from pyiceberg.expressions import EqualTo
 
         guard.assert_held()
         if not self._catalog.table_exists(self.identifier("bronze")):
+            if baseline is not None or receipt is not None:
+                raise BoundaryError("BATCH_BRONZE_RECEIPT_UNVERIFIED")
             return {}
         table = self._load("bronze", guard, create=False)
-        ref = table.current_snapshot()
+        current = _receipt(table)
+        if baseline is not None:
+            verify_ancestry(table, baseline)
+        elif resumed_rows or receipt is not None:
+            verify_ancestry(table, Receipt(current.table_uuid, None))
+        expected = _expected("bronze", resumed_rows)
+        if receipt is not None:
+            verify_ancestry(table, receipt)
+            if _seen(table, expected, receipt, exact_clock=True) != set(
+                expected
+            ):
+                raise BoundaryError("BATCH_BRONZE_RECEIPT_UNVERIFIED")
+        # 後から追記された重複や別内容も現在版で拒否する。復旧処理の
+        # 識別子が一致しても、全列が一致する行だけを観測区間から除く。
+        excluded = _seen(table, expected, current, exact_clock=True)
+        if receipt is not None and excluded != set(expected):
+            raise BoundaryError("BATCH_BRONZE_RECEIPT_UNVERIFIED")
+        if baseline is not None and excluded:
+            # 元の確定履歴から同じ行を差し引かない。除外はその後の追記限定。
+            if _seen(table, expected, baseline, exact_clock=True):
+                raise BoundaryError("BATCH_BRONZE_OVERLAPS_CHECKPOINT")
         windows = {}
-        if ref is not None:
+        if current.snapshot_id is not None:
             batches = table.scan(
-                snapshot_id=ref.snapshot_id,
+                snapshot_id=current.snapshot_id,
                 row_filter=EqualTo("source_id", source_id),
-                selected_fields=("schema_version", "commit_lsn"),
+                selected_fields=("event_id", "schema_version", "commit_lsn"),
             ).to_arrow_batch_reader()
             for batch in batches:
                 for row in batch.to_pylist():
+                    if row["event_id"] in excluded:
+                        continue
                     version, point = row["schema_version"], row["commit_lsn"]
                     if version is None or point is None:
                         continue

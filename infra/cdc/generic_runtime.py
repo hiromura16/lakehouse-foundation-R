@@ -500,6 +500,7 @@ class Ingestor:
         state = self.control.load_source(source.source_id)
         if state is None or state.status != "active":
             raise BoundaryError("SOURCE_NOT_ACTIVE")
+        original_phase = batch.phase
         raw = [event.raw_row(source.source_id) for event in deliveries]
         if batch.phase == "polled":
             raw_proof = _proof(self.storage.append("raw", raw, guard))
@@ -519,28 +520,11 @@ class Ingestor:
 
         global_fields = state.schema_contract
         global_fingerprint = state.schema_fingerprint
-        windows = None
+        versions = []
 
-        def check_schema(observed, fingerprint, event_lsn):
-            """同じバッチの複数昇格にも単調な観測順序を適用する。"""
-            nonlocal global_fields, global_fingerprint, windows
-            if windows is None:
-                windows = self.storage.schema_windows(source.source_id, guard)
-            if global_fields != observed:
-                try:
-                    _check_fields(global_fields, observed)
-                except BoundaryError:
-                    _check_fields(observed, global_fields)
-                    if event_lsn is None:
-                        raise BoundaryError("CDC_SCHEMA_ORDER_UNVERIFIED")
-                    _verify_schema_window(
-                        windows, fingerprint, global_fingerprint, event_lsn
-                    )
-                    return
-            validate_schema_progress(
-                windows, global_fingerprint, fingerprint, event_lsn
-            )
-            global_fields, global_fingerprint = observed, fingerprint
+        def collect_schema(observed, fingerprint, event_lsn):
+            """Raw と同じ原本から得た順番の維持に使う。"""
+            versions.append((observed, fingerprint, event_lsn))
 
         try:
             bronze, quarantine, lsn, fingerprint, fields = _event_rows(
@@ -548,7 +532,7 @@ class Ingestor:
                 deliveries,
                 cp.schema_contract,
                 cp.last_lsn,
-                check_schema=check_schema,
+                check_schema=collect_schema,
             )
         except _HardDeliveryError as exc:
             self.storage.append(
@@ -557,6 +541,51 @@ class Ingestor:
                 guard,
             )
             raise
+
+        if versions:
+            candidates = (
+                bronze
+                if original_phase in ("raw_committed", "bronze_committed")
+                else ()
+            )
+            windows = self.storage.schema_windows(
+                source.source_id,
+                guard,
+                baseline=cp.bronze,
+                receipt=batch.bronze
+                if original_phase == "bronze_committed"
+                else None,
+                resumed_rows=candidates,
+            )
+            try:
+                for observed, version, event_lsn in versions:
+                    if global_fields != observed:
+                        try:
+                            _check_fields(global_fields, observed)
+                        except BoundaryError:
+                            _check_fields(observed, global_fields)
+                            if event_lsn is None:
+                                raise BoundaryError(
+                                    "CDC_SCHEMA_ORDER_UNVERIFIED"
+                                )
+                            _verify_schema_window(
+                                windows, version, global_fingerprint, event_lsn
+                            )
+                            continue
+                    validate_schema_progress(
+                        windows, global_fingerprint, version, event_lsn
+                    )
+                    global_fields, global_fingerprint = observed, version
+            except BoundaryError as exc:
+                self.storage.append(
+                    "quarantine",
+                    [
+                        item.quarantine_row(source.source_id, _code(exc))
+                        for item in deliveries
+                    ],
+                    guard,
+                )
+                raise
 
         kwargs = {}
         if fingerprint is not None and fingerprint != cp.schema_fingerprint:

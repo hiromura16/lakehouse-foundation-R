@@ -53,19 +53,27 @@ class TestIcebergWriter(unittest.TestCase):
         )
         self.row = item.raw_row("example")
 
-    def _scan(self, *, snapshot_id, row_filter):
+    def _scan(self, *, snapshot_id, row_filter, selected_fields=None):
         """実 Arrow の結果を返す簡易 snapshot scan。"""
         import pyarrow as pa
         from pyiceberg.expressions import And, EqualTo, In
 
         self.assertIsInstance(row_filter, (And, EqualTo, In))
         self.scanned.append(snapshot_id)
-        return SimpleNamespace(
-            to_arrow_batch_reader=lambda: pa.Table.from_pylist(
-                self.snapshot_rows.get(snapshot_id, self.current_rows),
-                schema=self.schema,
-            ).to_reader()
-        )
+        rows = self.snapshot_rows.get(snapshot_id, self.current_rows)
+        if isinstance(row_filter, EqualTo):
+            rows = [
+                row
+                for row in rows
+                if row[row_filter.term.name] == row_filter.literal.value
+            ]
+        elif isinstance(row_filter, In):
+            values = {item.value for item in row_filter.literals}
+            rows = [row for row in rows if row[row_filter.term.name] in values]
+        table = pa.Table.from_pylist(rows, schema=self.schema)
+        if selected_fields is not None:
+            table = table.select(selected_fields)
+        return SimpleNamespace(to_arrow_batch_reader=table.to_reader)
 
     def _append(self, arrow, *, branch):
         """擬似的な commit、競合および応答喪失を再現する。"""
@@ -147,6 +155,97 @@ class TestIcebergWriter(unittest.TestCase):
         ):
             self.writer.replay_deliveries(
                 "topic", 0, 0, 0, _Guard(), reference=Receipt("other", 1)
+            )
+
+    def _bronze_history(self):
+        """版変更前後の複数の実 Arrow スナップショットを構成する。"""
+        from infra.cdc.generic_storage import arrow_schema
+
+        self.schema = arrow_schema("bronze")
+        common = {name: None for name in self.schema.names} | {
+            "source_id": "test-source",
+            "kafka_cluster_id": "cluster",
+            "kafka_topic_id": "topic",
+            "kafka_topic": "name",
+            "kafka_partition": 0,
+            "operation": "c",
+            "ingested_at_ms": 1000,
+        }
+        rows = [
+            common
+            | {
+                "event_id": mark * 64,
+                "schema_version": mark * 64,
+                "kafka_offset": idx,
+                "commit_lsn": f"00000000:00000000:{lsn:04x}",
+            }
+            for idx, mark, lsn in ((0, "a", 10), (1, "b", 20), (2, "c", 30))
+        ]
+        operation = SimpleNamespace(operation="append")
+        self.snapshot = SimpleNamespace(
+            snapshot_id=1, parent_snapshot_id=None, summary=operation
+        )
+        mid = SimpleNamespace(
+            snapshot_id=2, parent_snapshot_id=1, summary=operation
+        )
+        self.next_snapshot = SimpleNamespace(
+            snapshot_id=3, parent_snapshot_id=2, summary=operation
+        )
+        self.table.snapshot_by_id = {
+            1: self.snapshot,
+            2: mid,
+            3: self.next_snapshot,
+        }.get
+        contrary = rows[0] | {
+            "event_id": "d" * 64,
+            "kafka_offset": 3,
+            "commit_lsn": "00000000:00000000:0013",
+        }
+        self.snapshot_rows = {1: rows[:1], 2: rows, 3: [*rows, contrary]}
+        return rows
+
+    def test_schema_excludes_only_same_rows_and_keeps_later_old_observations(
+        self,
+    ):
+        from infra.cdc.generic_storage import Receipt
+
+        rows = self._bronze_history()
+        for receipt in (None, Receipt("one", 2)):
+            windows = self.writer.schema_windows(
+                "test-source",
+                _Guard(),
+                baseline=Receipt("one", 1),
+                receipt=receipt,
+                resumed_rows=rows[1:],
+            )
+            self.assertEqual(
+                windows,
+                {
+                    "a" * 64: (
+                        "00000000:00000000:000a",
+                        "00000000:00000000:0013",
+                    )
+                },
+            )
+
+    def test_schema_does_not_exclude_changed_clock_or_baseline_row(self):
+        from infra.cdc.generic_storage import Receipt
+
+        rows = self._bronze_history()
+        with self.assertRaisesRegex(BoundaryError, "EVENT_CONTENT_MISMATCH"):
+            self.writer.schema_windows(
+                "test-source",
+                _Guard(),
+                baseline=Receipt("one", 1),
+                resumed_rows=[dict(rows[1], ingested_at_ms=1001)],
+            )
+        with self.assertRaisesRegex(BoundaryError, "OVERLAPS_CHECKPOINT"):
+            self.writer.schema_windows(
+                "test-source",
+                _Guard(),
+                baseline=Receipt("one", 1),
+                receipt=Receipt("one", 2),
+                resumed_rows=rows,
             )
 
     def test_retry_property_disables_parent_replacement(self):
