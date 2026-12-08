@@ -1,7 +1,8 @@
 # GitHubの使い捨てランナー専用。会社・開発機のサービスには接続しない。
 services:
   generic-broker:
-    image: apache/kafka:4.3.2@sha256:8f325fc00143fed78eabe00b033a86747078bb06edc21345d06651f77ae44f30
+    image: ${GENERIC_CDC_KAFKA_IMAGE:?}
+    pull_policy: never
     networks: [generic_cdc_runtime]
     environment:
       CLUSTER_ID: ${GENERIC_CDC_CLUSTER_ID:?}
@@ -35,7 +36,7 @@ services:
     mem_limit: 3g
     volumes: [generic_sql:/var/opt/mssql]
   generic-connect:
-    # 既存OCI/security gateで検証した合成用イメージだけを指定する。
+    # 同じrunnerのTrivy/Fedoraゲートで照合した合成用OCI。
     image: ${GENERIC_CDC_CONNECT_IMAGE:?}
     pull_policy: never
     networks: [generic_cdc_runtime]

@@ -306,6 +306,7 @@ def assert_boundary_rows(
     """故障直後のRaw／Bronze有無と復旧後の各1件を確認する。"""
     expected = {
         "raw": (0, 0),
+        "outage": (0, 0),
         "bronze": (1, 0),
         "before": (1, 1),
         "after": (1, 1),
@@ -327,6 +328,106 @@ def assert_boundary_rows(
         require(actual, [[count]], "障害境界のRaw／Bronze保存数")
 
 
+def assert_bad_marker(
+    trino: Trino, namespace: str, prefix: str, offset: int, shape: str
+) -> None:
+    """異常な世代では原本と理由だけを保存し、Bronzeへ流さない。"""
+    route, reason = {
+        "missing": ("fresh.channels", "CAPTURE_ATTESTATION_MISSING"),
+        "wrong": ("stage_area.___", "CAPTURE_GENERATION_CHANGED"),
+    }[shape]
+    if re.fullmatch(r"foundation-r-cdc-e2e-[0-9]+-[0-9]+", prefix) is None:
+        raise ReadbackError("合成topicのprefixが不正です")
+    where = (
+        f"WHERE kafka_topic='{prefix}.cdc_generic_fixture.{route}' "
+        f"AND kafka_partition=0 AND kafka_offset={offset}"
+    )
+    for suffix, expected in (
+        ("raw_cdc.delivery_history", 1),
+        ("bronze_cdc.change_events", 0),
+        ("quarantine_cdc.invalid_events", 1),
+    ):
+        reason_filter = (
+            f" AND reason_code='{reason}'"
+            if suffix.startswith("quarantine")
+            else ""
+        )
+        rows = trino.query(
+            f"SELECT count(*) FROM lake.{namespace}_{suffix} "
+            f"{where}{reason_filter}"
+        )
+        require(rows, [[expected]], "異常世代の原本・隔離・Bronze分離")
+
+
+def assert_routing_divergence(
+    trino: Trino, namespace: str, prefix: str
+) -> None:
+    """CREATE VIEW後に経路が分岐しても、当該キーを返さない。"""
+    source = Source(
+        prefix, "cdc_generic_fixture", "fresh", "meters", ("meter_id",), True
+    )
+    sandbox = f"{namespace}_routing_fixture"
+    copied = f"lake.{sandbox}.change_events"
+    view = f"lake.{sandbox}.{source.view_prefix}_current_v"
+    filter_rows = (
+        "WHERE source_table='meters' AND operation='r' "
+        "AND json_extract_scalar(after_json, '$.meter_id') IN ('101', '102')"
+    )
+    trino.query(f"CREATE SCHEMA lake.{sandbox}")
+    trino.query(
+        f"CREATE TABLE {copied} AS SELECT * "
+        f"FROM lake.{namespace}_bronze_cdc.change_events {filter_rows}"
+    )
+    trino.query(
+        current_sql(
+            source,
+            (("meter_id", "INTEGER"),),
+            bronze_schema=sandbox,
+            silver_schema=sandbox,
+        )
+    )
+    query = f"SELECT meter_id FROM {view} ORDER BY meter_id"
+    require(trino.query(query), [[101], [102]], "分岐前の全キー")
+    names = [row[0] for row in trino.query(f"DESCRIBE {copied}")]
+    if (
+        not names
+        or "kafka_partition" not in names
+        or any(not re.fullmatch(r"[a-z][a-z_0-9]*", name) for name in names)
+    ):
+        raise ReadbackError("合成複製に必要な列がありません")
+    projection = ", ".join(
+        "kafka_partition + 1" if col == "kafka_partition" else col
+        for col in names
+    )
+    trino.query(
+        f"INSERT INTO {copied} SELECT {projection} FROM {copied} "
+        "WHERE json_extract_scalar(after_json, '$.meter_id')='101'"
+    )
+    require(
+        trino.query(verify_key_routing_sql(source, bronze_schema=sandbox)),
+        [[1]],
+        "別partitionに分岐したキーの診断",
+    )
+    require(trino.query(query), [[102]], "分岐キーは既存ビューでも遮断")
+
+
+def assert_physical_nullable(
+    trino: Trino, namespace: str, deadline: float
+) -> None:
+    """旧captureで新規レコードは届くが新しい物理列は含まれない。"""
+    wait_for(
+        trino,
+        "SELECT operation, json_extract_scalar(after_json, '$.label'), "
+        "json_extract(after_json, '$.physical_nullable_note') IS NULL "
+        f"FROM lake.{namespace}_bronze_cdc.change_events "
+        "WHERE source_table='meters' AND "
+        "json_extract_scalar(after_json, '$.meter_id')='104'",
+        [["c", "Physical nullable check", True]],
+        deadline,
+        "既存captureの固定列とSQL ServerからのCDC継続",
+    )
+
+
 def assert_fixture_mutations(
     trino: Trino, namespace: str, evidence: Any, deadline: float
 ) -> None:
@@ -342,7 +443,7 @@ def assert_fixture_mutations(
         trino,
         "SELECT json_extract_scalar(after_json, '$.phase2_nullable_note') "
         f"FROM lake.{namespace}_bronze_cdc.change_events "
-        "WHERE source_table='meters' AND kafka_partition=0 "
+        "WHERE source_table='channels' AND kafka_partition=0 "
         f"AND kafka_offset={changed}",
         [["合成通知"]],
         deadline,
@@ -351,7 +452,7 @@ def assert_fixture_mutations(
     wait_for(
         trino,
         f"SELECT count(*) FROM lake.{namespace}_quarantine_cdc.invalid_events "
-        "WHERE ends_with(kafka_topic, '.meters') AND kafka_partition=0 "
+        "WHERE ends_with(kafka_topic, '.channels') AND kafka_partition=0 "
         f"AND kafka_offset={poison} AND length(reason_code) > 0 "
         "AND length(value_bytes) > 0",
         [[1]],
@@ -361,7 +462,7 @@ def assert_fixture_mutations(
     require(
         trino.query(
             f"SELECT count(*) FROM lake.{namespace}_bronze_cdc.change_events "
-            "WHERE source_table='meters' AND kafka_partition=0 "
+            "WHERE source_table='channels' AND kafka_partition=0 "
             f"AND kafka_offset={poison}"
         ),
         [[0]],
@@ -402,6 +503,10 @@ def main() -> int:
             "stream",
             "expanded",
             "mutations",
+            "nullable-anchor",
+            "physical-nullable",
+            "routing-divergence",
+            "bad-marker",
             "raw-parity",
             "boundary-rows",
         ),
@@ -409,8 +514,10 @@ def main() -> int:
     parser.add_argument("--broker-evidence", type=argparse.FileType("r"))
     parser.add_argument("--offset", type=int)
     parser.add_argument(
-        "--fault", choices=("raw", "bronze", "before", "after", "restored")
+        "--fault",
+        choices=("raw", "bronze", "before", "after", "outage", "restored"),
     )
+    parser.add_argument("--marker", choices=("missing", "wrong"))
     args = parser.parse_args()
     namespace_shape = r"generic_e2e_[0-9]{1,14}_[0-9]{1,14}"
     if re.fullmatch(namespace_shape, args.namespace) is None:
@@ -423,6 +530,31 @@ def main() -> int:
         assert_stream(trino, args.logical_server, args.namespace, deadline)
     elif args.phase == "expanded":
         assert_expanded(trino, args.namespace, args.logical_server, deadline)
+    elif args.phase == "bad-marker":
+        if args.marker is None or args.offset is None or args.offset < 0:
+            parser.error("合成世代の種別とoffsetが必須です")
+        assert_bad_marker(
+            trino,
+            args.namespace,
+            args.logical_server,
+            args.offset,
+            args.marker,
+        )
+    elif args.phase == "routing-divergence":
+        assert_routing_divergence(trino, args.namespace, args.logical_server)
+    elif args.phase == "physical-nullable":
+        assert_physical_nullable(trino, args.namespace, deadline)
+    elif args.phase == "nullable-anchor":
+        wait_for(
+            trino,
+            "SELECT count(*) "
+            f"FROM lake.{args.namespace}_bronze_cdc.change_events "
+            "WHERE source_table='channels' AND operation='u' "
+            "AND json_extract_scalar(after_json, '$.label')='Nullable anchor'",
+            [[1]],
+            deadline,
+            "nullable発行の直前に実UPDATEが保存されたこと",
+        )
     elif args.phase == "mutations" and args.broker_evidence:
         assert_fixture_mutations(
             trino, args.namespace, args.broker_evidence, deadline

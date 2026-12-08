@@ -45,8 +45,17 @@ def add_optional(msg: bytes) -> bytes:
     ).encode("utf-8")
 
 
+def eligible_body(value: bytes) -> dict[str, Any] | None:
+    """読み返し時に同じfixtureが投入したpoisonを候補にしない。"""
+    try:
+        parsed = json.loads(value)
+    except (UnicodeError, json.JSONDecodeError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def source_event(
-    topic: str, prefix: str
+    topic: str, prefix: str, operation: str = "u"
 ) -> tuple[bytes, bytes, list[tuple[str, bytes]]]:
     """別groupで既存の新規合成UPDATEだけを選び、元のgroupを変更しない。"""
     c = Consumer(
@@ -65,6 +74,7 @@ def source_event(
         if low != 0 or not 1 <= high <= 100:
             raise ValueError("FIXTURE_KAFKA_POSITION_INVALID")
         c.assign([TopicPartition(topic, 0, low)])
+        chosen = None
         for expected in range(low, high):
             msg = c.poll(10)
             if msg is None or msg.error() or msg.offset() != expected:
@@ -74,7 +84,8 @@ def source_event(
             if (
                 key is not None
                 and value is not None
-                and json.loads(value)["payload"]["op"] == "u"
+                and (parsed := eligible_body(value)) is not None
+                and parsed["payload"]["op"] == operation
             ):
                 headers = list(msg.headers() or ())
                 marker = [
@@ -84,7 +95,9 @@ def source_event(
                 ]
                 if len(marker) != 1:
                     raise ValueError("FIXTURE_CAPTURE_MARKER_MISSING")
-                return key, value, headers
+                chosen = key, value, headers
+        if chosen is not None:
+            return chosen
         raise ValueError("FIXTURE_UPDATE_NOT_FOUND")
     finally:
         c.close()
@@ -94,7 +107,7 @@ def send(prefix: str) -> tuple[int, int]:
     """合成producerの配達確認を待って、2件のoffsetを返す。"""
     if re.fullmatch(r"foundation-r-cdc-e2e-[0-9]+-[0-9]+", prefix) is None:
         raise ValueError("FIXTURE_PREFIX_REQUIRED")
-    topic = f"{prefix}.cdc_generic_fixture.fresh.meters"
+    topic = f"{prefix}.cdc_generic_fixture.fresh.channels"
     key, source, headers = source_event(topic, prefix)
     p = Producer(
         {
@@ -115,7 +128,12 @@ def send(prefix: str) -> tuple[int, int]:
 
     for body in (add_optional(source), b'{"malformed_fixture":'):
         p.produce(
-            topic, value=body, key=key, partition=0, on_delivery=delivered
+            topic,
+            value=body,
+            key=key,
+            headers=headers,
+            partition=0,
+            on_delivery=delivered,
         )
     if p.flush(15) or failures or len(offsets) != 2:
         raise ValueError("FIXTURE_DELIVERY_UNCONFIRMED")
@@ -124,10 +142,57 @@ def send(prefix: str) -> tuple[int, int]:
     return tuple(offsets)
 
 
+def send_bad_marker(prefix: str, shape: str) -> int:
+    """異常なマーカーは既に作った合成topicにだけ追加する。"""
+    if re.fullmatch(r"foundation-r-cdc-e2e-[0-9]+-[0-9]+", prefix) is None:
+        raise ValueError("FIXTURE_PREFIX_REQUIRED")
+    route, operation = {
+        "missing": ("fresh.channels", "u"),
+        "wrong": ("stage_area.___", "c"),
+    }[shape]
+    topic = f"{prefix}.cdc_generic_fixture.{route}"
+    key, value, originals = source_event(topic, prefix, operation)
+    header_name = "x-foundation-cdc-generation"
+    headers = [(name, v) for name, v in originals if name != header_name]
+    if shape == "wrong":
+        bogus = b"capture-" + b"f" * 64
+        if (header_name, bogus) in originals:
+            raise ValueError("FIXTURE_MARKER_NOT_ACTUALLY_CHANGED")
+        headers.append((header_name, bogus))
+    producer = Producer(
+        {
+            "bootstrap.servers": "generic-broker:9092",
+            "enable.idempotence": True,
+            "acks": "all",
+            "message.timeout.ms": 10000,
+        }
+    )
+    receipts = []
+
+    def delivered(error, msg) -> None:
+        if error is None and msg.topic() == topic and msg.partition() == 0:
+            receipts.append(msg.offset())
+
+    producer.produce(
+        topic,
+        value=value,
+        key=key,
+        headers=headers,
+        partition=0,
+        on_delivery=delivered,
+    )
+    if producer.flush(15) or len(receipts) != 1:
+        raise ValueError("FIXTURE_MARKER_ACK_MISSING")
+    return receipts[0]
+
+
 if __name__ == "__main__":
     try:
-        changed, poison = send(sys.argv[1])
-        print(json.dumps({"changed": changed, "poison": poison}))
+        if len(sys.argv) == 3:
+            print(send_bad_marker(sys.argv[1], sys.argv[2]))
+        else:
+            changed, poison = send(sys.argv[1])
+            print(json.dumps({"changed": changed, "poison": poison}))
     except (ValueError, RuntimeError, KeyError, TypeError):
         print("GENERIC_CDC_KAFKA_INJECTION_FAILED", file=sys.stderr)
         raise SystemExit(1) from None

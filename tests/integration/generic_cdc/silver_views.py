@@ -189,7 +189,18 @@ def current_sql(
     )
     projection = "".join(f",\n       {item}" for item in projections)
     return f"""CREATE VIEW {view} AS
-WITH ranked AS (
+WITH clean AS (
+    SELECT primary_key_json
+    FROM {bronze}
+    WHERE {_source_filter(source)}
+      AND operation IN ('r', 'c', 'u', 'd')
+      AND primary_key_json IS NOT NULL
+    GROUP BY primary_key_json
+    -- 異なる配送経路に分岐したキーは、ビューを読み取るたびに除外する。
+    HAVING count(DISTINCT ROW(
+        kafka_cluster_id, kafka_topic_id, kafka_partition
+    )) = 1
+), ranked AS (
     SELECT event_id, operation, schema_version, kafka_offset,
            primary_key_json, after_json,
            row_number() OVER (
@@ -203,7 +214,7 @@ WITH ranked AS (
     FROM {bronze}
     WHERE {_source_filter(source)}
       AND operation IN ('r', 'c', 'u', 'd')
-      AND primary_key_json IS NOT NULL
+      AND primary_key_json IN (SELECT primary_key_json FROM clean)
 )
 SELECT event_id, operation, schema_version, kafka_offset,
        primary_key_json, after_json{projection}

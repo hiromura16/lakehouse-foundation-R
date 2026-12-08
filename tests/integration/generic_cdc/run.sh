@@ -16,13 +16,18 @@ if [[ -v DOCKER_HOST || -v DOCKER_CONTEXT ]]; then
     echo 'GENERIC_CDC_NO_EXTERNAL_DOCKER' >&2
     exit 1
 fi
-# 参照は既存のOCI検査が同じrunnerへ読み込んだものに限定する。
-archive="${CDC_INFRA_ARCHIVES_DIR:?run verified local image build first}/connect.json"
-config=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["config"])' "$archive")
-manifest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest"])' "$archive")
-GENERIC_CDC_CONNECT_IMAGE=$(python3 scripts/cdc_infrastructure_images.py local-tag connect ci --config "$config")
-python3 scripts/cdc_infrastructure_images.py inspect-local "$GENERIC_CDC_CONNECT_IMAGE" --manifest "$manifest"
-export GENERIC_CDC_CONNECT_IMAGE
+# 同じrunnerで直前にゲートが検査したアーカイブ由来だけを起動する。
+for slot in kafka connect; do
+    archive="${CDC_INFRA_ARCHIVES_DIR:?verified OCI directory required}/$slot.json"
+    config=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["config"])' "$archive")
+    manifest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest"])' "$archive")
+    tag=$(python3 scripts/cdc_infrastructure_images.py local-tag "$slot" ci --config "$config")
+    python3 scripts/cdc_infrastructure_images.py inspect-local "$tag" --manifest "$manifest"
+    case "$slot" in
+        kafka) export GENERIC_CDC_KAFKA_IMAGE="$tag" ;;
+        connect) export GENERIC_CDC_CONNECT_IMAGE="$tag" ;;
+    esac
+done
 assignments=$(python3 "$suite/hosted_stage.py" create)
 while IFS='=' read -r name value; do
     case "$name" in GENERIC_CDC_PROJECT|GENERIC_CDC_STAGE|GENERIC_CDC_NAMESPACE|GENERIC_CDC_TOPIC_PREFIX|GENERIC_CDC_TRINO_CATALOG_DIR)
@@ -161,6 +166,11 @@ readback snapshot
 phase=stream
 sql < "$suite/20-stream.sql" >/dev/null 2>&1
 readback stream
+phase=split-key-live-view
+readback routing-divergence
+phase=physical-nullable-column
+sql < "$suite/25-nullable-column.sql" >/dev/null 2>&1
+readback physical-nullable
 phase=expanded-source
 "${compose[@]}" stop native-cdc >/dev/null
 cp -- "$suite/source-expanded-v2.json" "$stage/cdc-tables.json"
@@ -169,6 +179,15 @@ configure expand
 sql < "$suite/40-expand-stream.sql" >/dev/null 2>&1
 readback expanded
 phase=nullable-poison
+# nullableの合成昇格はchannelsだけ。旧captureの後続は投入せず、
+# metersの実障害検証に別スキーマを混ぜない。
+sql <<'SQL' >/dev/null 2>&1
+USE [cdc_generic_fixture];
+UPDATE [fresh].[channels] SET [label]=N'Nullable anchor'
+WHERE [meter_id]=101 AND [channel_id]=2;
+GO
+SQL
+readback nullable-anchor
 "${compose[@]}" exec -T native-cdc python - "$prefix"     < "$suite/kafka_fixture.py" > "$stage/fixture-offsets.json"
 python3 "$suite/trino_readback.py" mutations --endpoint "http://$trino"     --namespace "$ns" --logical-server "$prefix"     --broker-evidence "$stage/fixture-offsets.json"
 phase=restart
@@ -205,12 +224,31 @@ SQL
     control_read "$offset" restored
     python3 "$suite/trino_readback.py" boundary-rows --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix"         --offset "$offset" --fault restored
 done
+boundary_rows() {
+    python3 "$suite/trino_readback.py" boundary-rows --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix" --offset "$1" --fault "$2"
+}
+iceberg_identity() {
+    "${compose[@]}" run --rm -T --no-deps --entrypoint python         native-cdc - "$ns" < "$suite/iceberg_identity.py"
+}
+check_outage_before() {
+    boundary_rows "$1" outage
+    baseline_iceberg=$(iceberg_identity)
+}
+check_outage_failed() {
+    boundary_rows "$1" outage
+    [[ "$(iceberg_identity)" == "$baseline_iceberg" ]]
+}
+check_outage_recovered() {
+    boundary_rows "$1" restored
+    iceberg_identity | python3 "$suite/iceberg_identity.py" compare "$baseline_iceberg"
+}
 for dependency in catalog storage; do
     phase="outage-$dependency"
     "${compose[@]}" stop native-cdc >/dev/null
     offset=$(control_read 0 initial)
     [[ "$offset" =~ ^[0-9]+$ ]]
     case "$dependency" in catalog) key=197 ;; storage) key=198 ;; esac
+    check_outage_before "$offset"
     "${compose[@]}" stop "$dependency" >/dev/null
     sql <<SQL >/dev/null 2>&1
 USE [cdc_generic_fixture];
@@ -225,14 +263,17 @@ SQL
     # 実際のプロセス失敗後にKafkaとPostgreSQLを独立して読む。
     control_read "$offset" outage
     "${compose[@]}" up -d --wait --wait-timeout 120 "$dependency"         > "$stage/dependency-restart.log" 2>&1
+    check_outage_failed "$offset"
     "${compose[@]}" up -d native-cdc > "$stage/outage-restart.log" 2>&1
     control_read "$offset" restored
+    check_outage_recovered "$offset"
     printf 'GENERIC_CDC_DEPENDENCY_RECOVERED=%s\n' "$dependency"
 done
 phase=postgres-outage
 "${compose[@]}" stop native-cdc >/dev/null
 offset=$(control_read 0 initial)
 [[ "$offset" =~ ^[0-9]+$ ]]
+check_outage_before "$offset"
 "${compose[@]}" stop catalog-db >/dev/null
 sql <<'SQL' >/dev/null 2>&1
 USE [cdc_generic_fixture];
@@ -246,8 +287,10 @@ timeout 150 "${compose[@]}" run --rm -T --no-deps native-cdc     > "$stage/pg-ou
 "${compose[@]}" up -d --wait --wait-timeout 120 catalog-db     > "$stage/pg-start.log" 2>&1
 # PostgreSQLへの接続が復帰してもConsumer再起動前は両方の位置が動かない。
 control_read "$offset" outage
+check_outage_failed "$offset"
 "${compose[@]}" up -d native-cdc > "$stage/pg-recover.log" 2>&1
 control_read "$offset" restored
+check_outage_recovered "$offset"
 printf 'GENERIC_CDC_DEPENDENCY_RECOVERED=%s\n' catalog-db
 phase=edge-outbox
 edge_pid=''
@@ -443,6 +486,20 @@ printf '{"version":1,"partitions":[{"topic":"%s","partition":0,"offset":%d}]}\n'
 only_table segments
 expect_blocked KAFKA_RETENTION_GAP_OR_RESET segments
 control_read "$initial" retention segments
+for shape in missing wrong; do
+    phase="isolated-capture-marker-$shape"
+    case "$shape" in
+      missing) table=channels; reason=CAPTURE_ATTESTATION_MISSING ;;
+      wrong) table=計測点; reason=CAPTURE_GENERATION_CHANGED ;;
+    esac
+    offset=$(control_read 0 initial "$table")
+    delivered=$("${compose[@]}" run --rm -T --no-deps --entrypoint python native-cdc - "$prefix" "$shape" < "$suite/kafka_fixture.py")
+    [[ "$offset" == "$delivered" ]]
+    only_table "$table"
+    expect_blocked "$reason" "$table"
+    control_read "$offset" bad-marker "$table"
+    python3 "$suite/trino_readback.py" bad-marker --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix" --offset "$offset"         --marker "$shape"
+done
 phase=complete
 # 単独でoverall E2Eとは呼ばない。障害受入は別の必須ステップ。
 echo 'GENERIC_CDC_SQL_TO_TRINO_PHASES_PASS'

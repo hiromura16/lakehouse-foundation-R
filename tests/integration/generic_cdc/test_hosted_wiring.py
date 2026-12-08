@@ -34,7 +34,22 @@ class HostedWiringTest(unittest.TestCase):
             "native/edge/**",
         ):
             self.assertIn(f"\n      - {dependency}\n", text)
-        self.assertIn("runs-on: ubuntu-latest", text)
+        self.assertIn("branches: [main, codex/generic-cdc-pg-iceberg]", text)
+        self.assertIn("runs-on: ubuntu-26.04", text)
+        self.assertLess(
+            text.index("cdc_infrastructure_image_gate\n"),
+            text.index("tests/integration/generic_cdc/run.sh\n"),
+        )
+        compose = (
+            ROOT / "tests/integration/generic_cdc/"
+            "compose.services.generic-cdc-e2e.yaml"
+        ).read_text()
+        for slot in ("KAFKA", "CONNECT"):
+            self.assertIn(
+                f"image: ${{GENERIC_CDC_{slot}_IMAGE:?}}\n"
+                "    pull_policy: never",
+                compose,
+            )
         self.assertIn("pull_request.head.repo.full_name", text)
         self.assertNotIn("pull_request_target", text)
         self.assertIn("persist-credentials: false", text)

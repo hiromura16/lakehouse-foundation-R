@@ -18,9 +18,10 @@ def observe(prefix: str, offset: int, table: str) -> list[object]:
     """既存実行groupを購読せず、Topic末尾と確定点を別々に読む。"""
     if re.fullmatch(r"foundation-r-cdc-e2e-[0-9]+-[0-9]+", prefix) is None:
         raise ValueError("FIXTURE_COMMIT_OBSERVE_SCOPE")
-    if table not in {"segments", "meters"}:
+    if table not in {"segments", "meters", "channels", "計測点"}:
         raise ValueError("FIXTURE_TABLE_INVALID")
-    topic = f"{prefix}.cdc_generic_fixture.fresh.{table}"
+    route = "stage_area.___" if table == "計測点" else f"fresh.{table}"
+    topic = f"{prefix}.cdc_generic_fixture.{route}"
     client = Consumer(
         {
             "bootstrap.servers": "generic-broker:9092",
@@ -99,7 +100,9 @@ def main(
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         low, high, *state = observe(prefix, offset, table)
-        if expected == "outage":
+        if expected == "bad-marker":
+            matched = state[:2] == [offset, offset - 1]
+        elif expected == "outage":
             matched = state[:2] == [offset, offset - 1] and state[2] in {
                 None,
                 "polled",

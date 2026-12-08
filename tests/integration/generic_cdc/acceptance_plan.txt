@@ -41,16 +41,19 @@ Rawに配送原本が残ることはKafkaとのバイト一致で別途確認し
 チェックポイントを変えません。Debeziumの履歴設定によっては新規表の
 追加前にschemaの収集手順が必要です。既存トピックの初期化やoffsetの
 書換で試験を成立させません。`40-expand-stream.sql` では追加表の
-nullable列について値あり・NULLを確かめます。**既存表への nullable列
-追加**は追加表の検査と別で、Debeziumが実際に取得することを確認します。
+nullable列について値あり・NULLを確かめます。既存表へのnullable追加は
+`25-nullable-column.sql` で実際にSQL Serverに `ALTER TABLE` を行い、
+物理表に列がある一方、既存capture instanceでは列が追加されないことを
+システム表で確認します。普通の追加行はCDCに届きますが、新列は含みません。
 
 Silver Typed Historyは明示した業務列を型付けします。CDC選択設定へ
 全列の列挙を加えるものではありません。現在の合成ビューは
 JSONスカラーの型変換を対象とし、精度付きDecimalのbase64表現、
 日付やタイムゾーンの論理型を変換できたとはみなしません。
 キー付きでCurrent Stateを許可した表のみビューを作ります。
-同一のキーが複数Topic ID／partitionに属する場合は検査を不合格とし、
-変化順を推測しません。
+同一のキーが複数クラスタ／Topic ID／partitionに属する場合は
+分岐キーだけをCurrent Stateから除外し、集計SQLで診断できます。
+ビュー作成後に分岐を増やす合成例でも判定を再実行します。
 
 ## 障害時に比較する実測値
 
@@ -92,13 +95,20 @@ runner IDと試行番号から新しいComposeプロジェクトを割り当て�
 公開artifactへ出さず、固定結果と位相名を確認に使います。
 
 - 互換nullableとpoisonは隔離Kafkaへ注入してからRaw／Bronze／Quarantineを
-  照合します。既存SQL Server capture generationでnullable ADDを取得した
-  証拠ではありません。
+  照合します。実SQLの旧capture確認とは切り離した互換性検査です。
+  マーカー欠落／変更時は対象のRawとQuarantineに各1件、Bronzeは0件、
+  Kafkaと制御DBは未進行であることを確認します。
+  DBAが実際に新capture instanceへ切り替えた検証は、この試験にはありません。
 - Postgresは製品の制御DB専用バックアップAPIを使い、復旧専用の空DBへ
   別ロールで復元した古い位置でConsumerを起動します。整合しない場合は
   元のグループも元の制御DBも進みません。
 - Catalog／SeaweedFSは一方ずつ実際に停止し、位置の不変、復旧、Raw原本の
-  重複なしを確認します。Kafkaコミットの前後はConsumerだけを停止します。
+  Bronzeの同一オフセットの件数、Raw/Bronzeのtable UUIDとsnapshot IDを
+  停止前、依存先再開直後（Consumer停止中）、Consumer再開後に照合します。
+  PostgreSQLの停止も同様です。Kafkaコミットの前後はConsumerだけを停止します。
+- Kafka／Connectは合成ジョブ内で構築したOCIを既存Trivy/Fedoraゲートに通し、
+  同じmanifestとconfigに一致したローカルイメージだけを起動します。
+  合成ネットワークだけのPLAINTEXT疎通であり、既存TLS受入を置換しません。
 - Rawの一部を別Iceberg名前空間へ二度再構築し、参照した確定済みRawと
   稼働中checkpointを変えません。resetとretentionは合成topic/groupだけに
   最後に適用し、それぞれの停止理由を確認します。
