@@ -29,6 +29,12 @@ JSONで指定します。例は `infra/cdc-infrastructure/config/examples/cdc-ta
 主キーがなければ空配列かつ `current_state: false` です。
 有効表がゼロ、設定キーが余る、同名が重複する場合は停止します。
 設定だけで、固定された業務列やDDLを補いません。
+`capture_generation` はDBAが確認したCapture世代の合意済み識別子です。
+形式は `capture-` に小文字のSHA-256（64桁）を続けた値で、設定例の値は
+合成用であり実DBにコピーしません。Connectorは該当するKafkaトピック
+だけに `x-foundation-cdc-generation` を付けます。無印・不一致・重複は
+隔離し、確定位置を進めません。ヘッダー一致は、DBAが確認した世代との
+設定整合を示すもので、SQL Serverの実世代を自動調査した証拠ではありません。
 
 [複数表の設定例](../../infra/cdc-infrastructure/config/examples/cdc-tables-multiple.json)
 と [v2のJSON Schema](../../infra/cdc-infrastructure/config/schema/cdc-tables-v2.schema.json)

@@ -44,7 +44,9 @@ def synthetic_table():
     return parse_table_config(
         b'{"version":2,"database":"synthetic","tables":['
         b'{"schema":"selection","table":"events","enabled":true,'
-        b'"primary_key":["id"],"current_state":true}]}'
+        b'"primary_key":["id"],"current_state":true,"capture_generation":"capture-'
+        + b"a" * 64
+        + b'"}]}'
     )
 
 

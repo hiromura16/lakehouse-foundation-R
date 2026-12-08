@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 from contextlib import ExitStack, contextmanager
+from dataclasses import replace
 from pathlib import Path
 from tarfile import TarError
 
@@ -286,6 +287,45 @@ def topic_contract(selection, namespace=DEFAULT_NAMESPACE):
     return foundation | data
 
 
+def capture_headers(selection, namespace):
+    """承認した世代印を合致したトピックだけに付ける。"""
+    # 別業務名の変換衝突を先に検査し、1トピックへ複数印を付けない。
+    configured_topic_layout(selection, namespace)
+    options = {
+        "header.converter": (
+            "org.apache.kafka.connect.storage.SimpleHeaderConverter"
+        ),
+    }
+    aliases = []
+    for row in selection.enabled_selections:
+        topic = data_topic_name(
+            namespace.data_prefix, selection.database, row.qualified_name
+        )
+        digest = hashlib.sha256(topic.encode("ascii")).hexdigest()
+        alias = f"capture{digest[:24]}"
+        insist(alias not in aliases, "CDC_CAPTURE_HEADER_ALIAS_COLLISION")
+        aliases.append(alias)
+        transforms = f"transforms.{alias}"
+        predicates = f"predicates.{alias}"
+        options.update(
+            {
+                f"{transforms}.type": (
+                    "org.apache.kafka.connect.transforms.InsertHeader"
+                ),
+                f"{transforms}.header": "x-foundation-cdc-generation",
+                f"{transforms}.value.literal": row.capture_generation,
+                f"{transforms}.predicate": alias,
+                f"{predicates}.type": (
+                    "org.apache.kafka.connect.transforms.predicates.TopicNameMatches"
+                ),
+                f"{predicates}.pattern": re.escape(topic),
+            }
+        )
+    options["transforms"] = ",".join(aliases)
+    options["predicates"] = ",".join(aliases)
+    return options
+
+
 def connector_contract(
     values,
     selection,
@@ -330,6 +370,7 @@ def connector_contract(
         "value.converter.schemas.enable": "true",
         "event.processing.failure.handling.mode": "fail",
         "event.converting.failure.handling.mode": "fail",
+        **capture_headers(selection, namespace),
     }
 
     if insists_auto_topic_setting(values):
@@ -1842,6 +1883,34 @@ def summarize_connector_delta(actual, expected):
     }
 
 
+def connector_selection_delta(
+    actual, expected, values, selection, *, namespace, discover_schema
+):
+    """追加時の旧ヘッダー構成も照合し、既存の世代印は変更しない。"""
+    delta = summarize_connector_delta(actual, expected)
+    if (
+        delta["table_selection"] != "different"
+        or delta["removed_table_count"] != 0
+    ):
+        return delta
+    filters = literal_table_filters(actual.get("table.include.list"))
+    prior = replace(
+        selection,
+        tables=tuple(
+            row
+            for row in selection.enabled_selections
+            if re.escape(row.qualified_name) in filters
+        ),
+    )
+    prior_contract = connector_contract(
+        values, prior, namespace=namespace, discover_schema=discover_schema
+    )
+    delta["other_connector_settings_differ"] = {
+        k: v for k, v in actual.items() if k != "table.include.list"
+    } != {k: v for k, v in prior_contract.items() if k != "table.include.list"}
+    return delta
+
+
 def existing_selection_ids(runtime, selection, observed):
     """稼働中の表の消失を新しい表の作成と混同しない。"""
     ident = runtime.container(
@@ -1863,7 +1932,14 @@ def existing_selection_ids(runtime, selection, observed):
         discover_schema=True,
         namespace=active_namespace(runtime),
     )
-    delta = summarize_connector_delta(config, expected)
+    delta = connector_selection_delta(
+        config,
+        expected,
+        runtime.values,
+        selection,
+        namespace=active_namespace(runtime),
+        discover_schema=True,
+    )
     insist(
         delta["table_selection"] == "different"
         and delta["added_table_count"] > 0
@@ -2041,7 +2117,14 @@ def update_selected_connector(runtime, selection):
     )
     status, actual = runtime.http(endpoint)
     insist(status == 200 and type(actual) is dict, "CONNECT_CONFIG_INVALID")
-    delta = summarize_connector_delta(actual, expected)
+    delta = connector_selection_delta(
+        actual,
+        expected,
+        runtime.values,
+        selection,
+        namespace=active_namespace(runtime),
+        discover_schema=True,
+    )
     insist(
         not delta["other_connector_settings_differ"], "CONNECTOR_CONFIG_DRIFT"
     )

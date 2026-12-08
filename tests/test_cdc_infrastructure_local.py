@@ -212,7 +212,8 @@ class LocalCliTest(unittest.TestCase):
                 '{"version":2,"database":"'
                 + values()["SQL_DATABASE"]
                 + '","tables":[{"schema":"selection","table":"events",'
-                '"enabled":true,"primary_key":["id"],"current_state":true}]}'
+                '"enabled":true,"primary_key":["id"],"current_state":true,'
+                '"capture_generation":"capture-' + "a" * 64 + '"}]}'
             ).encode()
         )
         self.namespace = self.env.with_name("namespace.json")

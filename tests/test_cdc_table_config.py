@@ -28,6 +28,7 @@ def row(table: str, schema: str = "dbo", enabled: bool = True) -> dict:
         "enabled": enabled,
         "primary_key": ["id"],
         "current_state": True,
+        "capture_generation": "capture-" + "a" * 64,
     }
 
 

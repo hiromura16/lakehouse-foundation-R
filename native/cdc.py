@@ -142,6 +142,7 @@ def sources_from_config(config, prefix):
             table=by_topic[name].table,
             primary_key=by_topic[name].primary_key,
             current_state=by_topic[name].current_state,
+            capture_generation=by_topic[name].capture_generation,
             topic=name,
         )
         for name in layout.data

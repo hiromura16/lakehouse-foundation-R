@@ -153,6 +153,7 @@ def probe(settings, environment):
                             "enabled": True,
                             "primary_key": ["fixture_id"],
                             "current_state": True,
+                            "capture_generation": "capture-" + "a" * 64,
                         }
                     ],
                 }

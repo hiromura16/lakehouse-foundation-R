@@ -9,7 +9,8 @@
       "primary_key": [
         "id"
       ],
-      "current_state": true
+      "current_state": true,
+      "capture_generation": "capture-1885e6627600920887036160a497b112fc27c48bf16e5c2a0430cbe69305f98f"
     }
   ]
 }

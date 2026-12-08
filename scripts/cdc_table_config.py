@@ -35,6 +35,7 @@ class TableSelection:
     enabled: bool
     primary_key: tuple[str, ...]
     current_state: bool
+    capture_generation: str
 
     @property
     def qualified_name(self) -> str:
@@ -164,6 +165,7 @@ def parse_table_config(data: bytes) -> TableConfig:
             "enabled",
             "primary_key",
             "current_state",
+            "capture_generation",
         }:
             raise TableConfigError("TABLE_CONFIG_INVALID_TABLE_KEYS")
         schema = _identifier(row["schema"], "TABLE_CONFIG_INVALID_SCHEMA")
@@ -182,8 +184,15 @@ def parse_table_config(data: bytes) -> TableConfig:
             raise TableConfigError("TABLE_CONFIG_INVALID_CURRENT_STATE")
         if current_state and not primary_key:
             raise TableConfigError("TABLE_CONFIG_CURRENT_STATE_REQUIRES_KEY")
+        generation = row["capture_generation"]
+        if not isinstance(generation, str) or not re.fullmatch(
+            r"capture-[0-9a-f]{64}", generation
+        ):
+            raise TableConfigError("TABLE_CONFIG_INVALID_CAPTURE_GENERATION")
         tables.append(
-            TableSelection(schema, table, enabled, primary_key, current_state)
+            TableSelection(
+                schema, table, enabled, primary_key, current_state, generation
+            )
         )
 
     if not any(row.enabled for row in tables):

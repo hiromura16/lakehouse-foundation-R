@@ -54,7 +54,8 @@
         "table",
         "enabled",
         "primary_key",
-        "current_state"
+        "current_state",
+        "capture_generation"
       ],
       "properties": {
         "schema": {
@@ -81,6 +82,12 @@
         },
         "current_state": {
           "type": "boolean"
+        },
+        "capture_generation": {
+          "type": "string",
+          "pattern": "^capture-[0-9a-f]{64}$",
+          "minLength": 72,
+          "maxLength": 72
         }
       },
       "allOf": [

@@ -31,8 +31,8 @@ _CONFIG_DIRS = (
 _SAMPLE_TABLES = (
     b'{\n  "version": 2,\n  "database": "factory",\n  "tables": [\n'
     b'    {"schema": "dbo", "table": "sample_records", "enabled": true,\n'
-    b'     "primary_key": ["id"], "current_state": true}\n'
-    b"  ]\n}\n"
+    b'     "primary_key": ["id"], "current_state": true,\n'
+    b'     "capture_generation": "capture-' + b"a" * 64 + b'"}\n' + b"  ]\n}\n"
 )
 PlacementKind = Literal[
     "config",

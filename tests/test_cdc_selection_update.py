@@ -3,6 +3,7 @@
 import json
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -20,9 +21,13 @@ class SelectionUpdateTest(unittest.TestCase):
         self.selected = parse_table_config(
             b'{"version":2,"database":"fixture","tables":['
             b'{"schema":"sample","table":"a","enabled":true,'
-            b'"primary_key":["id"],"current_state":true},'
-            b'{"schema":"sample","table":"b","enabled":true,'
-            b'"primary_key":["id"],"current_state":true}]}'
+            b'"primary_key":["id"],"current_state":true,"capture_generation":"capture-'
+            + b"a" * 64
+            + b'"},'
+            + b'{"schema":"sample","table":"b","enabled":true,'
+            b'"primary_key":["id"],"current_state":true,"capture_generation":"capture-'
+            + b"a" * 64
+            + b'"}]}'
         )
         self.runtime = SimpleNamespace(
             values={
@@ -38,10 +43,10 @@ class SelectionUpdateTest(unittest.TestCase):
         self.config = cdc.connector_contract(
             self.runtime.values, self.selected, discover_schema=True
         )
-        self.preexisting = {
-            **self.config,
-            "table.include.list": r"sample\.a",
-        }
+        prior = replace(self.selected, tables=self.selected.tables[:1])
+        self.preexisting = cdc.connector_contract(
+            self.runtime.values, prior, discover_schema=True
+        )
 
     def history(self, *changes):
         """Debeziumの固定版で用いるJSONフレームを合成する。"""

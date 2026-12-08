@@ -62,6 +62,7 @@ class RuntimeEntryTest(unittest.TestCase):
                             "enabled": True,
                             "primary_key": ["注文", "line"],
                             "current_state": True,
+                            "capture_generation": "capture-" + "a" * 64,
                         },
                         {
                             "schema": "監視",
@@ -69,6 +70,7 @@ class RuntimeEntryTest(unittest.TestCase):
                             "enabled": False,
                             "primary_key": [],
                             "current_state": False,
+                            "capture_generation": "capture-" + "b" * 64,
                         },
                     ],
                 }
