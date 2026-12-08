@@ -204,6 +204,40 @@ def restore_passwords() -> dict[str, str]:
     }
 
 
+def assert_restore_roles(admin, *, reader_enabled: bool) -> None:
+    """復元先の3ロールを別の管理セッションから確認する。"""
+    roles = dict(
+        admin.execute(
+            "SELECT rolname,rolcanlogin FROM pg_catalog.pg_roles "
+            "WHERE rolname=ANY(%s)",
+            (list(_TARGET.roles),),
+        ).fetchall()
+    )
+    if roles != {
+        role: reader_enabled and role == _TARGET.reader
+        for role in _TARGET.roles
+    }:
+        raise ValueError("FIXTURE_RESTORE_READER_MODE_UNVERIFIED")
+
+
+def refuse_wrong_archive(receipt, expected, approved: str) -> None:
+    """形式が正しいが一致しない承認値は、同じ合成原本で拒否する。"""
+    from infra.cdc_control.reconcile import approved_restore
+
+    from infra.cdc_control.model import ControlError
+
+    if re.fullmatch(r"[0-9a-f]{64}", approved) is None:
+        raise ValueError("FIXTURE_RESTORE_SHA_FORMAT_INVALID")
+    replacement = "0" if approved[0] != "0" else "1"
+    wrong = replacement + approved[1:]
+    try:
+        approved_restore(_TARGET, _ARCHIVE, receipt, expected, wrong)
+    except ControlError as error:
+        if error.code == "CONTROL_RESTORE_PROOF_UNVERIFIED":
+            return
+    raise ValueError("FIXTURE_RESTORE_FALSE_SHA_ACCEPTED")
+
+
 def restore_control() -> None:
     """別の空DBへ復元し、単一sessionのreaderだけを有効化する。"""
     from infra.cdc_control.reconcile import approved_restore
@@ -243,19 +277,22 @@ def restore_control() -> None:
             expected_target=expected,
             confirmed=True,
         )
-    proof = approved_restore(
-        _TARGET,
-        _ARCHIVE,
-        receipt,
-        expected,
-        _ARCHIVE_AUTHORIZATION.read_text(encoding="ascii").strip(),
-    )
+    approved = _ARCHIVE_AUTHORIZATION.read_text(encoding="ascii").strip()
     with _connect("postgres", "lakekeeper", _admin_secret()) as admin:
         # 旧migrator接続を閉じてNOLOGINへ戻してから、readerだけを許可する。
         admin.execute(
             sql.SQL("ALTER ROLE {} NOLOGIN").format(
                 sql.Identifier(_TARGET.migrator)
             )
+        )
+        assert_restore_roles(admin, reader_enabled=False)
+        refuse_wrong_archive(receipt, expected, approved)
+        assert_restore_roles(admin, reader_enabled=False)
+        if _APPROVED_PROOF.exists():
+            raise ValueError("FIXTURE_RESTORE_UNAPPROVED_PROOF_WRITTEN")
+        print("GENERIC_CDC_RESTORE_WRONG_SHA_REJECT_PASS")
+        proof = approved_restore(
+            _TARGET, _ARCHIVE, receipt, expected, approved
         )
         activate_logins(
             admin,
@@ -270,6 +307,7 @@ def restore_control() -> None:
                 _APPROVED_PROOF, approved
             ),
         )
+        assert_restore_roles(admin, reader_enabled=True)
     fd = open_file(_TARGET_RECEIPT, O_WRONLY | O_CREAT | O_EXCL, 0o600)
     with fdopen(fd, "w", encoding="utf-8") as stream:
         json.dump(asdict(expected), stream)
@@ -282,15 +320,7 @@ def native_fixture_handoff() -> None:
     expected = RestoreTarget(**json.loads(_TARGET_RECEIPT.read_text()))
     passwords = restore_passwords()
     with _connect("postgres", "lakekeeper", _admin_secret()) as admin:
-        roles = dict(
-            admin.execute(
-                "SELECT rolname,rolcanlogin FROM pg_catalog.pg_roles "
-                "WHERE rolname=ANY(%s)",
-                (list(_TARGET.roles),),
-            ).fetchall()
-        )
-        if roles != {role: role == _TARGET.reader for role in _TARGET.roles}:
-            raise ValueError("FIXTURE_RESTORE_HANDOFF_READER_MODE_UNVERIFIED")
+        assert_restore_roles(admin, reader_enabled=True)
         admin.execute(
             sql.SQL("ALTER ROLE {} NOLOGIN").format(
                 sql.Identifier(_TARGET.reader)
