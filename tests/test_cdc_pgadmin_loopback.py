@@ -1,7 +1,10 @@
 """ホストRelayの固定境界を合成Docker証跡とループバックで検証する。"""
 
+import errno
 import ipaddress
+import json
 import socket
+import ssl
 import stat
 import subprocess
 import threading
@@ -245,3 +248,158 @@ class TestPgAdminLoopback(unittest.TestCase):
             self.assertTrue(stop.wait(2))
             tls.assert_called_once_with(original, trust)
             opening.assert_not_called()
+
+    def test_tls_categorizes_transport_certificate_and_handshake(self):
+        peer = self.resolve()
+        context = MagicMock()
+        trust = context, b"pinned"
+        for fault, code in (
+            (
+                ConnectionRefusedError(errno.ECONNREFUSED, "no"),
+                "PGADMIN_TLS_LISTENER_NOT_READY",
+            ),
+            (
+                OSError(errno.ENETUNREACH, "no"),
+                "PGADMIN_HOST_ROUTE_UNREACHABLE",
+            ),
+            (TimeoutError("no"), "PGADMIN_HOST_ROUTE_UNREACHABLE"),
+            (OSError(errno.EACCES, "no"), "PGADMIN_TCP_CONNECT_FAILED"),
+        ):
+            with (
+                self.subTest(code=code),
+                patch.object(socket, "create_connection", side_effect=fault),
+                self.assertRaisesRegex(relay.Boundary, "^" + code + "$"),
+            ):
+                relay._verify_tls(peer, trust)
+        context.wrap_socket.assert_not_called()
+        for fault, code in (
+            (
+                ssl.SSLCertVerificationError("wrong cert"),
+                "PGADMIN_TLS_CERT_UNVERIFIED",
+            ),
+            (
+                ConnectionRefusedError(errno.ECONNREFUSED, "inside TLS"),
+                "PGADMIN_TLS_UNVERIFIED",
+            ),
+        ):
+            context.wrap_socket.side_effect = fault
+            with (
+                self.subTest(code=code),
+                patch.object(socket, "create_connection"),
+                self.assertRaisesRegex(relay.Boundary, "^" + code + "$"),
+            ):
+                relay._verify_tls(peer, trust)
+
+    def test_only_refused_startup_is_retried_after_fresh_evidence(self):
+        peer = self.resolve()
+        stop = MagicMock()
+        stop.is_set.return_value = False
+        trust = object()
+        events = []
+
+        def observe(*_, **kwargs):
+            self.assertIn("deadline", kwargs)
+            events.append("identity")
+            return peer
+
+        def verify(actual, supplied, **kwargs):
+            self.assertEqual(actual, peer)
+            self.assertIs(supplied, trust)
+            self.assertIn("deadline", kwargs)
+            self.assertTrue(0 < kwargs["timeout"] <= 3)
+            events.append("tls")
+            if events.count("tls") == 1:
+                raise relay.Boundary("PGADMIN_TLS_LISTENER_NOT_READY")
+
+        with (
+            patch.object(relay, "resolve_peer", side_effect=observe),
+            patch.object(relay, "_verify_tls", side_effect=verify),
+        ):
+            relay._await_tls(_PROJECT, peer, trust, stop)
+        self.assertEqual(
+            events, ["identity", "tls", "identity", "tls", "identity"]
+        )
+        stop.wait.assert_called_once_with(relay._STARTUP_INTERVAL)
+
+    def test_startup_never_retries_mismatch_or_unreachable(self):
+        peer = self.resolve()
+        stop = MagicMock()
+        stop.is_set.return_value = False
+        for code in (
+            "PGADMIN_TLS_CERT_UNVERIFIED",
+            "PGADMIN_TLS_UNVERIFIED",
+            "PGADMIN_HOST_ROUTE_UNREACHABLE",
+        ):
+            with (
+                self.subTest(code=code),
+                patch.object(relay, "resolve_peer", return_value=peer),
+                patch.object(
+                    relay, "_verify_tls", side_effect=relay.Boundary(code)
+                ) as verify,
+                self.assertRaisesRegex(relay.Boundary, "^" + code + "$"),
+            ):
+                relay._await_tls(_PROJECT, peer, object(), stop)
+                verify.assert_called_once()
+        stop.wait.assert_not_called()
+        with (
+            patch.object(relay, "resolve_peer", side_effect=[peer, None]),
+            patch.object(
+                relay,
+                "_verify_tls",
+                side_effect=relay.Boundary("PGADMIN_TLS_LISTENER_NOT_READY"),
+            ) as verify,
+            self.assertRaisesRegex(relay.Boundary, "PGADMIN_PEER_CHANGED"),
+        ):
+            relay._await_tls(_PROJECT, peer, object(), stop)
+            verify.assert_called_once()
+
+    def test_monotonic_deadline_stops_refused_startup(self):
+        peer = self.resolve()
+        stop = MagicMock()
+        stop.is_set.return_value = False
+        code = "PGADMIN_TLS_LISTENER_NOT_READY"
+        with (
+            patch.object(relay, "resolve_peer", return_value=peer) as ids,
+            patch.object(
+                relay.time,
+                "monotonic",
+                side_effect=(0, 1, relay._STARTUP_SECONDS),
+            ),
+            patch.object(
+                relay, "_verify_tls", side_effect=relay.Boundary(code)
+            ) as probe,
+            self.assertRaisesRegex(relay.Boundary, "^" + code + "$"),
+        ):
+            relay._await_tls(_PROJECT, peer, object(), stop)
+        ids.assert_called_once()
+        probe.assert_called_once()
+        stop.wait.assert_not_called()
+
+    def test_full_docker_evidence_parsing_shares_startup_deadline(self):
+        stop = threading.Event()
+        deadline = 123.25
+
+        def inspect_response(fields):
+            return "".join(json.dumps(value) + "\n" for value in fields)
+
+        with patch.object(
+            relay,
+            "docker",
+            side_effect=[
+                _CID + "\n",
+                inspect_response(self.c),
+                inspect_response(self.n),
+            ],
+        ) as docker:
+            answer = relay.resolve_peer(_PROJECT, stop, deadline=deadline)
+        self.assertEqual(answer, relay.Peer(_CID, _STARTED, _NID, _IP))
+        self.assertEqual(
+            [c.args[0] for c in docker.call_args_list],
+            ["ps", "container", "network"],
+        )
+        for command in docker.call_args_list:
+            self.assertEqual(
+                command.kwargs, {"stopped": stop, "deadline": deadline}
+            )
+        self.assertEqual(docker.call_args_list[1].args[-1], _CID)
+        self.assertEqual(docker.call_args_list[2].args[-1], _NID)
