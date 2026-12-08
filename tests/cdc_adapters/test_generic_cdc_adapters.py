@@ -265,12 +265,12 @@ class TestBrokerTypes(unittest.TestCase):
 
         self.TopicPartition = TopicPartition
         self.topic_id = Uuid(100, 200)
-        canary = SimpleNamespace(
+        self.canary = SimpleNamespace(
             name="events",
             topic_id=self.topic_id,
             partitions=[SimpleNamespace(id=0)],
         )
-        self.answer = SimpleNamespace(result=lambda **_: canary)
+        self.answer = SimpleNamespace(result=lambda **_: self.canary)
         self.admin = SimpleNamespace(
             list_topics=lambda **_: SimpleNamespace(cluster_id="cluster1"),
             describe_topics=lambda *_args, **_: {"events": self.answer},
@@ -308,6 +308,33 @@ class TestBrokerTypes(unittest.TestCase):
         requested, asynchronous = self.commits[0]
         self.assertFalse(asynchronous)
         self.assertEqual(requested[0].offset, 5)
+
+    def test_signed_topic_id_uses_kafka_url_safe_base64(self):
+        from confluent_kafka import Uuid
+
+        native = Uuid(-288511851128422400, 2)
+        self.assertEqual(str(native), "+/8AAAAAAAAAAAAAAAAAAg")
+        self.canary.topic_id = native
+        first = self.adapter.describe("events", 0)
+        second = self.adapter.describe("events", 0)
+        self.assertEqual(first.topic_id, "-_8AAAAAAAAAAAAAAAAAAg")
+        self.assertEqual(first, second)
+
+    def test_zero_absent_and_malformed_topic_ids_fail_closed(self):
+        from confluent_kafka import Uuid
+
+        invalid_ids = (Uuid(0, 0), None, "A" * 22, "-_8AAAAAAAAAAAAAAAAAAg")
+        self.assertTrue(bool(invalid_ids[0]))
+        for candidate in invalid_ids:
+            with self.subTest(candidate=type(candidate)):
+                self.canary.topic_id = candidate
+                with self.assertRaisesRegex(
+                    BoundaryError, "^TOPIC_ID_UNVERIFIED$"
+                ):
+                    self.adapter.describe("events", 0)
+        del self.canary.topic_id
+        with self.assertRaisesRegex(BoundaryError, "^TOPIC_ID_UNVERIFIED$"):
+            self.adapter.describe("events", 0)
 
     def test_topic_identity_change_stops_before_commit(self):
         observed = self.adapter.describe("events", 0)

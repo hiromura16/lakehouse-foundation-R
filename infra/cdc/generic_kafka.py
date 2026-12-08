@@ -2,7 +2,9 @@
 
 import logging
 import time
+from base64 import urlsafe_b64encode
 from dataclasses import dataclass
+from struct import pack
 
 from infra.cdc.generic_contract import (
     CAPTURE_HEADER,
@@ -13,6 +15,22 @@ from infra.cdc.generic_contract import (
 
 _RDKAFKA_LOG = logging.Logger("foundation_r.cdc.suppressed_kafka")
 _RDKAFKA_LOG.disabled = True
+
+
+def _canonical_topic_id(topic_id):
+    """librdkafka の符号付き2語から Kafka の標準 URL-safe ID を得る。"""
+    from confluent_kafka import Uuid
+
+    if type(topic_id) is not Uuid:
+        raise BoundaryError("TOPIC_ID_UNVERIFIED")
+    most = topic_id.get_most_significant_bits()
+    least = topic_id.get_least_significant_bits()
+    if most == 0 and least == 0:
+        raise BoundaryError("TOPIC_ID_UNVERIFIED")
+    # str(Uuid) は通常 Base64 なので / と + を含みうる。
+    return (
+        urlsafe_b64encode(pack(">qq", most, least)).decode("ascii").rstrip("=")
+    )
 
 
 @dataclass(frozen=True)
@@ -74,11 +92,11 @@ class KafkaDeliveries:
                 TopicCollection([topic]), request_timeout=self._timeout
             )[topic].result(timeout=self._timeout)
             if (
-                not result.topic_id
-                or not any(item.id == partition for item in result.partitions)
+                not any(item.id == partition for item in result.partitions)
                 or result.name != topic
             ):
                 raise BoundaryError("TOPIC_ID_UNVERIFIED")
+            topic_id = _canonical_topic_id(getattr(result, "topic_id", None))
             tp = TopicPartition(topic, partition)
             low, high = self._consumer.get_watermark_offsets(
                 tp, timeout=self._timeout, cached=False
@@ -95,7 +113,6 @@ class KafkaDeliveries:
                 or (committed < 0 and committed != OFFSET_INVALID)
             ):
                 raise BoundaryError("KAFKA_OFFSET_UNVERIFIED")
-            topic_id = str(result.topic_id)
             Position(cluster_id, topic_id, topic, partition, 0)
         except BoundaryError:
             raise
