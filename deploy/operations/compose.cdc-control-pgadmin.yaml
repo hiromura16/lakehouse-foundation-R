@@ -19,8 +19,8 @@ services:
     depends_on:
       catalog-db:
         condition: service_healthy
-    ports:
-      - "127.0.0.1:${CDC_PGADMIN_PORT:-18443}:8443"
+    # internal bridgeのhost port公開に依存しない。Linux側から
+    # scripts/cdc_pgadmin_loopback.py で承認済みのlocalhostだけへ中継する。
     networks:
       cdc_control_admin: {}
     volumes:
