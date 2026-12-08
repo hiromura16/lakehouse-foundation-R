@@ -1140,6 +1140,8 @@ def render(catalog: dict[str, Any]) -> str:
     lines = [
         f"# {DOC_METADATA['title']}",
         "",
+        purpose_block(CATALOG_PATH, index),
+        "",
         "> **静的収集に基づく初回人手レビュー用ドラフト**",
         "> 自動分類は確定判断ではありません。"
         f" `review_status=needs-review` を含み、"
@@ -1150,8 +1152,6 @@ def render(catalog: dict[str, Any]) -> str:
         "人手レビュー対象です。",
         f"> 自動呼出候補なし{no_edge}件は孤立と判定していません。",
         "> 厳格な台帳CIは未有効。人手レビューと厳格CIは後続変更で実施します。",
-        "",
-        purpose_block(CATALOG_PATH, index),
         "",
         f"対象ソースコミット: `{catalog['source_commit']}`",
         "",
