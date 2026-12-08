@@ -20,6 +20,7 @@ PRODUCT = "factory_daily_production"
 def main():
     """参照中の2件・混雑時・計算失敗・復帰を同じサーバーで確認する。"""
     release = Event()
+    injected = Event()
     started = {prefix: Event() for prefix in ("", "sql_")}
     token = token_hex(32)
 
@@ -29,7 +30,8 @@ def main():
         if prefix in started:
             started[prefix].set()
             assert release.wait(15)
-            if not prefix:
+            if not prefix and not injected.is_set():
+                injected.set()
                 raise RuntimeError("合成クエリ失敗")
         return {"rows": [{"rank": 1}]}
 
@@ -75,21 +77,43 @@ def main():
             assert samples["lakehouse_gold_limit"] == "2"
             assert samples["lakehouse_gold_rejected_total"] == str(rejects)
 
+        def expect_released(rejects):
+            """クライアントへの応答送信後に枠が返るまで待って照合する。"""
+            end = monotonic() + 1
+            while (
+                "lakehouse_gold_active 0"
+                not in fetch("/metrics", decode=False)[1]
+            ):
+                assert monotonic() < end
+                sleep(0.01)
+            gauge(0, rejects)
+
         runner = Thread(target=server.serve_forever)
         runner.start()
         try:
-            path, sql, cdc = (
-                f"/v1/{domain}gold/{PRODUCT}"
-                for domain in ("", "sql/", "cdc/")
-            )
-            first, second = pool.submit(fetch, path), pool.submit(fetch, sql)
+            files = f"/v1/gold/{PRODUCT}"
+            sql = f"/v1/sql/gold/{PRODUCT}"
+            retired = f"/v1/cdc/gold/{PRODUCT}"
+            first, second = pool.submit(fetch, files), pool.submit(fetch, sql)
             assert all(event.wait(5) for event in started.values())
             assert fetch("/health")[0] == 200
-            assert fetch(cdc, authenticated=False)[0] == 401
-            assert fetch(cdc + "?limit=0")[0] == 400
+            for route in (files, sql):
+                assert fetch(route, authenticated=False) == (
+                    401,
+                    {"error": "AUTHENTICATION_REQUIRED"},
+                    None,
+                )
+                assert fetch(route + "?limit=0") == (
+                    400,
+                    {"error": "INVALID_LIMIT"},
+                    None,
+                )
+            # 認証済みでも旧CDC経路にGoldの参照権や枠を与えない。
+            assert fetch(retired) == (404, {"error": "UNKNOWN_RESOURCE"}, None)
             gauge(2, 0)
-            assert fetch(cdc) == (503, {"error": "GOLD_BUSY"}, "2")
-            gauge(2, 1)
+            for route in (files, sql):
+                assert fetch(route) == (503, {"error": "GOLD_BUSY"}, "2")
+            gauge(2, 2)
             release.set()
             assert first.result(timeout=7) == (
                 503,
@@ -101,22 +125,17 @@ def main():
                 {"rows": [{"rank": 1}]},
                 None,
             )
-            assert fetch(cdc) == (200, {"rows": [{"rank": 1}]}, None)
-            # クライアントの受信後に、サーバーが枠を返す場合がある。
-            end = monotonic() + 1
-            while (
-                "lakehouse_gold_active 0"
-                not in fetch("/metrics", decode=False)[1]
-            ):
-                assert monotonic() < end
-                sleep(0.01)
-            gauge(0, 1)
+            expect_released(2)
+            for route in (files, sql):
+                assert fetch(route) == (200, {"rows": [{"rank": 1}]}, None)
+            expect_released(2)
         finally:
             release.set()
             server.shutdown()
             runner.join()
     print(
-        "Goldの2参照枠、503とRetry-After、別経路との共有、枠の回復を確認しました。"
+        "ファイル・SQLのGold参照枠共有、混雑時503、両経路の回復、"
+        "廃止したCDC経路の404を確認しました。"
     )
 
 

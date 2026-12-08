@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_commit": "ac8ac1938a8612285c05da37190b8413ac870ec2",
+  "source_commit": "25aff68ca13f293f411bc36ac799af1e874490d9",
   "dirty": false,
   "review_status": "needs-review",
   "summary": {
@@ -129,7 +129,7 @@
       "config-value-omitted": 23,
       "image-value-omitted": 1,
       "invalid-url": 1,
-      "non-allowlisted-host": 588,
+      "non-allowlisted-host": 590,
       "non-public-or-credential-url": 1,
       "sensitive-path-omitted": 4,
       "sensitive-url-path": 24,

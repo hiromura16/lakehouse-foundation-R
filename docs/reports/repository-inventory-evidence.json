@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "source_commit": "ac8ac1938a8612285c05da37190b8413ac870ec2",
+  "source_commit": "25aff68ca13f293f411bc36ac799af1e874490d9",
   "dirty": false,
   "repository": {
-    "head": "ac8ac1938a8612285c05da37190b8413ac870ec2",
+    "head": "25aff68ca13f293f411bc36ac799af1e874490d9",
     "dirty": false
   },
   "collection_policy": {
@@ -21,7 +21,7 @@
     "config-value-omitted": 23,
     "image-value-omitted": 1,
     "invalid-url": 1,
-    "non-allowlisted-host": 588,
+    "non-allowlisted-host": 590,
     "non-public-or-credential-url": 1,
     "sensitive-path-omitted": 4,
     "sensitive-url-path": 24,
@@ -2786,9 +2786,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 113066,
+      "bytes": 110518,
       "content_status": "parsed",
-      "line_count": 853,
+      "line_count": 837,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -3368,9 +3368,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 575196,
+      "bytes": 551544,
       "content_status": "parsed",
-      "line_count": 19454,
+      "line_count": 18626,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -3420,9 +3420,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 1700525,
+      "bytes": 1649736,
       "content_status": "parsed",
-      "line_count": 44803,
+      "line_count": 43349,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -13060,9 +13060,9 @@
         "acceptance"
       ],
       "review_status": "auto-collected",
-      "bytes": 4618,
+      "bytes": 5389,
       "content_status": "parsed",
-      "line_count": 124,
+      "line_count": 143,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
