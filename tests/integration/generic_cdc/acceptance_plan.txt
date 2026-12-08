@@ -106,6 +106,10 @@ runner IDと試行番号から新しいComposeプロジェクトを割り当て�
   Bronzeの同一オフセットの件数、Raw/Bronzeのtable UUIDとsnapshot IDを
   停止前、依存先再開直後（Consumer停止中）、Consumer再開後に照合します。
   PostgreSQLの停止も同様です。Kafkaコミットの前後はConsumerだけを停止します。
+  Raw/Bronzeの書込み前、Kafka同期commitの直前／受理直後でも、前・故障・復帰
+  の同一配送を3回読みます。まだ保存していない層はsnapshot不変、保存を
+  行った層は同じtable UUIDの直系の子snapshotが1回だけ増えることを確かめます。
+  Kafka側だけが確定していた場合の再開で、新たなIceberg appendは認めません。
 - Kafka／Connectは合成ジョブ内で構築したOCIを既存Trivy/Fedoraゲートに通し、
   同じmanifestとconfigに一致したローカルイメージだけを起動します。
   合成ネットワークだけのPLAINTEXT疎通であり、既存TLS受入を置換しません。

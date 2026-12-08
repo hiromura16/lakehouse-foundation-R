@@ -195,12 +195,20 @@ phase=restart
 control_read() {
     "${compose[@]}" run --rm -T --no-deps         -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python         native-cdc - "$prefix" "$@" < "$suite/commit_readback.py"
 }
+boundary_rows() {
+    python3 "$suite/trino_readback.py" boundary-rows --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix" --offset "$1" --fault "$2"
+}
+iceberg_identity() {
+    "${compose[@]}" run --rm -T --no-deps --entrypoint python         native-cdc - "$ns" < "$suite/iceberg_identity.py"
+}
 for boundary in raw bronze before after; do
     phase="commit-$boundary"
     # SQLの新規配送だけを対象とし、従来のKafka位置には触れない。
     "${compose[@]}" stop native-cdc >/dev/null
     offset=$(control_read 0 initial)
     [[ "$offset" =~ ^[0-9]+$ ]]
+    boundary_rows "$offset" raw
+    baseline_iceberg=$(iceberg_identity)
     case "$boundary" in
         raw) key=192 ;;
         bronze) key=193 ;;
@@ -219,28 +227,30 @@ SQL
     [[ "$result" -eq 71 ]]
     grep -qx "FIXTURE_COMMIT_CRASH=$boundary" "$stage/cdc-fault.log"
     control_read "$offset" "$boundary"
-    python3 "$suite/trino_readback.py" boundary-rows --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix"         --offset "$offset" --fault "$boundary"
+    boundary_rows "$offset" "$boundary"
+    failed_iceberg=$(iceberg_identity)
+    printf '%s\n' "$failed_iceberg" |
+        python3 "$suite/iceberg_identity.py" compare "$baseline_iceberg" "$boundary"
     "${compose[@]}" up -d native-cdc > "$stage/native-fault-restart.log" 2>&1
     control_read "$offset" restored
-    python3 "$suite/trino_readback.py" boundary-rows --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix"         --offset "$offset" --fault restored
+    boundary_rows "$offset" restored
+    iceberg_identity |
+        python3 "$suite/iceberg_identity.py" compare "$failed_iceberg" "recover-$boundary"
 done
-boundary_rows() {
-    python3 "$suite/trino_readback.py" boundary-rows --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix" --offset "$1" --fault "$2"
-}
-iceberg_identity() {
-    "${compose[@]}" run --rm -T --no-deps --entrypoint python         native-cdc - "$ns" < "$suite/iceberg_identity.py"
-}
 check_outage_before() {
     boundary_rows "$1" outage
     baseline_iceberg=$(iceberg_identity)
 }
 check_outage_failed() {
     boundary_rows "$1" outage
-    [[ "$(iceberg_identity)" == "$baseline_iceberg" ]]
+    failed_iceberg=$(iceberg_identity)
+    printf '%s\n' "$failed_iceberg" |
+        python3 "$suite/iceberg_identity.py" compare "$baseline_iceberg" outage
 }
 check_outage_recovered() {
     boundary_rows "$1" restored
-    iceberg_identity | python3 "$suite/iceberg_identity.py" compare "$baseline_iceberg"
+    iceberg_identity |
+        python3 "$suite/iceberg_identity.py" compare "$failed_iceberg" recover-outage
 }
 for dependency in catalog storage; do
     phase="outage-$dependency"
