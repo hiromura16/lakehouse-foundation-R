@@ -123,29 +123,64 @@ try {
         reason = "POINTER_INTERCEPTED";
         // 現在の中心ヒットだけを固定分類する。失敗時の要素と同一とは限らない。
         // DOM本文、属性、座標、元のPlaywrightエラーは公開しない。
-        const center = await chevron.evaluate((target) => {
+        const [center, titleCode] = await chevron.evaluate((target) => {
+          const outcome = (surface, title = "NONE") => [surface, title];
           const box = target.getBoundingClientRect();
           const x = box.left + box.width / 2;
           const y = box.top + box.height / 2;
           if (box.width < 1 || box.height < 1 || x < 0 || y < 0 ||
-              x >= innerWidth || y >= innerHeight) return "OUT_OF_VIEW";
+              x >= innerWidth || y >= innerHeight) return outcome("OUT_OF_VIEW");
           const hit = document.elementFromPoint(x, y);
-          if (!hit) return "NO_HIT";
-          if (target === hit || target.contains(hit)) return "TARGET_CLEAR_NOW";
-          if (hit.closest("[role='dialog']")) return "DIALOG_CONTENT";
-          if (hit.closest(".MuiBackdrop-root")) return "MUI_BACKDROP";
-          if (hit.closest(".MuiDialog-root")) return "DIALOG_FRAME";
-          if (hit.closest("[role='menu']")) return "MENU";
-          if (hit.closest("[role='alert']")) return "ALERT";
-          if (hit.closest("#id-object-explorer .file-entry")) {
-            return target.parentElement?.contains(hit) ? "SAME_TREE_ROW" :
-              "OTHER_TREE_ROW";
+          if (!hit) return outcome("NO_HIT");
+          if (target === hit || target.contains(hit)) return outcome("TARGET_CLEAR_NOW");
+          const dialogRoot = hit.closest(".MuiDialog-root");
+          const dialogContent = hit.closest("[role='dialog']");
+          const backdrop = hit.closest(".MuiBackdrop-root");
+          if (dialogRoot || dialogContent || backdrop) {
+            // REL-9_19 の ModalProvider が描画する見出しだけを照合する。
+            // 画面本文・未知の見出し・接続名・例外は返さない。
+            const scope = dialogRoot ?? dialogContent ?? backdrop;
+            const known = new Map([
+              ["Connect to Server", "CONNECT_TO_SERVER"],
+              ["Connect to server.", "CONNECT_ERROR_PROMPT"],
+              ["Connection lost", "CONNECTION_LOST"],
+              ["Connection Lost", "CONNECTION_LOST"],
+              ["Set Master Password", "MASTER_SET"],
+              ["Unlock Saved Passwords", "MASTER_UNLOCK"],
+              ["Migrate Saved Passwords", "MASTER_MIGRATE"],
+              ["Reset Master Password", "MASTER_RESET"],
+              ["Migration successful", "MIGRATION_SUCCESS"],
+              ["Migration failed", "MIGRATION_FAILURE"],
+              ["Warning", "WARNING"],
+              ["Error", "ERROR"],
+            ]);
+            const titles = scope.querySelectorAll(".modal-drag-area");
+            let title = "UNRECOGNIZED";
+            if (titles.length === 1) {
+              title = known.get(titles[0].textContent.trim()) ?? "UNRECOGNIZED";
+            } else if (titles.length > 1) {
+              title = "AMBIGUOUS";
+            } else {
+              title = "NO_TITLE";
+            }
+            const surface = dialogContent ? "DIALOG_CONTENT" :
+              backdrop ? "MUI_BACKDROP" : "DIALOG_FRAME";
+            return outcome(surface, title);
           }
-          if (hit.closest("#id-object-explorer")) return "EXPLORER_SURFACE";
-          if (hit.closest("iframe")) return "FRAME";
-          return "OTHER_SURFACE";
-        }, null, { timeout: 1_500 }).catch(() => "UNAVAILABLE");
+          if (hit.closest("[role='menu']")) return outcome("MENU");
+          if (hit.closest("[role='alert']")) return outcome("ALERT");
+          if (hit.closest("#id-object-explorer .file-entry")) {
+            return outcome(target.parentElement?.contains(hit)
+              ? "SAME_TREE_ROW" : "OTHER_TREE_ROW");
+          }
+          if (hit.closest("#id-object-explorer")) return outcome("EXPLORER_SURFACE");
+          if (hit.closest("iframe")) return outcome("FRAME");
+          return outcome("OTHER_SURFACE");
+        }, null, { timeout: 1_500 }).catch(() => ["UNAVAILABLE", "NONE"]);
         console.error("GENERIC_CDC_PGADMIN_BROWSER_CENTER=" + center);
+        if (titleCode !== "NONE") {
+          console.error("GENERIC_CDC_PGADMIN_BROWSER_DIALOG=" + titleCode);
+        }
       } else if (/element is not stable/i.test(detail)) {
         reason = "TREE_NODE_NOT_STABLE";
       } else if (/element was detached|element is not attached/i.test(detail)) {
