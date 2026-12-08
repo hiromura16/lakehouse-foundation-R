@@ -14,7 +14,7 @@
 > **文書一覧:** [目的・読者から探す文書マニフェスト](<../DOCUMENTATION-MANIFEST.md>)
 <!-- doc-purpose:end -->
 
-対象ソースコミット: `091232ea8104ef135f1f244e4a3fdb90d0065943`
+対象ソースコミット: `776c052562d02d85f3b4c85e1ac5d581a6d7d1bb`
 
 収集条件: クリーンな追跡済みソースのみ（dirty=false）。
 
