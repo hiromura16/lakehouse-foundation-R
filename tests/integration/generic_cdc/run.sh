@@ -95,6 +95,11 @@ safe_pgadmin_status() {
         --tail 80 cdc-control-pgadmin > "$stage/pgadmin-status.log" 2>&1 || :
     python3 "$suite/pgadmin_status.py" startup < "$stage/pgadmin-status.log" >&2
 }
+report_pgadmin_route() {
+    if [[ -f "$stage/pgadmin-loop.log" ]]; then
+        python3 "$suite/pgadmin_status.py" route             < "$stage/pgadmin-loop.log" >&2
+    fi
+}
 stop_pgadmin_forward() {
     if [[ -n "${pgadmin_forward_pid:-}" ]]; then
         kill "$pgadmin_forward_pid" >/dev/null 2>&1 || :
@@ -112,6 +117,9 @@ stop_wrong_certificate_server() {
 cleanup() {
     local rc=$?
     trap - EXIT
+    if ((rc)); then
+        case "$phase" in pgadmin-*) report_pgadmin_route || : ;; esac
+    fi
     stop_pgadmin_forward
     stop_wrong_certificate_server
     if [[ -n "${snapshot_pid:-}" ]]; then
@@ -655,13 +663,21 @@ python3 "$root/scripts/cdc_pgadmin_loopback.py" --project "$project" \
     > "$stage/pgadmin-loop.ready" 2> "$stage/pgadmin-loop.log" &
 pgadmin_forward_pid=$!
 wait_pgadmin_forward() {
-    kill -0 "$pgadmin_forward_pid" 2>/dev/null &&
-        [[ -s "$stage/pgadmin-loop.ready" ]]
+    local until=$((SECONDS + 45))
+    while ((SECONDS < until)); do
+        if ! kill -0 "$pgadmin_forward_pid" 2>/dev/null; then
+            wait "$pgadmin_forward_pid" 2>/dev/null || :
+            pgadmin_forward_pid=''
+            printf 'GENERIC_CDC_PGADMIN_ROUTE_READY=EXITED\n' >&2
+            return 1
+        fi
+        if [[ -s "$stage/pgadmin-loop.ready" ]]; then return 0; fi
+        sleep 1
+    done
+    printf 'GENERIC_CDC_PGADMIN_ROUTE_READY=TIMEOUT\n' >&2
+    return 1
 }
-if ! retry_for 45 wait_pgadmin_forward; then
-    python3 "$suite/pgadmin_status.py" route < "$stage/pgadmin-loop.log" >&2 || :
-    exit 1
-fi
+wait_pgadmin_forward
 pgadmin=$(python3 "$suite/pgadmin_status.py" ready < "$stage/pgadmin-loop.ready")
 printf '%s\n' "$pgadmin" | python3 "$suite/pgadmin_status.py" port
 phase="pgadmin-tls-readiness"

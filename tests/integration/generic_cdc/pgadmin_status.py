@@ -73,6 +73,34 @@ def ready_binding(text: str) -> str:
     return match[1]
 
 
+_ROUTE_CODES = frozenset(
+    {
+        "COMPOSE_PROJECT_INVALID",
+        "DOCKER_EVIDENCE_CANCELLED",
+        "DOCKER_EVIDENCE_INVALID",
+        "DOCKER_EVIDENCE_UNAVAILABLE",
+        "LOCAL_BIND_PORT_INVALID",
+        "LOCAL_LIFETIME_INVALID",
+        "LOCAL_LINUX_DOCKER_REQUIRED",
+        "LOCAL_RELAY_FAILED",
+        "PGADMIN_ADDRESS_BOUNDARY",
+        "PGADMIN_CONTAINER_AMBIGUOUS",
+        "PGADMIN_CONTAINER_BOUNDARY",
+        "PGADMIN_NETWORK_BOUNDARY",
+        "PGADMIN_PEER_CHANGED",
+        "PGADMIN_TLS_UNVERIFIED",
+    }
+)
+
+
+def route_result(text: str) -> str:
+    """定型の停止コード1個だけを選び、他の本文は破棄する。"""
+    match = re.fullmatch(r"CDC_PGADMIN_LOOPBACK_STOP=([A-Z_]+)\n", text)
+    if match and match[1] in _ROUTE_CODES:
+        return match[1]
+    return "NO_APPROVED_STOP_CODE"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=("startup", "port", "route", "ready"))
@@ -87,9 +115,8 @@ def main() -> int:
         )
         return 0
     if args.stage == "route":
-        # 製品CLIは公式の定型コードを出す。ただし受入は生本文を転送しない。
-        print("GENERIC_CDC_PGADMIN_ROUTE_NOT_READY")
-        return 1
+        print(f"GENERIC_CDC_PGADMIN_ROUTE_STOP={route_result(content)}")
+        return 0
     if args.stage == "ready":
         try:
             print(ready_binding(content))
