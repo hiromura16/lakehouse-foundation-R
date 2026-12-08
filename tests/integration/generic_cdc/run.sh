@@ -725,7 +725,6 @@ GO
 SQL
 control_read "$offset" restored
 "${diagnostics[@]}" stop native-cdc >/dev/null
-phase=isolated-offset-reset
 # 以降は本ランナーで作った合成groupとtopic以外を指定しない。
 only_table() {
     python3 - "$suite/source-expanded-v2.json" "$1" <<'PY_TABLE' > "$stage/one-table.json"
@@ -740,20 +739,39 @@ PY_TABLE
 expect_blocked() {
     local reason="$1" table="$2" rc=0 observed
     CDC_TABLE_CONFIG_FILE="$stage/one-table.json"         timeout 150 "${compose[@]}" run --rm -T --no-deps native-cdc         > "$stage/blocked.log" 2>&1 || rc=$?
+    # 実ランタイムの停止理由とDB証跡を別々に確認する。
+    printf 'GENERIC_CDC_EXPECT_BLOCKED_EXIT=%s\n' "$rc"
+    local status
+    status=$(PYTHONPATH="$root" python3 "$suite/initial_status.py" \
+        native < "$stage/blocked.log")
+    printf '%s\n' "$status"
     [[ "$rc" -eq 1 ]]
+    grep -qx "GENERIC_CDC_NATIVE_STATUS runtime-stopped code=$reason" \
+        <<< "$status"
     observed=$(pg foundation_r_cdc_control -c "
       SELECT b.reason_code
       FROM cdc_control.cdc_source_blocks b
       JOIN cdc_control.cdc_sources s USING (source_id)
       WHERE b.resolved_at IS NULL AND s.source_table = '$table'")
-    [[ "$observed" == "$reason" ]]
+    if [[ "$observed" != "$reason" ]]; then
+        echo 'GENERIC_CDC_EXPECT_BLOCKED=CONTROL_ROW_UNVERIFIED' >&2
+        return 1
+    fi
+    echo 'GENERIC_CDC_EXPECT_BLOCKED=CONTROL_ROW_VERIFIED'
 }
+phase=isolated-offset-reset-baseline
 initial=$(control_read 0 initial meters)
 [[ "$initial" =~ ^[0-9]+$ && "$initial" -gt 1 ]]
 reset_topic="$prefix.cdc_generic_fixture.fresh.meters"
+phase=isolated-offset-reset-write
 "${compose[@]}" exec -T generic-broker     /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server generic-broker:9092     --group "$prefix-generic-consumer" --topic "$reset_topic:0"     --reset-offsets --to-offset "$((initial-1))" --execute </dev/null     > "$stage/reset.log" 2>&1
+phase=isolated-offset-reset-readback
+control_read "$initial" reset meters
+phase=isolated-offset-reset-config
 only_table meters
+phase=isolated-offset-reset-native
 expect_blocked KAFKA_CHECKPOINT_DIVERGED meters
+phase=isolated-offset-reset-preserved
 control_read "$initial" reset meters
 phase=isolated-retention-gap
 initial=$(control_read 0 initial segments)
