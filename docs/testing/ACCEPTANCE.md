@@ -50,9 +50,8 @@
 | ワーカーの停止 | 受付済みの要求を保持したままSIGTERM | 新規接続を閉じ、受付済みの応答を最後まで返して終了0 |
 | 大容量原本 | 既定の256 MiBと、上限を変更した257 MiBを隔離保全 | 条件付き作成、SHA-256とサイズ、再起動後の台帳が一致。[2 GiBの実測](EVALUATION.md#2-gibの検査原本を両s3保存先で照合する) |
 | 外部Kafka CDC | 隔離brokerに新旧更新、遅延snapshot、DELETE、tombstoneを発行し、consumerを再起動 | Raw 9件、offset 0〜8で欠落・重複0。旧版が勝たず、削除後の古い追加は復活せず、再開後の新しい追加を公開 |
-| Kafkaの確定履歴の隔離復元 | 6トピック・6区画に合成変更14件を配送し、Gold公開後に確定済みRawを別のカタログへ再生 | 確定位置が全6区画で一致。Gold 2表と隔離6表は型・行数・全行のハッシュが一致。[再生検査の入力と結果](CDC-SHADOW.md#実kafkaから確定した履歴の照合) |
 
-[標準Composeの受入コード](../../tests/integration/native/acceptance.py) · [CDCの受入コード](../../tests/integration/native/cdc_acceptance.py) · [業務集計の期待値](../../poc/expected-demo.json)
+| CDCの障害受入 | 合成ソースと専用資源で実施する | [汎用設定と境界](../setup/CDC-CONFIGURATION.md) を参照。 |
 
 2026年11月25日 JST、公開コミット `621e17a` のGitHub Actionsで
 14ワークフローが成功しました。各実行結果には対象コミットとログがあります。

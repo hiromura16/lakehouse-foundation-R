@@ -13,6 +13,13 @@ if __package__:
 else:
     from cdc_table_config import read_config_bytes
 
+if __package__:
+    from .cdc_table_config import safe_sql_identifier
+    from .cdc_topic_layout import TopicLayoutError, data_topic_name
+else:
+    from cdc_table_config import safe_sql_identifier
+    from cdc_topic_layout import TopicLayoutError, data_topic_name
+
 SCHEMA_VERSION = 1
 MAX_NAMESPACE_BYTES = 16384
 MAX_TOPIC_LENGTH = 249
@@ -206,13 +213,16 @@ class NamespaceConfig:
 
     def data_topic(self, database: str, schema: str, table: str) -> str:
         """検証済み選択から Debezium のデータ topic 名を組み立てる。"""
-        names = (database, schema, table)
-        for item in names:
-            _checked(item, SQL_IDENTIFIER, "CDC_DATA_TOPIC_INVALID_SOURCE")
-        topic = ".".join((self.data_prefix, *names))
-        if len(topic) > MAX_TOPIC_LENGTH:
-            raise NamespaceConfigError("CDC_DATA_TOPIC_TOO_LONG")
-        return topic
+        if not all(
+            safe_sql_identifier(item) for item in (database, schema, table)
+        ):
+            raise NamespaceConfigError("CDC_DATA_TOPIC_INVALID_SOURCE")
+        try:
+            return data_topic_name(
+                self.data_prefix, database, f"{schema}.{table}"
+            )
+        except TopicLayoutError:
+            raise NamespaceConfigError("CDC_DATA_TOPIC_TOO_LONG") from None
 
     def expected_data_topics(
         self, database: str, tables: tuple[tuple[str, str], ...]

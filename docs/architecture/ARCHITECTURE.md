@@ -156,4 +156,4 @@ sequenceDiagram
 | S3、カタログ、契約表 | [native/storage.py](../../native/storage.py) |
 | DuckDB、設備の集計、Gold公開世代 | [native/engine.py](../../native/engine.py) · [native/sensor.py](../../native/sensor.py) |
 | 合成入力と独立期待値の照合 | [poc/verification.py](../../poc/verification.py) |
-| 外部Kafkaとの接続と再開位置 | [native/cdc.py](../../native/cdc.py) · [CDC状態の実装](../../infra/cdc/state.py) |
+[汎用CDCの設定とコンポーネント](../setup/CDC-CONFIGURATION.md) を参照してください。

@@ -468,7 +468,7 @@
     {
       "path": "docs/testing/CDC-SHADOW.md",
       "title": "標準CDCのRawから隔離復元する",
-      "purpose": "汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。",
+      "purpose": "汎用CDCの確定済みRawを、元環境から分離して照合する。",
       "audience": [
         "基盤構築担当",
         "運用担当"

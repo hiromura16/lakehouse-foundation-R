@@ -19,13 +19,12 @@ Dataset = Literal[
     "sensor_minute",
 ]
 DATASETS = get_args(Dataset)
-Channel = Literal["files", "sql", "cdc"]
+Channel = Literal["files", "sql"]
 CHANNELS = get_args(Channel)
 BUSINESS_DATASETS = {"factory_daily_production", "sales_fulfillment"}
 ROUTES = {
     "files": ("/v1/gold", "gold"),
     "sql": ("/v1/sql/gold", "sql_gold"),
-    "cdc": ("/v1/cdc/gold", "cdc_gold"),
 }
 SNAPSHOT_ID = re.compile(r"[0-9]{1,19}")
 FILE_OUTPUT = re.compile(r"(?:silver|quarantine|gold)\.[a-zA-Z0-9_]+")
@@ -80,7 +79,7 @@ class GoldClient:
         )
         if not self._channels <= ROUTES.keys():
             raise ValueError(
-                "許可する取込経路をfiles、sql、cdcから指定してください。"
+                "許可する取込経路をfiles、sqlから指定してください。"
             )
         self._origin = f"{url.scheme}://{url.netloc}"
         self._token = token

@@ -1,5 +1,6 @@
 """GitHub-hosted合成brokerだけで、非所有UIDからplan/topicsを確認する。"""
 
+import json
 import os
 import stat
 import subprocess
@@ -22,13 +23,10 @@ PROBE_FILES = (
     "scripts/cdc_infrastructure_images.py",
     "scripts/cdc_infrastructure_local.py",
     "scripts/cdc_infrastructure_records.py",
-    "scripts/cdc_sql_contract.py",
     "scripts/cdc_table_config.py",
     "scripts/cdc_topic_layout.py",
     "compose.cdc.infrastructure.yaml",
     "compose.cdc.infrastructure.verified-tls.yaml",
-    "medallion/sources.json",
-    "infra/cdc-infrastructure/config/examples/cdc-legacy-demo-map.json",
     "infra/cdc-infrastructure/config/examples/cdc-namespace-example.json",
     "infra/cdc-infrastructure/config/examples/cdc-namespace-existing.json",
     "infra/cdc-infrastructure/private-sql-check.sh",
@@ -142,6 +140,28 @@ def probe(settings, environment):
         if trust_key in values:
             values[trust_key] = str(store)
 
+        table_file = root / "cdc-tables.json"
+        table_file.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "database": values[ENV_PREFIX + "SQL_DATABASE"],
+                    "tables": [
+                        {
+                            "schema": "cdc_transport",
+                            "table": "synthetic_readings",
+                            "enabled": True,
+                            "primary_key": ["fixture_id"],
+                            "current_state": True,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        table_file.chmod(0o600)
+        os.chown(table_file, 1000, 1000)
+
         def write_settings():
             env_file.write_text(
                 "".join(f"{key}={value}\n" for key, value in values.items())
@@ -170,7 +190,8 @@ def probe(settings, environment):
                     str(sources / "scripts/cdc_infrastructure.py"),
                     "--env-file",
                     str(env_file),
-                    "--legacy-demo",
+                    "--table-config",
+                    str(table_file),
                     *args,
                 )
             )
@@ -181,6 +202,7 @@ def probe(settings, environment):
             (
                 "-c",
                 """
+import json
 import os
 import sys
 assert os.getuid() == 1000

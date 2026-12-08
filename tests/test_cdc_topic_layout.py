@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from cdc_topic_layout import (  # noqa: E402
     TopicLayoutError,
     TopicState,
+    data_topic_name,
     topic_layout,
 )
 
@@ -37,6 +38,21 @@ class TopicLayoutTest(unittest.TestCase):
             updated.observe_data({a, "different-connector.topic"}),
             {a: TopicState.PRESENT_UNOBSERVED, b: TopicState.NOT_CREATED},
         )
+
+    def test_pinned_debezium_utf16_name_contract(self):
+        """BMP・補助平面・空白の変換と衝突をSQL名から独立して検査。"""
+        self.assertEqual(
+            data_topic_name("proof-cdc", "試験 DB", "受注.𠀀 明細"),
+            "proof-cdc.___DB.__._____",
+        )
+        with self.assertRaisesRegex(
+            TopicLayoutError, "CDC_TOPIC_NAME_COLLISION"
+        ):
+            self.layout(("dbo.表a", "dbo._a"))
+        with self.assertRaisesRegex(
+            TopicLayoutError, "CDC_TOPIC_NAME_INVALID"
+        ):
+            self.layout(("dbo." + "x" * 249,))
 
     def test_empty_and_colliding_names_fail_closed(self):
         for tables, infrastructure in (

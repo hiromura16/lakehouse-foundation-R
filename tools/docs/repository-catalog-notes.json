@@ -344,11 +344,6 @@
       "mutating",
       "docs/testing/CDC-CI.md"
     ],
-    "infra/cdc/raw_writer.py": [
-      "CDCから取得した業務変更を原本領域へ記録する。",
-      "additive",
-      "docs/testing/CDC-CI.md"
-    ],
     "infra/cdc/state.py": [
       "CDC処理の進捗と復旧の状態を管理する。",
       "mutating",
@@ -1311,9 +1306,7 @@
     "evaluation/parquet_benchmark_reference.json",
     "native/openapi.json"
   ],
-  "legacy": [
-    "infra/cdc-infrastructure/config/examples/cdc-legacy-demo-map.json"
-  ],
+  "legacy": [],
   "derived": [
     "docs/native/images/iceberg-LICENSE.txt",
     "docs/native/images/iceberg-NOTICE.txt"
@@ -1384,7 +1377,6 @@
       "file:tests/integration/modbus/rtu/rtu.Dockerfile"
     ],
     "tests/integration/native/compose.cdc-continuity.yaml#test-broker": [
-      "file:tests/integration/native/compose.broker.yaml",
       "product:redpanda"
     ],
     "opcua-simulator": [

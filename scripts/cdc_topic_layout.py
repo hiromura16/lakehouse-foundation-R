@@ -28,6 +28,19 @@ def _topic_name(value):
     return value
 
 
+def data_topic_name(prefix, database, qualified_table):
+    """Debeziumの出力と同じKafka名に変え、切り詰めが必要なら拒否する。"""
+    # Javaのchar単位で置換されるため、補助平面の1文字は2個になる。
+    original = f"{prefix}.{database}.{qualified_table}"
+    units = original.encode("utf-16-le")
+    translated = "".join(
+        chr(unit) if re.fullmatch(r"[A-Za-z0-9_.-]", chr(unit)) else "_"
+        for index in range(0, len(units), 2)
+        for unit in (units[index] + (units[index + 1] << 8),)
+    )
+    return _topic_name(translated)
+
+
 @dataclass(frozen=True)
 class TopicLayout:
     """基盤用の四役と動的に求めたデータトピックの期待集合。"""
@@ -61,7 +74,7 @@ def topic_layout(*, infrastructure, prefix, database, enabled_tables):
         raise TopicLayoutError("CDC_INFRASTRUCTURE_TOPIC_ROLES_INVALID")
     data = tuple(
         sorted(
-            _topic_name(f"{prefix}.{database}.{table}")
+            data_topic_name(prefix, database, table)
             for table in enabled_tables
         )
     )

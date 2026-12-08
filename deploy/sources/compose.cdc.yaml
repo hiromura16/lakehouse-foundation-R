@@ -1,10 +1,23 @@
 # 同じ隔離環境でcompose.yamlと重ねて使う。Kafkaブローカーと
 # Debeziumコネクターは上流で管理し、この構成から書き込まない。
 services:
+  catalog-db:
+    # 基本構成を変えず、CDC overlayだけ専用内部接続を追加する。
+    networks:
+      cdc_control: {}
+    command: [postgres, -c, hba_file=/run/cdc-control/pg_hba.conf]
+    volumes:
+      - type: bind
+        source: ${CDC_HBA_FILE:?CDCの接続制限を設定したHBAを指定してください}
+        target: /run/cdc-control/pg_hba.conf
+        read_only: true
+        bind:
+          create_host_path: false
   native-cdc:
     networks:
       writer: {}
       cdc_egress: {}
+      cdc_control: {}
     image: ${COMPOSE_PROJECT_NAME:-lakehouse-r}-lakehouse
     pull_policy: never
     command: [python, -m, native.cdc]
@@ -34,12 +47,9 @@ services:
     depends_on:
       lakehouse:
         condition: service_healthy
+      catalog-db:
+        condition: service_healthy
     volumes:
-      - type: bind
-        source: ${CDC_STATE_DIR:?CDC用の非公開状態ディレクトリを指定してください}
-        target: /state
-        bind:
-          create_host_path: false
       - type: bind
         source: ${CDC_SETTINGS_FILE:?Kafkaコンシューマーの非公開設定を指定してください}
         target: /run/cdc/settings.json
@@ -47,8 +57,14 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${CDC_TABLE_MAP_FILE:?6表の非公開マッピングを指定してください}
-        target: /run/cdc/table-map.json
+        source: ${CDC_TABLE_CONFIG_FILE:?v2のテーブル選択ファイルを指定してください}
+        target: /run/cdc/cdc-tables.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CDC_CONTROL_PASSWORD_FILE:?CDCアプリ専用の秘密ファイルを指定してください}
+        target: /run/cdc/control-db-password
         read_only: true
         bind:
           create_host_path: false
@@ -62,3 +78,5 @@ services:
 
 networks:
   cdc_egress:
+  cdc_control:
+    internal: true

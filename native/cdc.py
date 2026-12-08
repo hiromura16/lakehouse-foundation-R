@@ -1,22 +1,18 @@
-"""非公開のKafka互換経路からSQL ServerのCDCイベントを取り込む。
-
-Debeziumイベントの解釈、オフセット検査、Raw保存、状態管理を行う。
-このアダプターがDuckDBによる変換とKafkaクライアント設定を渡す。
-SQL Server側のソース登録は上流で行う。
-"""
+"""設定で選択したSQL Server表を、汎用CDC基盤で処理する入口。"""
 
 import json
 import logging
 import os
 import re
-import sys
-from functools import partial
 from pathlib import Path
-from types import SimpleNamespace
 
-from native import api, engine
+from native import api
+from scripts.cdc_table_config import load_table_config, read_config_bytes
+from scripts.cdc_topic_layout import data_topic_name, topic_layout
 
-ALLOWED_KAFKA = {
+SETTINGS = Path("/run/cdc/settings.json")
+TABLES = Path("/run/cdc/cdc-tables.json")
+KAFKA_KEYS = {
     "bootstrap.servers",
     "security.protocol",
     "sasl.mechanism",
@@ -26,88 +22,152 @@ ALLOWED_KAFKA = {
 }
 
 
-def settings(path):
-    """サイズ上限付きでサイト設定を読み、オフセット制御の上書きを防ぐ。"""
-    with path.open("rb") as stream:
-        payload = stream.read(64 * 1024 + 1)
-    if len(payload) > 64 * 1024:
-        raise ValueError("NATIVE_CDC_SETTINGS_TOO_LARGE")
-    document = json.loads(payload)
-    if not isinstance(document, dict) or set(document) != {
-        "source",
-        "kafka",
-        "topic_has_database",
-    }:
-        raise ValueError("INVALID_NATIVE_CDC_SETTINGS")
-    kafka = document["kafka"]
+def kafka_settings(value):
+    """配送保証を上書きする設定を拒み、接続に必要な項目だけ返す。"""
     if (
-        not isinstance(kafka, dict)
-        or not set(kafka) <= ALLOWED_KAFKA
-        or not all(
-            isinstance(value, str) and value for value in kafka.values()
-        )
-        or not kafka.get("bootstrap.servers")
+        not isinstance(value, dict)
+        or not value.keys() <= KAFKA_KEYS
+        or not all(isinstance(val, str) and val for val in value.values())
+        or not value.get("bootstrap.servers")
     ):
-        raise ValueError("INVALID_KAFKA_SETTINGS")
-    protocol = kafka.get("security.protocol")
+        raise ValueError("CDC_KAFKA_SETTINGS_INVALID")
+    protocol = value.get("security.protocol")
     if protocol not in {"SSL", "SASL_SSL", "PLAINTEXT"}:
-        raise ValueError("KAFKA_SECURITY_PROTOCOL_REQUIRED")
+        raise ValueError("CDC_KAFKA_PROTOCOL_REQUIRED")
     if (
         protocol == "PLAINTEXT"
         and os.environ.get("CDC_ALLOW_PLAINTEXT") != "1"
     ):
-        raise ValueError("PLAINTEXT_REQUIRES_ISOLATED_TEST")
-    source = document["source"]
-    keys = {
-        "CDC_SQLSERVER_HOST",
-        "CDC_SQLSERVER_DATABASE",
-        "CDC_SQLSERVER_PORT",
-        "CDC_TOPIC_PREFIX",
-        "CDC_GROUP_ID",
-        "CDC_POLL_SECONDS",
-        "CDC_BATCH_SIZE",
-    }
-    if (
-        not isinstance(source, dict)
-        or not set(source) <= keys
-        or not all(isinstance(value, str) for value in source.values())
-        or not re.fullmatch(
-            r"lakehouse-r-[A-Za-z0-9_-]+", source.get("CDC_GROUP_ID", "")
-        )
-        or not source.get("CDC_TOPIC_PREFIX")
-        or type(document["topic_has_database"]) is not bool
+        raise ValueError("CDC_PLAINTEXT_REQUIRES_ISOLATED_TEST")
+    tls_ca = value.get("ssl.ca.location")
+    if tls_ca not in (None, "/run/cdc/broker-ca.pem"):
+        raise ValueError("CDC_KAFKA_CA_PATH_INVALID")
+    sasl = {"sasl.mechanism", "sasl.username", "sasl.password"}
+    present = sasl.intersection(value)
+    if (protocol == "SASL_SSL" and present != sasl) or (
+        protocol != "SASL_SSL" and present
     ):
-        raise ValueError("INVALID_CDC_SOURCE_OR_GROUP")
-    return source, kafka, document["topic_has_database"]
+        raise ValueError("CDC_KAFKA_SASL_SETTINGS_INVALID")
+    return value
+
+
+def settings(path):
+    """別々の入力で配送位置や業務表を二重に選択させない。"""
+    data = read_config_bytes(
+        path,
+        max_bytes=64 * 1024,
+        error_factory=ValueError,
+        code_prefix="CDC_SETTINGS",
+    )
+    doc = json.loads(data, object_pairs_hook=unique_settings)
+    if not isinstance(doc, dict) or doc.keys() != {
+        "kafka",
+        "source",
+        "control",
+    }:
+        raise ValueError("CDC_RUNTIME_SETTINGS_INVALID")
+    source = doc["source"]
+    if not isinstance(source, dict) or source.keys() != {
+        "topic_prefix",
+        "group_id",
+        "iceberg_namespace",
+        "poll_seconds",
+        "batch_size",
+    }:
+        raise ValueError("CDC_RUNTIME_SOURCE_INVALID")
+    prefix = source["topic_prefix"]
+    if (
+        not isinstance(prefix, str)
+        or not re.fullmatch(
+            r"foundation-r-cdc-[a-z0-9][a-z0-9-]{0,49}", prefix
+        )
+        or prefix in {"foundation-r-cdc-stage3", "foundation-r-cdc-poc"}
+        or source["group_id"] != f"{prefix}-generic-consumer"
+        or not isinstance(source["iceberg_namespace"], str)
+        or not re.fullmatch(
+            r"[a-z][a-z0-9_]{0,43}", source["iceberg_namespace"]
+        )
+        or type(source["poll_seconds"]) is not int
+        or not 1 <= source["poll_seconds"] <= 30
+        or type(source["batch_size"]) is not int
+        or not 1 <= source["batch_size"] <= 1000
+    ):
+        raise ValueError("CDC_RUNTIME_ISOLATION_REQUIRED")
+    control = doc["control"]
+    # pgAdmin、DBA、および他機能の秘密はConsumerへ参照させない。
+    if (
+        not isinstance(control, dict)
+        or control.get("host") != "catalog-db"
+        or control.get("port") != 5432
+        or control.get("password_file") != "/run/cdc/control-db-password"
+    ):
+        raise ValueError("CDC_CONTROL_MOUNT_REQUIRED")
+    return source, kafka_settings(doc["kafka"]), control
+
+
+def unique_settings(pairs):
+    """同じキーの後勝ちによる設定の差し替えを拒否する。"""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("CDC_RUNTIME_DUPLICATE_SETTING")
+        result[key] = value
+    return result
+
+
+def sources_from_config(config, prefix):
+    """テーブル設定からKafkaと業務ソースの契約を一つだけ組み立てる。"""
+    from infra.cdc.generic_contract import Source
+
+    layout = topic_layout(
+        prefix=prefix,
+        database=config.database,
+        enabled_tables=config.enabled_tables,
+        infrastructure=(
+            f"{prefix}-connect-config",
+            f"{prefix}-connect-offset",
+            f"{prefix}-connect-status",
+            f"{prefix}-schema-history",
+        ),
+    )
+    by_topic = {
+        data_topic_name(prefix, config.database, row.qualified_name): row
+        for row in config.enabled_selections
+    }
+    return tuple(
+        Source(
+            logical_server=prefix,
+            database=config.database,
+            schema=by_topic[name].schema,
+            table=by_topic[name].table,
+            primary_key=by_topic[name].primary_key,
+            current_state=by_topic[name].current_state,
+            topic=name,
+        )
+        for name in layout.data
+    )
 
 
 def main():
-    """専用の状態ディレクトリを使い、単一のコンシューマーを実行する。"""
-    # 既存イメージの平坦なモジュール配置を使う。アダプターの読み込み先は分け、
-    # どちらのイメージ構成でも同じ管理下のパスを追加する。
-    sys.path.insert(0, str(engine.ROOT / "cdc"))
-    from config import settings as foundation_settings
-    from consumer import run
+    """合成・本運用とも同じ入口で、許可した資源だけを起動する。"""
+    from infra.cdc.generic_runtime import run
+    from infra.cdc_control.config import ControlSettings
+    from infra.cdc_control.store import PostgresControlStore
 
     logging.disable(logging.CRITICAL)
-    core = api.core_module()
-    adapter = SimpleNamespace(
-        CONTRACT=core.CONTRACT,
-        STATE=core.STATE,
-        catalog=core.catalog,
-        ensure_tables=core.ensure_tables,
-        medallion=partial(engine.medallion, core),
-    )
-    source, kafka, topic_has_database = settings(
-        Path("/run/cdc/settings.json")
-    )
+    source, kafka, control = settings(SETTINGS)
+    control_settings = ControlSettings.from_mapping(control)
     run(
-        Path("/state"),
-        "/run/cdc/table-map.json",
-        admin_module=adapter,
-        configured_values=foundation_settings(source, require_connector=False),
-        kafka_connection=kafka,
-        topic_has_database=topic_has_database,
+        sources=sources_from_config(
+            load_table_config(TABLES), source["topic_prefix"]
+        ),
+        kafka_settings=kafka,
+        group_id=source["group_id"],
+        poll_seconds=source["poll_seconds"],
+        batch_size=source["batch_size"],
+        catalog=api.core_module().catalog(),
+        control=PostgresControlStore(connect=control_settings.connect),
+        namespace=source["iceberg_namespace"],
     )
 
 

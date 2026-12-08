@@ -58,7 +58,6 @@ on:  # yamllint disable-line rule:truthy
       - compose.cdc.infrastructure*.yaml
       - infra/cdc-infrastructure/**
       - scripts/cdc_infrastructure*.py
-      - scripts/cdc_sql_contract.py
       - tests/test_cdc_infrastructure*.py
       - tests/test_cdc_host_uid_probe.py
       - tests/integration/sqlserver/**

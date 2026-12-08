@@ -140,7 +140,7 @@ class TableConfigTests(unittest.TestCase):
         self.assert_config_error(
             "TABLE_CONFIG_INVALID_DATABASE",
             parse_table_config,
-            document([row("events")], database="other db"),
+            document([row("events")], database="bad,db"),
         )
         self.assert_config_error(
             "TABLE_CONFIG_INVALID_ENABLED",
@@ -176,6 +176,19 @@ class TableConfigTests(unittest.TestCase):
             "TABLE_CONFIG_CURRENT_STATE_REQUIRES_KEY",
             parse_table_config,
             document([dict(keyless, current_state=True)]),
+        )
+
+    def test_names_preserve_unicode_and_literal_whitespace(self):
+        """SQLの非ASCII名を維持し、照合パターンに解釈させない。"""
+        chosen = parse_table_config(
+            document([row("受注 明細", "店舗-西")], database="商品 本番")
+        )
+        self.assertEqual(chosen.database, "商品 本番")
+        self.assertTrue(
+            re.fullmatch(chosen.table_include_list, "店舗-西.受注 明細")
+        )
+        self.assertFalse(
+            re.fullmatch(chosen.table_include_list, "店舗-西X受注 明細")
         )
 
     def test_primary_key_rejects_ambiguous_and_non_printable_names(self):

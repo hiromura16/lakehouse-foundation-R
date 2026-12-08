@@ -156,8 +156,10 @@ jobs:
           python scripts/cdc_ui.py check --directory "$cdc_ui"
         docker compose --env-file "$site" \
           -f compose.yaml -f deploy/monitoring/compose.alerting.yaml config --quiet
-        CDC_STATE_DIR="$tools" CDC_SETTINGS_FILE="$tools/settings.json" \
-          CDC_TABLE_MAP_FILE="$tools/table-map.json" COMPOSE_PROJECT_NAME=lakehouse-r \
+        CDC_SETTINGS_FILE="$tools/settings.json" \
+          CDC_TABLE_CONFIG_FILE="$tools/cdc-tables.json" \
+          CDC_CONTROL_PASSWORD_FILE="$tools/control-password" \
+          CDC_HBA_FILE="$tools/pg-hba.conf" COMPOSE_PROJECT_NAME=lakehouse-r \
           docker compose --env-file "$site" -f compose.yaml -f deploy/sources/compose.cdc.yaml config --quiet
         docker compose --env-file "$site" --env-file "$tools/tools.env" \
           --profile tools-metrics -f compose.yaml -f deploy/operations/compose.gui.yaml \

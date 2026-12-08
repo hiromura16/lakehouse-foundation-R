@@ -17,8 +17,9 @@ class ObserveSelectionTest(unittest.TestCase):
 
     def setUp(self):
         self.selected = parse_table_config(
-            b'{"version":1,"database":"fixture","tables":['
-            b'{"schema":"sample","table":"events","enabled":true}]}'
+            b'{"version":2,"database":"fixture","tables":['
+            b'{"schema":"sample","table":"events","enabled":true,'
+            b'"primary_key":["id"],"current_state":true}]}'
         )
         self.layout = cdc.configured_topic_layout(self.selected)
         self.values = {
@@ -29,13 +30,18 @@ class ObserveSelectionTest(unittest.TestCase):
         }
 
     def test_dynamic_contract_changes_only_capture_selection(self):
-        legacy = cdc.connector_contract(self.values)
+        another = parse_table_config(
+            b'{"version":2,"database":"fixture","tables":['
+            b'{"schema":"other","table":"logs","enabled":true,'
+            b'"primary_key":[],"current_state":false}]}'
+        )
+        alternate = cdc.connector_contract(self.values, another)
         current = cdc.connector_contract(self.values, self.selected)
         self.assertEqual(current["table.include.list"], r"sample\.events")
         self.assertNotIn("column.include.list", current)
         ignored = {"table.include.list", "column.include.list"}
         self.assertEqual(
-            {k: v for k, v in legacy.items() if k not in ignored},
+            {k: v for k, v in alternate.items() if k not in ignored},
             {k: v for k, v in current.items() if k not in ignored},
         )
 

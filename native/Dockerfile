@@ -38,12 +38,15 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 WORKDIR /opt/lakehouse
-COPY --chmod=644 scripts/raw_file_input.py scripts/landing_contract.py scripts/sql_batch_worker.py ./scripts/
+COPY --chmod=644 scripts/raw_file_input.py scripts/landing_contract.py scripts/sql_batch_worker.py \
+    scripts/cdc_table_config.py scripts/cdc_topic_layout.py ./scripts/
 COPY --chmod=644 contracts/native/data-products.json ./contracts/native/data-products.json
 COPY --chmod=755 medallion ./medallion
 COPY --chmod=644 native/*.py native/openapi.json ./native/
-COPY --chmod=644 infra/cdc/config.py infra/cdc/consumer.py infra/cdc/consumer_runtime.py infra/cdc/event_limits.py infra/cdc/fixed_source.py infra/cdc/raw_writer.py infra/cdc/runtime_control.py infra/cdc/state.py infra/cdc/raw_history.py infra/cdc/cdc_replay.py ./cdc/
-RUN chmod 755 /opt/lakehouse/native /opt/lakehouse/scripts /opt/lakehouse/cdc \
+COPY --chmod=644 infra/cdc/generic_*.py ./infra/cdc/
+COPY --chmod=644 infra/cdc_control/ ./infra/cdc_control/
+RUN chmod 755 /opt/lakehouse/native /opt/lakehouse/scripts /opt/lakehouse/infra \
+    /opt/lakehouse/infra/cdc /opt/lakehouse/infra/cdc_control \
     /opt/lakehouse/contracts /opt/lakehouse/contracts/native
 USER 10001:10001
 CMD ["python", "-m", "native.api", "serve"]

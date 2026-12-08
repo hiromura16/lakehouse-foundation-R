@@ -76,9 +76,10 @@ PATH_KEYS = {
     "TOOLS_INFLUX_TOKEN_FILE": "influx.placeholder",
     "LOCAL_INFLUX_TOKEN_FILE": "influx-local.placeholder",
     "TOOLS_OBSERVE_PASSCODE_FILE": "observe.placeholder",
-    "CDC_STATE_DIR": "cdc",
     "CDC_SETTINGS_FILE": "cdc/settings.placeholder",
-    "CDC_TABLE_MAP_FILE": "cdc/table-map.placeholder",
+    "CDC_TABLE_CONFIG_FILE": "cdc/tables.placeholder",
+    "CDC_CONTROL_PASSWORD_FILE": "cdc/control-password.placeholder",
+    "CDC_HBA_FILE": "cdc/pg-hba.placeholder",
     "CF_TUNNEL_TOKEN_FILE": "edge/token.placeholder",
     "CF_EDGE_POLICY_FILE": "edge/policy.placeholder",
     "CF_EDGE_READER_FILE": "edge/reader.placeholder",
@@ -172,7 +173,12 @@ def synthetic_env(directory, files):
         values["LOCAL_INFLUX_INSTANCE"] = "synthetic"
     if "deploy/sources/compose.cdc.yaml" in files:
         paths.extend(
-            ("CDC_STATE_DIR", "CDC_SETTINGS_FILE", "CDC_TABLE_MAP_FILE")
+            (
+                "CDC_SETTINGS_FILE",
+                "CDC_TABLE_CONFIG_FILE",
+                "CDC_CONTROL_PASSWORD_FILE",
+                "CDC_HBA_FILE",
+            )
         )
     if "deploy/network/compose.cloudflare.yaml" in files:
         paths.extend(

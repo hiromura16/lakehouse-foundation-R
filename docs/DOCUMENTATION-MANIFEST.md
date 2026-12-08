@@ -76,7 +76,7 @@
 | --- | --- | --- | --- |
 | [運用ポータルと追加ツール](<operations/TOOLS.md>) | OpenObserve、InfluxDBの設置と初回操作を確認します。 | 監視調査、設備時系列を追加するとき。 | active |
 | [CDC基盤CI：OCIビルド、セキュリティ、機能受入の分離](<testing/CDC-CI.md>) | 同一OCIの暗号化受け渡し、独立した検査、集約チェックの条件を整理する。 | 隔離CIを設定するときや、セキュリティと機能受入の結果を区別するとき。 | active |
-| [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。 | 固定したRawスナップショットからの復元を、稼働中の保存先に影響を与えず検証するとき。 | active |
+| [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを、元環境から分離して照合する。 | 固定したRawスナップショットからの復元を、稼働中の保存先に影響を与えず検証するとき。 | active |
 | [Foundation R CDCのKafka管理画面（PoC）](<testing/CDC-UI.md>) | 独立した管理UIの認証付き構成と隔離受入の条件を説明する。 | Foundation R専用Kafkaのtopic・offset・lagをPoCで確認するとき。 | active |
 | [ネイティブ処理系の比較試験](<testing/EVALUATION.md>) | Sail、RisingWave、GreptimeDB、DataFusion、Ballista、Cometを合成データで起動・検証します。 | ネイティブ製品を分けて実行し、結果を確認するとき。 | active |
 
@@ -181,7 +181,7 @@
 | [ファイル・SQL・Kafka・設備の入力契約](<setup/SOURCES.md>) | ファイル・SQLバッチ・Kafka・設備の入力契約を確認します。 |
 | [Foundation Rの本運用をDocker Composeで始める](<setup/START.md>) | 本運用をDocker Composeで配備し、監視を確認して承認済みの入力を接続します。 |
 | [会社VMの受入手順と合格条件](<testing/ACCEPTANCE.md>) | 導入後の検査を観測できる合格条件と照合します。 |
-| [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。 |
+| [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを、元環境から分離して照合する。 |
 | [公式 DuckDB UI 2.0.1 の隔離 PoC（実験的）](<testing/DUCKDB-OFFICIAL-UI.md>) | 公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。 |
 | [日次生産Goldをmarimoで再現する](<../examples/marimo/README.md>) | 承認済みのGoldを別環境で確認し、工場別の日次生産と歩留まりを再集計します。 |
 | [Rillで工場別の日次生産を探索する](<../examples/rill/README.md>) | 承認した日次生産Goldから、工場と期間を切り替えてKPIを確認します。 |
@@ -223,7 +223,7 @@
 | [WAN断の継続・容量・再送設計](<reviews/zero-trust-compose-wan-recovery.md>) | WAN断中のローカル処理、容量の仮定、復旧時の再送と検証を設計する。 |
 | [CDC対象テーブルの設定と初期化](<setup/CDC-CONFIGURATION.md>) | CDC対象表、名前空間、環境別設定の保存先を決める。 |
 | [オンプレとCloudflareをつなぐ](<setup/CLOUDFLARE.md>) | Cloudflare TunnelとAccessで承認済みGoldを読み取る経路を配備します。 |
-| [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを読み出し、元環境から切り離したSQLiteとIcebergへ再現する。 |
+| [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを、元環境から分離して照合する。 |
 | [GitHub Actionsの検査一覧と使い方](<testing/CI.md>) | 変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。 |
 
 ### 開発・設計担当

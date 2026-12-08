@@ -25,7 +25,7 @@
 | GET /v1/ingestion/status | READER_TOKEN。直近のファイル取込と標準経路の公開中世代の件数 |
 | GET /v1/releases/latest | READER_TOKEN。標準ソースの最新公開世代とその表スナップショット |
 | GET /v1/gold/{dataset} | READER_TOKEN。 `limit=1..200` と任意の `release=<ID>` |
-| GET /v1/cdc/gold/{dataset}、GET /v1/sql/gold/{dataset} | READER_TOKEN。該当する任意ソースの公開済みGold |
+| GET /v1/sql/gold/{dataset} | READER_TOKEN。該当する任意ソースの公開済みGold |
 
 隔離PoCのイメージは、固定合成入力の照合用に `{"action":"verify"}` を受け付けます。本運用のイメージは操作用トークンを付けてもHTTP 403（`SYNTHETIC_VERIFICATION_DISABLED`）を返します。[隔離PoC](../../poc/README.md)
 

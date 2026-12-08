@@ -64,19 +64,16 @@ class GoldClientTest(unittest.TestCase):
             get.assert_not_called()
 
     def test_configured_routes_use_their_own_namespace(self):
-        client = self.client("files, sql, cdc")
-        for channel, scope in (("sql", SQL_SCOPE), ("cdc", CDC_SCOPE)):
-            with (
-                self.subTest(channel=channel),
-                patch.object(
-                    client, "_get", return_value=fixture(scope)
-                ) as get,
-            ):
-                rows = client.rows(BUSINESS, 1, RELEASE, channel=channel)
-                self.assertEqual(rows["table"], scope)
-                get.assert_called_once_with(
-                    f"/v1/{channel}/gold/{BUSINESS}?limit=1&release={RELEASE}"
-                )
+        client = self.client("files, sql")
+        channel = "sql"
+        with patch.object(
+            client, "_get", return_value=fixture(SQL_SCOPE)
+        ) as get:
+            rows = client.rows(BUSINESS, 1, RELEASE, channel=channel)
+            self.assertEqual(rows["table"], SQL_SCOPE)
+            get.assert_called_once_with(
+                f"/v1/{channel}/gold/{BUSINESS}?limit=1&release={RELEASE}"
+            )
         with patch.object(client, "_get") as get:
             for channel in ("sql", "cdc"):
                 for sensor in ("sensor_latest", "sensor_minute"):

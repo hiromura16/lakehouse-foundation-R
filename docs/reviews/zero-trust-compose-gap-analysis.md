@@ -57,7 +57,7 @@
 | 上書きと監視・評価 | tools DB/n8n/観測/Influx/Explorerの各専用volume、通知・MQTT・sensor state、評価broker/RisingWave/GreptimeDB、RustFS専用data。CA・パッケージ索引資格はビルド用の別境界。 | ホストの名前付きvolume、bind実体、所有UID/GID、権限、バックアップと復元を配備VMで確認。snapshotとリトライキューの保持はルートfsに任せない。 |
 | 人アクセスとデータ | 既存データpullの `CF_TUNNEL_TOKEN_FILE`、`CF_EDGE_POLICY_FILE`、`CF_EDGE_READER_FILE` は別の役割。R2 CLIは承認manifestとバケットに限定した別資格で処理。 | 人のTunnel/Accessアプリと共有しない。マスクされた画面を写真に撮る代わりに、key存在・読取可能性・policy種別だけを記録。JSON化したCompose全体もログやartifactに出さない。 |
 
-基点の宣言で扱うその他の機密入力は、GUIの `LAKEHOUSE_OPS_HTPASSWD`、toolsの `TOOLS_DB_PASSWORD`、`TOOLS_N8N_KEY`、`TOOLS_OBSERVE_PASSWORD`、`TOOLS_EXPLORER_KEY`、`TOOLS_HTPASSWD` とtoken/passcode file、計測の `MQTT_COLLECTOR_PASSWORD`／`MQTT_PASSWORD_HASH_FILE`、ビルドの索引用設定・認証fileです。種類ごとに所有者と読取主体を限定します。 `CDC_SETTINGS_FILE`／`CDC_TABLE_MAP_FILE`／`CDC_BROKER_CA_FILE`／`CDC_STATE_DIR` は読取・状態の別境界です。設定名は値・パス・実行時の権限の証拠ではありません。
+基点の宣言で扱うその他の機密入力は、GUIの `LAKEHOUSE_OPS_HTPASSWD`、toolsの `TOOLS_DB_PASSWORD`、`TOOLS_N8N_KEY`、`TOOLS_OBSERVE_PASSWORD`、`TOOLS_EXPLORER_KEY`、`TOOLS_HTPASSWD` とtoken/passcode file、計測の `MQTT_COLLECTOR_PASSWORD`／`MQTT_PASSWORD_HASH_FILE`、ビルドの索引用設定・認証fileです。種類ごとに所有者と読取主体を限定します。 `CDC_SETTINGS_FILE`／`CDC_TABLE_CONFIG_FILE`／`CDC_BROKER_CA_FILE`／`CDC_CONTROL_PASSWORD_FILE` は読取・状態の別境界です。設定名は値・パス・実行時の権限の証拠ではありません。
 
 [設定生成](../../setup/initialize_platform.py)は一回限りのファイル作成と権限管理を行う。管理者が配備時に既存資格情報を再生成することは、この段階の条件ではない。
 

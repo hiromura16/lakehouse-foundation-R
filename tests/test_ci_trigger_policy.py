@@ -15,14 +15,12 @@ import yaml
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 STATIC = "validate"
 CORE = ("native", "cdc-infrastructure")
-CDC_RECOVERY = "cdc-recovery"
-PR_ONLY = (CDC_RECOVERY, "influx-local")
+PR_ONLY = ("influx-local",)
 STACKED_PR = ("archive-multipart", "recovery", "telemetry")
 FOCUSED = (
     "alerting",
     "archive-multipart",
     "cdc-ui",
-    "cdc",
     "duckdb-ui",
     "edge",
     "evaluation",
@@ -102,7 +100,6 @@ class TriggerBoundaryTest(unittest.TestCase):
         """無関係な文書を除外し、配布物・設定・canaryを外さない。"""
         native = definition("native")["on"]["pull_request"]["paths"]
         cdc = definition("cdc-infrastructure")["on"]["pull_request"]["paths"]
-        external = definition("cdc")["on"]["pull_request"]["paths"]
         for path in (
             "README.md",
             "docs/operations/OPERATIONS.md",
@@ -113,7 +110,6 @@ class TriggerBoundaryTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(path_match(native, path))
                 self.assertFalse(path_match(cdc, path))
-                self.assertFalse(path_match(external, path))
         for path in (
             "deploy/operations/compose.gui.yaml",
             "deploy/monitoring/compose.alerting.yaml",
@@ -147,7 +143,6 @@ class TriggerBoundaryTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(path_match(cdc, path))
                 self.assertTrue(path_match(native, path))
-                self.assertTrue(path_match(external, path))
         self.assertFalse(path_match(cdc, "deploy/operations/compose.gui.yaml"))
         self.assertTrue(path_match(native, "compose.cdc.infrastructure.yaml"))
         for unrelated in (
@@ -179,12 +174,6 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertEqual(set(local_influx), {"pull_request"})
         self.assertEqual(local_influx["pull_request"]["branches"], ["main"])
         self.assertTrue(local_influx["pull_request"]["paths"])
-        cdc_recovery = definition(CDC_RECOVERY)["on"]
-        self.assertEqual(
-            set(cdc_recovery), {"pull_request", "workflow_dispatch"}
-        )
-        self.assertNotIn("branches", cdc_recovery["pull_request"])
-        self.assertTrue(cdc_recovery["pull_request"]["paths"])
         self.assertIn("workflow_dispatch", definition("native")["on"])
         self.assertIn("workflow_dispatch", definition(STATIC)["on"])
         self.assertTrue(definition("cdc-ui")["on"]["schedule"][0]["cron"])
@@ -210,49 +199,6 @@ class TriggerBoundaryTest(unittest.TestCase):
                 "依存管理",
             },
         )
-
-    def test_cdc_recovery_triggers_follow_runtime_inputs(self):
-        """共有のビルド入力と各シナリオの固有入力で受入を選ぶ。"""
-        for name in ("cdc", CDC_RECOVERY):
-            patterns = definition(name)["on"]["pull_request"]["paths"]
-            for path in (
-                "compose.yaml",
-                "deploy/sources/compose.cdc.yaml",
-                "native/Dockerfile",
-                "native/api.py",
-                "native/kafka-settings.example.json",
-                "native/requirements.lock",
-                "infra/cdc/consumer.py",
-                "infra/proxy/uv_sync.py",
-                "infra/source/sqlserver-tables.example.json",
-                "contracts/native/data-products.json",
-                "medallion/03_gold.sql",
-                "scripts/landing_contract.py",
-                "tests/integration/native/compose.broker.yaml",
-            ):
-                with self.subTest(workflow=name, path=path):
-                    self.assertTrue(path_match(patterns, path))
-            for path in (
-                "deploy/operations/compose.gui.yaml",
-                "tests/compose/compose.duckdb-ui.yaml",
-                "native/Dockerfile.configured",
-                "native/gui/nginx.conf",
-                "monitoring/core/prometheus.yml",
-                "evaluation/telemetry/opcua.Dockerfile",
-                "tests/integration/native/monitoring_acceptance.py",
-                "infra/cdc/README.md",
-            ):
-                with self.subTest(workflow=name, path=path):
-                    self.assertFalse(path_match(patterns, path))
-            self.assertFalse(path_match(patterns, "native/edge/outbox.py"))
-            for path in (
-                "setup/initialize_tools.py",
-                "tests/integration/factory/influx_equipment_fixture.py",
-            ):
-                with self.subTest(workflow=name, path=path):
-                    self.assertEqual(
-                        path_match(patterns, path), name == CDC_RECOVERY
-                    )
 
     def test_concurrency_permissions_and_trusted_pr(self):
         """ワークフローごとの取消、同一repoの通常PR、読取り権限だけ。"""
@@ -289,18 +235,6 @@ class TriggerBoundaryTest(unittest.TestCase):
     def test_heavy_matrices_route_only_representative_automatic_cases(self):
         """手動で全シナリオを選べ、通常イベントでは先頭の代表例だけを使う。"""
         expected = (
-            (
-                CDC_RECOVERY,
-                "scenario",
-                "scenario",
-                [
-                    "cached-restart",
-                    "consumer-pause",
-                    "storage-failure",
-                    "invalid-input",
-                    "outbox",
-                ],
-            ),
             ("archive-multipart", "scope", "storage", ["seaweedfs", "rustfs"]),
             ("recovery", "scope", "archive-postgres", ["current", "previous"]),
         )

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import stat
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,7 +16,6 @@ SCHEMA_VERSION = 2
 MAX_PRIMARY_KEY_COLUMNS = 16
 MAX_CONFIG_BYTES = 1024 * 1024
 MAX_TABLES = 1024
-IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 
 
 class TableConfigError(ValueError):
@@ -82,9 +82,26 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return values
 
 
+def safe_sql_identifier(value: object) -> bool:
+    """SQL Serverの名前を、そのまま安全に照合できる部分集合。"""
+    # 名前を正規化すると別のソースを選ぶため、入力表記を維持する。
+    # コンマ・ドットはDebeziumが集合/完全名の区切りに使う。
+    if (
+        not isinstance(value, str)
+        or not 1 <= len(value) <= 128
+        or value != value.strip()
+        or not (value[0].isalpha() or value[0] == "_")
+    ):
+        return False
+    return all(
+        char in "_- " or unicodedata.category(char)[0] in "LMN"
+        for char in value
+    )
+
+
 def _identifier(value: object, code: str) -> str:
-    """安全な通常識別子の部分集合だけを受け付ける。"""
-    if not isinstance(value, str) or not IDENTIFIER.fullmatch(value):
+    """SQL名は置換せず、曖昧な区切りや制御文字だけを拒否する。"""
+    if not isinstance(value, str) or not safe_sql_identifier(value):
         raise TableConfigError(code)
     return value
 

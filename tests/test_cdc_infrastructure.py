@@ -23,7 +23,7 @@ from cdc_namespace_config import (  # noqa: E402
     LEGACY_NAMESPACE,
     namespace_environment,
 )
-from cdc_sql_contract import SCHEMA, TABLES  # noqa: E402
+from cdc_table_config import parse_table_config  # noqa: E402
 
 
 def synthetic_value():
@@ -37,6 +37,15 @@ def synthetic_value():
         "KAFKA_IMAGE": "example.invalid/kafka@sha256:" + "a" * 64,
         "CONNECT_IMAGE": "example.invalid/connect@sha256:" + "b" * 64,
     }
+
+
+def synthetic_table():
+    """1つの正式な入力経路で汎用CDCの表契約を作る。"""
+    return parse_table_config(
+        b'{"version":2,"database":"synthetic","tables":['
+        b'{"schema":"selection","table":"events","enabled":true,'
+        b'"primary_key":["id"],"current_state":true}]}'
+    )
 
 
 class PrivateSqlHelperTest(unittest.TestCase):
@@ -229,12 +238,14 @@ class ContractTests(unittest.TestCase):
             )
 
     def test_canonical_topics_and_connector(self):
-        """管理トピックと六表の保持・境界の取り違えを検出する。"""
+        """管理トピックと任意表の保持・境界の取り違えを検出する。"""
         values = synthetic_value()
-        topics = stage.topic_contract(values["SQL_DATABASE"])
-        self.assertEqual(len(topics), 10)
+        topics = stage.topic_contract(
+            synthetic_table(), stage.LEGACY_NAMESPACE
+        )
+        self.assertEqual(len(topics), 5)
         self.assertEqual(
-            topics[f"{stage.PREFIX}.synthetic.foundation_r_demo.products"],
+            topics[f"{stage.PREFIX}.synthetic.selection.events"],
             {
                 "cleanup.policy": "delete",
                 "retention.ms": "259200000",
@@ -258,7 +269,7 @@ class ContractTests(unittest.TestCase):
                     "retention.bytes": "-1",
                 },
             )
-        contract = stage.connector_contract(values)
+        contract = stage.connector_contract(values, synthetic_table())
         self.assertEqual(contract["driver.encrypt"], "true")
         self.assertEqual(contract["driver.trustServerCertificate"], "false")
         self.assertEqual(contract["data.query.mode"], "function")
@@ -266,18 +277,16 @@ class ContractTests(unittest.TestCase):
             contract["database.password"],
             ("${file:/run/stage3/sql.properties:password}"),
         )
-        self.assertEqual(len(contract["table.include.list"].split(",")), 6)
-        self.assertIn(
-            r"foundation_r_demo\.products\.product_id",
-            contract["column.include.list"].split(","),
-        )
+        self.assertEqual(contract["table.include.list"], r"selection\.events")
+        self.assertNotIn("column.include.list", contract)
+        self.assertEqual(contract["value.converter.schemas.enable"], "true")
 
     def test_log_sanitize_pattern_preserves_upstream_categories(self):
         """標準の全分類と混在する大小文字を秘匿し、通常キーは残す。"""
         for poc in ("true", "false"):
             values = synthetic_value()
             values[stage.TLS_MODE_KEY] = poc
-            contract = stage.connector_contract(values)
+            contract = stage.connector_contract(values, synthetic_table())
             pattern = re.compile(contract["custom.sanitize.pattern"])
             for key in (
                 "driver.trustStorePassword",
@@ -306,7 +315,7 @@ class ContractTests(unittest.TestCase):
         paths = stage.compose_files(values)
         self.assertEqual(len(paths), 4)
         values[stage.TLS_MODE_KEY] = "true"
-        config = stage.connector_contract(values)
+        config = stage.connector_contract(values, synthetic_table())
         self.assertEqual(config["driver.encrypt"], "true")
         self.assertEqual(config["driver.trustServerCertificate"], "true")
         self.assertFalse(
@@ -562,7 +571,7 @@ class ContractTests(unittest.TestCase):
             "31@stage3-broker:9093",
         )
         self.assertEqual(
-            stage.connector_contract(values)[
+            stage.connector_contract(values, synthetic_table())[
                 "schema.history.internal.kafka.bootstrap.servers"
             ],
             "stage3-broker:9092",
@@ -570,7 +579,9 @@ class ContractTests(unittest.TestCase):
         worker = services[stage.CONNECT]["environment"]
         self.assertEqual(worker["BOOTSTRAP_SERVERS"], stage.BOOTSTRAP)
         self.assertEqual(worker["GROUP_ID"], stage.PREFIX + "-connect")
-        topics = stage.topic_contract(values["SQL_DATABASE"])
+        topics = stage.topic_contract(
+            synthetic_table(), stage.LEGACY_NAMESPACE
+        )
         self.assertEqual(
             {
                 worker[key]
@@ -630,7 +641,7 @@ class RuntimeChecks(unittest.TestCase):
     def test_foreign_and_partial_topics_are_not_created(self):
         """異種topicと部分消失時は、一件もtopicを作成しない。"""
         for listed, reason in (
-            ("unowned\n", "FOREIGN_TOPIC"),
+            ("unowned\n", "TOPICS_INCOMPLETE_NO_REPAIR"),
             (stage.HISTORY + "\n", "TOPICS_INCOMPLETE_NO_REPAIR"),
         ):
             runtime = Mock(values=synthetic_value())
@@ -646,7 +657,9 @@ class RuntimeChecks(unittest.TestCase):
                 self.subTest(reason=reason),
                 self.assertRaisesRegex(stage.StageError, reason),
             ):
-                stage.topics(runtime, create=True)
+                stage.ensure_selected_topics(
+                    runtime, synthetic_table(), initialize=True
+                )
             self.assertEqual(runtime.broker.call_count, 2)
 
     def test_topic_shape_and_actual_settings(self):
@@ -681,7 +694,9 @@ class RuntimeChecks(unittest.TestCase):
         for status in ("absent", "already", "drift"):
             with self.subTest(status=status):
                 runtime = Mock(values=synthetic_value())
-                contract = stage.connector_contract(runtime.values)
+                contract = stage.connector_contract(
+                    runtime.values, synthetic_table()
+                )
                 state = status != "absent"
 
                 def endpoint(path, *, post=None):
@@ -705,7 +720,7 @@ class RuntimeChecks(unittest.TestCase):
 
                 runtime.http.side_effect = endpoint
                 with (
-                    patch.object(stage, "topics"),
+                    patch.object(stage, "ensure_selected_topics"),
                     patch.object(stage, "connect_ready", return_value=True),
                     patch.object(stage, "connector_ready", return_value=True),
                 ):
@@ -713,9 +728,15 @@ class RuntimeChecks(unittest.TestCase):
                         with self.assertRaisesRegex(
                             stage.StageError, "CONNECTOR_CONFIG_DRIFT"
                         ):
-                            stage.register(runtime, create=True)
+                            stage.register(
+                                runtime,
+                                create=True,
+                                selection=synthetic_table(),
+                            )
                     else:
-                        stage.register(runtime, create=True)
+                        stage.register(
+                            runtime, create=True, selection=synthetic_table()
+                        )
                 posts = [
                     item
                     for item in runtime.http.call_args_list
@@ -796,9 +817,13 @@ class RuntimeChecks(unittest.TestCase):
                     "cdc_infrastructure.py",
                     "--env-file",
                     "mock",
-                    "--legacy-demo",
+                    "--table-config",
+                    "/example-tables",
                     "plan",
                 ],
+            ),
+            patch.object(
+                stage, "load_table_config", return_value=synthetic_table()
             ),
             patch.object(stage, "call") as command,
             redirect_stdout(io.StringIO()) as output,
@@ -981,21 +1006,9 @@ class OperatorProofTests(unittest.TestCase):
 
     def test_exact_target_map_and_connect_retention_negative(self):
         """DB省略名・日数を継承したconfig topicは受理しない。"""
-        mapping = stage.sequence_map("synthetic")
-        names = {
-            f"{stage.PREFIX}.synthetic.{SCHEMA}.{table}" for table in TABLES
-        }
-        self.assertEqual(mapping.keys(), names)
+        layout = stage.configured_topic_layout(synthetic_table())
         self.assertEqual(
-            {entry["target_table"] for entry in mapping.values()},
-            {
-                "erp_products",
-                "erp_work_orders",
-                "erp_sales_orders",
-                "erp_shipments",
-                "mes_events",
-                "mes_downtime",
-            },
+            layout.data, (f"{stage.PREFIX}.synthetic.selection.events",)
         )
         runtime = Mock()
         name = stage.PREFIX + "-connect-config"
@@ -1021,7 +1034,7 @@ class OperatorProofTests(unittest.TestCase):
     def test_lost_or_recreated_tracked_topic_and_regression_refused(self):
         """同名・同clusterでもIDの再生成と後退を成功と誤認しない。"""
         values = synthetic_value()
-        names = stage.topic_contract(values["SQL_DATABASE"])
+        names = stage.topic_contract(synthetic_table(), stage.LEGACY_NAMESPACE)
         current = {
             "cluster": values["CLUSTER_ID"],
             "topics": {key: f"{i:022}" for i, key in enumerate(names, 1)},
@@ -1032,11 +1045,21 @@ class OperatorProofTests(unittest.TestCase):
                 "offset": {"high": 1, "sha256": "b" * 64},
             },
         }
-        self.assertIs(stage.validate_state(current, values), current)
+        self.assertIs(
+            stage.validate_state(
+                current, values, synthetic_table(), stage.LEGACY_NAMESPACE
+            ),
+            current,
+        )
         with self.assertRaisesRegex(
             stage.StageError, "CONTINUITY_RECEIPT_INVALID"
         ):
-            stage.validate_state(current | {"topics": {}}, values)
+            stage.validate_state(
+                current | {"topics": {}},
+                values,
+                synthetic_table(),
+                stage.LEGACY_NAMESPACE,
+            )
         old = current | {"history_end": 1}
         stage.compare_state(old, current)
         with self.assertRaisesRegex(stage.StageError, "CDC_STATE_REGRESSED"):
@@ -1060,7 +1083,7 @@ class OperatorProofTests(unittest.TestCase):
         }
         with (
             patch.object(stage, "call", return_value=(0, "", "")),
-            patch.object(stage, "topics") as topics,
+            patch.object(stage, "ensure_selected_topics") as topics,
             patch.object(
                 stage,
                 "broker_state",
@@ -1070,16 +1093,22 @@ class OperatorProofTests(unittest.TestCase):
                 stage.StageError, "BROKER_ARCHIVED_STATE_MISMATCH"
             ),
         ):
-            stage.require_safe_broker_restore(runtime, saved)
-        topics.assert_called_once_with(runtime, create=False)
+            stage.require_safe_broker_restore(
+                runtime, saved, synthetic_table()
+            )
+        topics.assert_called_once_with(
+            runtime, synthetic_table(), initialize=False
+        )
         with (
             patch.object(stage, "call", return_value=(0, "active", "")),
-            patch.object(stage, "topics") as untouched,
+            patch.object(stage, "ensure_selected_topics") as untouched,
             self.assertRaisesRegex(
                 stage.StageError, "CONNECT_MUST_NOT_BE_RUNNING"
             ),
         ):
-            stage.require_safe_broker_restore(runtime, saved)
+            stage.require_safe_broker_restore(
+                runtime, saved, synthetic_table()
+            )
         untouched.assert_not_called()
 
     def test_check_requires_existing_receipt_before_any_runtime_call(self):
@@ -1089,11 +1118,21 @@ class OperatorProofTests(unittest.TestCase):
                 stage, "read_settings", return_value=synthetic_value()
             ),
             patch.object(stage, "Runtime") as runtime,
+            patch.object(
+                stage, "load_table_config", return_value=synthetic_table()
+            ),
             patch.object(stage, "register") as register,
             patch.object(
                 sys,
                 "argv",
-                ["stage", "--env-file", "/example", "--legacy-demo", "check"],
+                [
+                    "stage",
+                    "--env-file",
+                    "/example",
+                    "--table-config",
+                    "/example-tables",
+                    "check-broker",
+                ],
             ),
             redirect_stderr(io.StringIO()) as error,
         ):
