@@ -20,7 +20,10 @@ from infra.cdc.generic_kafka import BrokerPartition
 from infra.cdc.generic_runtime import Ingestor, _event_rows
 from infra.cdc.generic_storage import Receipt, _expected, verify_ancestry
 
-SOURCE = Source("dev", "data", "業務", "明細", ("id", "line"), True, "sample")
+CAPTURE = "capture-" + "a" * 64
+SOURCE = Source(
+    "dev", "data", "業務", "明細", ("id", "line"), True, "sample", CAPTURE
+)
 BROKER = BrokerPartition("cluster1", "topic1", "sample", 0, 0, 90, None)
 FIELDS = [
     {"field": "id", "type": "int64", "optional": False},
@@ -78,7 +81,7 @@ def _delivery(op="c", *, offset=0, fields=None, values=None, topic="sample"):
         },
     }
     value = None if op == "tombstone" else json.dumps(envelope).encode()
-    return Delivery(pos, _typed_key(key), value, 1000)
+    return Delivery(pos, _typed_key(key), value, 1000, (CAPTURE.encode(),))
 
 
 class TestContract(unittest.TestCase):
@@ -102,7 +105,9 @@ class TestContract(unittest.TestCase):
             Position("cluster1", "AAAAAAAAAAAAAAAAAAAAAA", "sample", 0, 0)
 
     def test_arbitrary_identifiers_do_not_use_a_business_mapping(self):
-        s = Source("west", "製造 DB", "schema.別", "table ]", (), False, "c")
+        s = Source(
+            "west", "製造 DB", "schema.別", "table ]", (), False, "c", CAPTURE
+        )
         self.assertEqual(len(s.source_id), 64)
         self.assertNotEqual(s.source_id, replace(s, schema="別").source_id)
 
@@ -385,7 +390,14 @@ class TestRuntime(unittest.TestCase):
         self.kafka = _Kafka(self.trace)
         self.worker = Ingestor((SOURCE,), self.ctrl, self.storage, self.kafka)
         for name, fn in (
-            ("_source", lambda _, b: b),
+            (
+                "_source",
+                lambda s, b: SimpleNamespace(
+                    cluster_id=b.cluster_id,
+                    topic_id=b.topic_id,
+                    capture_generation=s.capture_generation,
+                ),
+            ),
             ("_phase", lambda n: n),
             ("_proof", lambda p: p),
             ("_checkpoint_proof", lambda *p: p),
@@ -522,6 +534,29 @@ class TestRuntime(unittest.TestCase):
         self.worker.after_assign()
         self.assertEqual(self.kafka.observed.committed, 1)
         self.assertEqual(self.trace.count("raw"), 1)
+
+    def test_capture_marker_change_is_quarantined_without_commit(self):
+        event = replace(_delivery(), capture_headers=(b"unexpected",))
+        with self.assertRaisesRegex(
+            BoundaryError, "CAPTURE_GENERATION_CHANGED"
+        ):
+            self.worker.ingest(("sample", 0), (event,))
+        self.assertEqual(
+            self.storage.data["quarantine"][0]["reason_code"],
+            "CAPTURE_GENERATION_CHANGED",
+        )
+        self.assertNotIn("kafka", self.trace)
+
+    def test_missing_and_duplicate_capture_marks_do_not_pass_contract(self):
+        marker = CAPTURE.encode()
+        for records, code in (
+            ((), "CAPTURE_ATTESTATION_MISSING"),
+            ((marker, marker), "CAPTURE_ATTESTATION_AMBIGUOUS"),
+        ):
+            with self.assertRaisesRegex(BoundaryError, code):
+                bronze_row(
+                    SOURCE, replace(_delivery(), capture_headers=records)
+                )
 
     def test_old_consumer_generation_cannot_write(self):
         self.ctrl.cp.generation += 1

@@ -114,6 +114,7 @@ def _source(s, broker):
         broker.topic_id,
         s.primary_key,
         s.current_state,
+        s.capture_generation,
     )
 
 
@@ -298,6 +299,16 @@ class Ingestor:
                         broker.topic_id,
                     )
                     raise BoundaryError("KAFKA_TOPIC_ID_CHANGED")
+            if recorded is not None and (
+                recorded.source.capture_generation != source.capture_generation
+            ):
+                self.control.record_capture_conflict(
+                    source.source_id,
+                    broker.partition,
+                    recorded.source.capture_generation,
+                    source.capture_generation,
+                )
+                raise BoundaryError("CAPTURE_GENERATION_CHANGED")
             self.control.register_source(_source(source, broker))
             cp = self.control.claim_generation(
                 source.source_id,

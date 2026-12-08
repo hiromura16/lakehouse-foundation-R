@@ -20,6 +20,7 @@ RAW_COLUMNS = (
     ("value_bytes", "binary"),
     ("is_tombstone", "bool_"),
     ("received_at_ms", "int64"),
+    ("capture_headers_json", "string"),
 )
 BRONZE_COLUMNS = (
     *_POSITION,
@@ -37,6 +38,7 @@ BRONZE_COLUMNS = (
     ("source_timestamp_ms", "int64"),
     ("transaction_id", "string"),
     ("schema_version", "string"),
+    ("capture_generation", "string"),
     ("ingested_at_ms", "int64"),
 )
 QUARANTINE_COLUMNS = (*RAW_COLUMNS, ("reason_code", "string"))
@@ -334,6 +336,9 @@ class IcebergHistory:
 
     def replay_deliveries(self, topic_id, partition, first, last, guard):
         """指定された範囲だけを Raw から厳密に復元する。"""
+        import base64
+        import json
+
         from pyiceberg.expressions import (
             And,
             EqualTo,
@@ -376,6 +381,7 @@ class IcebergHistory:
                 size += (
                     len(row["key_bytes"] or b"")
                     + len(row["value_bytes"] or b"")
+                    + len(row["capture_headers_json"])
                     + DELIVERY_OVERHEAD_BYTES
                 )
                 if size > MAX_BATCH_BYTES or len(rows) > last - first:
@@ -399,12 +405,25 @@ class IcebergHistory:
                 row["is_tombstone"] != (row["value_bytes"] is None)
             ):
                 raise BoundaryError("RAW_REPLAY_NOT_PROVEN")
+            try:
+                encoded = json.loads(row["capture_headers_json"])
+                if not isinstance(encoded, list):
+                    raise TypeError
+                capture = tuple(
+                    base64.b64decode(item, validate=True)
+                    if item is not None
+                    else None
+                    for item in encoded
+                )
+            except (ValueError, TypeError):
+                raise BoundaryError("RAW_REPLAY_NOT_PROVEN") from None
             result.append(
                 Delivery(
                     pos,
                     row["key_bytes"],
                     row["value_bytes"],
                     row["received_at_ms"],
+                    capture,
                 )
             )
         return tuple(result)

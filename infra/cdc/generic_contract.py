@@ -3,18 +3,19 @@
 import hashlib
 import json
 import re
-from base64 import b64decode
+from base64 import b64decode, b64encode
 from binascii import Error as Base64Error
 from dataclasses import dataclass
 from decimal import Decimal
-
-from infra.cdc.event_limits import MAX_RECORD_BYTES
 
 _MAX_I64 = (1 << 63) - 1
 _LSN = re.compile(r"[0-9a-f]{8}:[0-9a-f]{8}:[0-9a-f]{4}", re.ASCII)
 _TOKEN = re.compile(r"[A-Za-z0-9_.:-]{1,256}", re.ASCII)
 
 
+CAPTURE_HEADER = "x-foundation-cdc-generation"
+_CAPTURE_MARKER = re.compile(r"capture-[a-f0-9]{64}", re.ASCII)
+MAX_RECORD_BYTES = 16 * 1024 * 1024
 MAX_BATCH_BYTES = 32 * 1024 * 1024
 DELIVERY_OVERHEAD_BYTES = 1024
 
@@ -24,6 +25,7 @@ def delivery_size(delivery):
     return (
         len(delivery.key or b"")
         + len(delivery.value or b"")
+        + sum(len(item or b"") for item in delivery.capture_headers)
         + DELIVERY_OVERHEAD_BYTES
     )
 
@@ -112,6 +114,7 @@ class Source:
     primary_key: tuple[str, ...]
     current_state: bool
     topic: str
+    capture_generation: str
 
     def __post_init__(self):
         """不正な対象や主キー設定を入出力前に拒否する。"""
@@ -129,6 +132,10 @@ class Source:
             or self.topic in {".", ".."}
         ):
             raise BoundaryError("INVALID_SOURCE_TOPIC")
+        if not isinstance(
+            self.capture_generation, str
+        ) or not _CAPTURE_MARKER.fullmatch(self.capture_generation):
+            raise BoundaryError("CAPTURE_ATTESTATION_REQUIRED")
         if (
             type(self.current_state) is not bool
             or not isinstance(self.primary_key, tuple)
@@ -202,6 +209,7 @@ class Delivery:
     key: bytes | None
     value: bytes | None
     received_at_ms: int
+    capture_headers: tuple[bytes | None, ...] = ()
 
     def __post_init__(self):
         """配送の型とサイズの上限を検証する。"""
@@ -211,12 +219,29 @@ class Delivery:
                 x is not None and not isinstance(x, bytes)
                 for x in (self.key, self.value)
             )
+            or not isinstance(self.capture_headers, tuple)
+            or len(self.capture_headers) > 32
+            or any(
+                item is not None and not isinstance(item, bytes)
+                for item in self.capture_headers
+            )
             or type(self.received_at_ms) is not int
             or not 0 <= self.received_at_ms <= _MAX_I64
         ):
             raise BoundaryError("INVALID_DELIVERY")
-        if len(self.key or b"") + len(self.value or b"") > MAX_RECORD_BYTES:
+        if delivery_size(self) - DELIVERY_OVERHEAD_BYTES > MAX_RECORD_BYTES:
             raise BoundaryError("DELIVERY_TOO_LARGE")
+
+    def capture_proof(self, source):
+        """Connect が配送した単一の DBA 承認世代を照合する。"""
+        if not self.capture_headers:
+            raise BoundaryError("CAPTURE_ATTESTATION_MISSING")
+        if len(self.capture_headers) != 1:
+            raise BoundaryError("CAPTURE_ATTESTATION_AMBIGUOUS")
+        if self.capture_headers[0] != source.capture_generation.encode(
+            "ascii"
+        ):
+            raise BoundaryError("CAPTURE_GENERATION_CHANGED")
 
     def raw_row(self, source_id):
         """不変の配送原本の行を返す。"""
@@ -227,6 +252,14 @@ class Delivery:
             "value_bytes": self.value,
             "is_tombstone": self.value is None,
             "received_at_ms": self.received_at_ms,
+            "capture_headers_json": canonical_json(
+                [
+                    b64encode(item).decode("ascii")
+                    if item is not None
+                    else None
+                    for item in self.capture_headers
+                ]
+            ),
         }
 
     def quarantine_row(self, source_id, reason):
@@ -437,6 +470,7 @@ def bronze_row(source, delivery):
     """業務表によらず Bronze 1行と、あれば列契約を返す。"""
     if source.topic != delivery.position.topic:
         raise BoundaryError("UNSELECTED_TOPIC")
+    delivery.capture_proof(source)
     key, key_schema = _key(source, delivery.key)
     p = delivery.position
     row = {
@@ -456,6 +490,7 @@ def bronze_row(source, delivery):
         "source_timestamp_ms": None,
         "transaction_id": None,
         "schema_version": None,
+        "capture_generation": source.capture_generation,
         "ingested_at_ms": delivery.received_at_ms,
     }
     if delivery.value is None:

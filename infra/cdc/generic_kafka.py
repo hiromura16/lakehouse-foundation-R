@@ -3,7 +3,12 @@
 import time
 from dataclasses import dataclass
 
-from infra.cdc.generic_contract import BoundaryError, Delivery, Position
+from infra.cdc.generic_contract import (
+    CAPTURE_HEADER,
+    BoundaryError,
+    Delivery,
+    Position,
+)
 
 
 @dataclass(frozen=True)
@@ -145,8 +150,17 @@ class KafkaDeliveries:
             observed.partition,
             message.offset(),
         )
+        capture = tuple(
+            value
+            for name, value in (message.headers() or [])
+            if name == CAPTURE_HEADER
+        )
         return Delivery(
-            position, message.key(), message.value(), time.time_ns() // 1000000
+            position,
+            message.key(),
+            message.value(),
+            time.time_ns() // 1000000,
+            capture,
         )
 
     def assert_same_partition(self, expected):
