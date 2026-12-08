@@ -54,6 +54,21 @@ class HostedWiringTest(unittest.TestCase):
         self.assertNotIn("pull_request_target", text)
         self.assertIn("persist-credentials: false", text)
 
+    def test_trino_readback_does_not_publish_a_host_port(self):
+        suite = ROOT / "tests/integration/generic_cdc"
+        compose = (suite / "compose.trino.generic-cdc-e2e.yaml").read_text()
+        self.assertNotIn("\n    ports:", compose)
+        self.assertIn(
+            "networks: [generic_cdc_query, generic_cdc_readback]", compose
+        )
+        probe = compose.split("  trino-readback:\n")[1].split("  catalog:")[0]
+        self.assertIn("networks: [generic_cdc_readback]", probe)
+        self.assertNotIn("env_file:", probe)
+        self.assertIn("generic_cdc_readback:\n    internal: true", compose)
+        runner = (suite / "run.sh").read_text()
+        self.assertIn('trino-readback "$stage_name"', runner)
+        self.assertNotIn("port trino-generic-cdc", runner)
+
     def test_no_local_execution_and_no_stage_reuse(self):
         with self.assertRaises(ValueError):
             from_hosted({})

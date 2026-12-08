@@ -6,19 +6,36 @@ services:
     user: "${LANDING_UID:?}:${LANDING_GID:?}"
     tmpfs:
       - "/data/trino:uid=${LANDING_UID:?},gid=${LANDING_GID:?},mode=0700"
-    networks: [generic_cdc_query]
-    ports:
-      - "127.0.0.1::8080"
+    networks: [generic_cdc_query, generic_cdc_readback]
     volumes:
       - type: bind
         source: ${GENERIC_CDC_TRINO_CATALOG_DIR:?}
         target: /etc/trino/catalog
         read_only: true
     mem_limit: 1536m
+  trino-readback:
+    profiles: [generic-cdc-e2e]
+    image: ${COMPOSE_PROJECT_NAME:?}-lakehouse
+    pull_policy: never
+    entrypoint: [python, /opt/generic-cdc/trino_readback.py]
+    user: "${LANDING_UID:?}:${LANDING_GID:?}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [generic_cdc_readback]
+    volumes:
+      - type: bind
+        source: ${GENERIC_CDC_QUERY_SCRIPT_DIR:?}
+        target: /opt/generic-cdc
+        read_only: true
+        bind:
+          create_host_path: false
   catalog:
     networks: [generic_cdc_query]
   storage:
     networks: [generic_cdc_query]
 networks:
   generic_cdc_query:
+    internal: true
+  generic_cdc_readback:
     internal: true

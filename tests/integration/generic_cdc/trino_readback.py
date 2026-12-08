@@ -29,7 +29,7 @@ class NoRedirect(HTTPRedirectHandler):
     """Trinoの応答を外部の接続先に追従させない。"""
 
     def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:
-        """ループバックの明示的なページングURLだけを許可する。"""
+        """専用入口であってもHTTPリダイレクトには従わない。"""
         return None
 
 
@@ -37,12 +37,24 @@ class ReadbackError(RuntimeError):
     """入力データや資格情報を含まない検査失敗。"""
 
 
-def checked_origin(url: str) -> tuple[str, int]:
-    """合成環境の動的なループバックポートだけを許可する。"""
+_INTERNAL_HOST = "trino-generic-cdc"
+_INTERNAL_PORT = 8080
+_INTERNAL_ENDPOINT = f"http://{_INTERNAL_HOST}:{_INTERNAL_PORT}"
+
+
+def checked_origin(
+    url: str, *, isolated_network: bool = False
+) -> tuple[str, int]:
+    """明示した隔離DNSか、検査用ループバックの同一入口だけを許可。"""
     parts = urlsplit(url)
     try:
-        valid_host = ipaddress.ip_address(parts.hostname or "").is_loopback
         port = parts.port
+        if isolated_network:
+            valid_host = parts.hostname == _INTERNAL_HOST and (
+                port == _INTERNAL_PORT
+            )
+        else:
+            valid_host = ipaddress.ip_address(parts.hostname or "").is_loopback
     except ValueError:
         valid_host = False
         port = None
@@ -56,15 +68,22 @@ def checked_origin(url: str) -> tuple[str, int]:
         or parts.query
         or parts.fragment
     ):
-        raise ReadbackError("検査入口は合成ループバックに限定してください")
+        raise ReadbackError(
+            "検査入口は合成専用の固定DNSかループバックに限定してください"
+        )
     return str(parts.hostname), port
 
 
 class Trino:
     """短いタイムアウトでSQLを送信し、同じ入口のnextUriを読む。"""
 
-    def __init__(self, endpoint: str) -> None:
-        self.origin = checked_origin(endpoint)
+    def __init__(
+        self, endpoint: str, *, isolated_network: bool = False
+    ) -> None:
+        self.isolated_network = isolated_network
+        self.origin = checked_origin(
+            endpoint, isolated_network=self.isolated_network
+        )
         if urlsplit(endpoint).path not in {"", "/"}:
             raise ReadbackError("Trino入口にはパスを指定しません")
         self.endpoint = endpoint.rstrip("/")
@@ -79,8 +98,10 @@ class Trino:
         rows = []
         for _ in range(240):
             path = urlsplit(next_url).path
-            if checked_origin(next_url) != self.origin or not path.startswith(
-                "/v1/statement"
+            if checked_origin(
+                next_url, isolated_network=self.isolated_network
+            ) != self.origin or not (
+                path == "/v1/statement" or path.startswith("/v1/statement/")
             ):
                 raise ReadbackError("Trinoページング境界の不一致")
             request = Request(
@@ -107,8 +128,15 @@ class Trino:
                 raise ReadbackError("Trino応答サイズが上限を超えました")
             reply = json.loads(body)
             if "error" in reply:
-                code = reply["error"].get("errorCode")
-                raise ReadbackError(f"Trinoの問合せエラー code={code!r}")
+                details = reply["error"]
+                code = (
+                    details.get("errorCode")
+                    if isinstance(details, dict)
+                    else None
+                )
+                if type(code) is not int or not 0 <= code <= 2**31 - 1:
+                    raise ReadbackError("Trinoの問合せエラー code=unknown")
+                raise ReadbackError(f"Trinoの問合せエラー code={code}")
             rows.extend(reply.get("data", []))
             if not reply.get("nextUri"):
                 return rows
@@ -127,14 +155,20 @@ def wait_for(
     trino: Trino, sql: str, expected: Any, deadline: float, label: str
 ) -> None:
     """ストリーミング結果を制限時間内で待つ。"""
+    outcome = "NOT_CHECKED"
     while time.monotonic() < deadline:
         try:
             if trino.query(sql, deadline=deadline) == expected:
                 return
-        except (ReadbackError, URLError, TimeoutError, ValueError):
-            pass
+            outcome = "ROWS_NOT_YET_EXPECTED"
+        except ReadbackError:
+            outcome = "SQL_OR_PROTOCOL"
+        except (URLError, TimeoutError):
+            outcome = "CONNECTION_OR_TIMEOUT"
+        except (ValueError, AttributeError, TypeError):
+            outcome = "RESPONSE_FORMAT"
         time.sleep(min(2, max(0, deadline - time.monotonic())))
-    raise ReadbackError(f"待機上限: {label}")
+    raise ReadbackError(f"待機上限: {label} ({outcome})")
 
 
 def assert_snapshot(
@@ -502,7 +536,9 @@ def assert_raw_parity(
 def main() -> int:
     """対象段階を1つだけ検証する。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--endpoint", required=True)
+    endpoints = parser.add_mutually_exclusive_group(required=True)
+    endpoints.add_argument("--endpoint")
+    endpoints.add_argument("--isolated-network", action="store_true")
     parser.add_argument("--logical-server", required=True)
     parser.add_argument("--namespace", required=True)
     parser.add_argument(
@@ -532,7 +568,10 @@ def main() -> int:
     namespace_shape = r"generic_e2e_[0-9]{1,14}_[0-9]{1,14}"
     if re.fullmatch(namespace_shape, args.namespace) is None:
         parser.error("合成CDC専用のnamespaceが必要です")
-    trino = Trino(args.endpoint)
+    trino = Trino(
+        _INTERNAL_ENDPOINT if args.isolated_network else args.endpoint,
+        isolated_network=args.isolated_network,
+    )
     deadline = time.monotonic() + 240
     if args.phase == "ready":
         wait_for(

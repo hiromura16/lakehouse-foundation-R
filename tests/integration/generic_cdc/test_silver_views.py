@@ -77,6 +77,27 @@ class SilverSqlTest(unittest.TestCase):
             "kafka_cluster_id, kafka_topic_id, kafka_partition", guard
         )
 
+    def test_fixed_internal_origin_cannot_redirect_to_host_or_remote(self):
+        self.assertEqual(
+            checked_origin(
+                "http://trino-generic-cdc:8080/v1/statement/",
+                isolated_network=True,
+            ),
+            ("trino-generic-cdc", 8080),
+        )
+        for url in (
+            "http://127.0.0.1:8080/",
+            "https://trino-generic-cdc:8080/",
+            "http://trino-generic-cdc:8081/",
+            "http://trino-generic-cdc.external:8080/",
+            "http://secret@trino-generic-cdc:8080/",
+            "http://trino-generic-cdc:8080/?next=external",
+        ):
+            with self.subTest(url=url), self.assertRaises(ReadbackError):
+                Trino(url, isolated_network=True)
+        with self.assertRaises(ReadbackError):
+            Trino("http://trino-generic-cdc:8080")
+
     def test_loopback_only_and_no_embedded_identity(self) -> None:
         self.assertEqual(
             checked_origin("http://127.0.0.1:18880"),

@@ -5,6 +5,7 @@ umask 077
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 suite=tests/integration/generic_cdc
+export GENERIC_CDC_QUERY_SCRIPT_DIR="$root/$suite"
 repository=${GITHUB_REPOSITORY:-}
 if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ||
   "${RUNNER_OS:-}" != Linux || "${repository,,}" != hiromura16/lakehouse-foundation-r ||
@@ -198,7 +199,12 @@ snapshot_broker() {
     done
 }
 readback() {
-    python3 "$suite/trino_readback.py" "$1" --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix"
+    # 読取専用のprobeを同一internalネットワークに置く。ホストへport公開しない。
+    local stage_name="$1" evidence=${2:-/dev/null}
+    shift 2
+    "${compose[@]}" run --rm -T --no-deps trino-readback "$stage_name" \
+        --isolated-network --namespace "$ns" --logical-server "$prefix" \
+        "$@" < "$evidence"
 }
 phase=services
 started=1
@@ -235,28 +241,25 @@ retry_for 240 snapshot_broker
 printf 'GENERIC_CDC_INITIAL_PASS=kafka-snapshot-offsets\n'
 phase="initial-consumer-start"
 "${compose[@]}" up -d --wait --wait-timeout 150 native-cdc > "$stage/native-cdc.log" 2>&1
-phase="initial-trino-port"
-trino=$("${compose[@]}" port trino-generic-cdc 8080)
-[[ "$trino" =~ ^127[.]0[.]0[.]1:[0-9]+$ ]]
 phase="initial-trino-ready"
-readback ready
+readback ready /dev/null
 phase="initial-trino-snapshot"
-readback snapshot
+readback snapshot /dev/null
 phase=stream
 sql < "$suite/20-stream.sql" >/dev/null 2>&1
-readback stream
+readback stream /dev/null
 phase=split-key-live-view
-readback routing-divergence
+readback routing-divergence /dev/null
 phase=physical-nullable-column
 sql < "$suite/25-nullable-column.sql" >/dev/null 2>&1
-readback physical-nullable
+readback physical-nullable /dev/null
 phase=expanded-source
 "${compose[@]}" stop native-cdc >/dev/null
 cp -- "$suite/source-expanded-v2.json" "$stage/cdc-tables.json"
 configure expand
 "${compose[@]}" up -d --force-recreate native-cdc > "$stage/native-expand.log" 2>&1
 sql < "$suite/40-expand-stream.sql" >/dev/null 2>&1
-readback expanded
+readback expanded /dev/null
 phase=nullable-poison
 # nullableの合成昇格はchannelsだけ。旧captureの後続は投入せず、
 # metersの実障害検証に別スキーマを混ぜない。
@@ -266,16 +269,16 @@ UPDATE [fresh].[channels] SET [label]=N'Nullable anchor'
 WHERE [meter_id]=101 AND [channel_id]=2;
 GO
 SQL
-readback nullable-anchor
+readback nullable-anchor /dev/null
 "${compose[@]}" exec -T native-cdc python - "$prefix"     < "$suite/kafka_fixture.py" > "$stage/fixture-offsets.json"
-python3 "$suite/trino_readback.py" mutations --endpoint "http://$trino"     --namespace "$ns" --logical-server "$prefix"     --broker-evidence "$stage/fixture-offsets.json"
+readback mutations "$stage/fixture-offsets.json" --broker-evidence -
 phase=restart
 "${compose[@]}" restart native-cdc >/dev/null
 control_read() {
     "${compose[@]}" run --rm -T --no-deps         -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python         native-cdc - "$prefix" "$@" < "$suite/commit_readback.py"
 }
 boundary_rows() {
-    python3 "$suite/trino_readback.py" boundary-rows --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix" --offset "$1" --fault "$2"
+    readback boundary-rows /dev/null --offset "$1" --fault "$2"
 }
 iceberg_identity() {
     "${compose[@]}" run --rm -T --no-deps --entrypoint python         native-cdc - "$ns" < "$suite/iceberg_identity.py"
@@ -407,7 +410,7 @@ grep -qx GENERIC_CDC_EDGE_OUTBOX_ISOLATION_PASS "$stage/edge-fixture.log"
 echo 'GENERIC_CDC_EDGE_OUTBOX_ISOLATION_PASS'
 phase=raw-parity
 "${compose[@]}" exec -T native-cdc python - "$prefix"     < "$suite/kafka_readback.py" > "$stage/broker-evidence.json"
-python3 "$suite/trino_readback.py" raw-parity --endpoint "http://$trino"     --namespace "$ns" --logical-server "$prefix"     --broker-evidence "$stage/broker-evidence.json"
+readback raw-parity "$stage/broker-evidence.json" --broker-evidence -
 phase=bounded-replay
 "${compose[@]}" stop native-cdc >/dev/null
 replay_offset=$(control_read 0 initial)
@@ -587,7 +590,7 @@ for shape in missing wrong; do
     only_table "$table"
     expect_blocked "$reason" "$table"
     control_read "$offset" bad-marker "$table"
-    python3 "$suite/trino_readback.py" bad-marker --endpoint "http://$trino"         --namespace "$ns" --logical-server "$prefix" --offset "$offset"         --marker "$shape"
+    readback bad-marker /dev/null --offset "$offset" --marker "$shape"
 done
 phase=complete
 # 単独でoverall E2Eとは呼ばない。障害受入は別の必須ステップ。
