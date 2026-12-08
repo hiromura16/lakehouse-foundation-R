@@ -420,3 +420,31 @@ def _restore_exact(
             "ALTER SEQUENCE cdc_control.cdc_failures_failure_id_seq "
             f"RESTART WITH {next_val}"
         )
+
+        # 復元と同じtransactionで完了証跡を作る。元DBは変更しない。
+        from psycopg import sql
+
+        proof = json.dumps(
+            {
+                "format": "foundation-r-cdc-restore-complete-v1",
+                "origin": receipt.database,
+                "origin_oid": receipt.database_oid,
+                "target": expected.database,
+                "target_oid": expected.database_oid,
+                "cluster": expected.cluster_id,
+                "pg_major": expected.pg_major,
+                "migrator": names.migrator,
+                "app": names.app,
+                "reader": names.reader,
+                "archive_sha256": receipt.sha256,
+                "migration": list(receipt.migration),
+                "counts": receipt.counts,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        conn.execute(
+            sql.SQL("COMMENT ON SCHEMA cdc_control IS {}").format(
+                sql.Literal(proof)
+            )
+        )

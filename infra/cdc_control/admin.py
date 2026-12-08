@@ -390,6 +390,7 @@ def activate_logins(
     diagnostics_connection: _Connection | None = None,
     migrator_only: bool = False,
     occupied_subnets: tuple[str, ...] = (),
+    restored_target_connection: Callable[[], Any] | None = None,
 ) -> None:
     """検証用ロールで稼働中HBAを証明後、実用ロールだけ開放する。"""
     _check_diagnostics_network(names, occupied_subnets)
@@ -402,7 +403,18 @@ def activate_logins(
     verify_hba(conn, names)
     stamp, server = _reload_stamp(conn), _server(conn)
     probe = _probe_role(names)
-    enabled = (names.migrator,) if migrator_only else names.roles
+    if restored_target_connection is not None:
+        from infra.cdc_control.reconcile import readonly, restored_boundary
+
+        if migrator_only or names.diagnostics_subnet:
+            raise ControlError("CONTROL_RESTORED_BOUNDARY_UNVERIFIED")
+        with restored_target_connection() as target, readonly(target):
+            if _server(target) != server:
+                raise ControlError("CONTROL_RESTORED_BOUNDARY_UNVERIFIED")
+            restored_boundary(target, reader=False, names=names)
+        enabled = (names.reader,)
+    else:
+        enabled = (names.migrator,) if migrator_only else names.roles
     if (
         set(role_passwords) != set(enabled)
         or any(
@@ -454,6 +466,14 @@ def activate_logins(
         with conn.transaction():
             for role in enabled:
                 _set_role_login(conn, role, True, windows[role][1])
+        if restored_target_connection is not None:
+            with (
+                probe_connection(
+                    names.database, names.reader, role_passwords[names.reader]
+                ) as reader,
+                readonly(reader),
+            ):
+                restored_boundary(reader, reader=True, names=names)
         for role in enabled:
             password = role_passwords[role]
             _probe_accept(
@@ -588,7 +608,13 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("render-hba", "bootstrap", "activate-logins", "migrate"),
+        choices=(
+            "render-hba",
+            "bootstrap",
+            "activate-logins",
+            "activate-restore-reader",
+            "migrate",
+        ),
     )
     defaults = ControlNames()
     for name in ("database", "migrator", "app", "reader"):
@@ -631,7 +657,11 @@ def main() -> int:
             or (args.sslmode == "verify-full" and not args.sslrootcert)
         ):
             raise ControlError("CONTROL_ADMIN_SSL_MODE_REQUIRED")
-        privileged = args.action in ("bootstrap", "activate-logins")
+        privileged = args.action in (
+            "bootstrap",
+            "activate-logins",
+            "activate-restore-reader",
+        )
         if privileged and (
             not args.maintenance_role
             or args.maintenance_role in names.roles
@@ -664,7 +694,12 @@ def main() -> int:
                     restore_target=args.restore_target,
                     occupied_subnets=tuple(args.reserved_subnet),
                 )
-            elif args.action == "activate-logins":
+            elif args.action in ("activate-logins", "activate-restore-reader"):
+                restore_reader = args.action == "activate-restore-reader"
+                if restore_reader and (
+                    args.migrator_only or args.diagnostics_host
+                ):
+                    raise ControlError("CONTROL_RESTORED_BOUNDARY_UNVERIFIED")
                 if bool(args.diagnostics_host) != bool(
                     names.diagnostics_subnet
                 ):
@@ -692,9 +727,20 @@ def main() -> int:
 
                     return connect
 
-                roles = (
-                    (names.migrator,) if args.migrator_only else names.roles
-                )
+                if restore_reader:
+                    roles = (names.reader,)
+                else:
+                    roles = (
+                        (names.migrator,)
+                        if args.migrator_only
+                        else names.roles
+                    )
+
+                def restored_connection():
+                    return psycopg.connect(
+                        **{**params, "dbname": names.database}
+                    )
+
                 passwords = {
                     role: getpass.getpass(f"{role} の準備済みパスワード: ")
                     for role in roles
@@ -711,6 +757,9 @@ def main() -> int:
                     ),
                     migrator_only=args.migrator_only,
                     occupied_subnets=tuple(args.reserved_subnet),
+                    restored_target_connection=(
+                        restored_connection if restore_reader else None
+                    ),
                 )
             else:
                 apply_migration(conn, names)
