@@ -103,7 +103,8 @@ probeから固定DNSだけを読みます。
   DBAが実際に新capture instanceへ切り替えた検証は、この試験にはありません。
 - Postgresは製品の制御DB専用バックアップAPIを使い、復旧専用の空DBへ
   別ロールで復元します。復元中と読取照合中は専用DBを1接続に限定します。
-  app/migratorはNOLOGIN、readerだけで照合し、全5区画が一致した場合と、
+  app/migratorはNOLOGINを保ち、サーバー時刻で最長15分のreaderで照合します。
+  全5区画が一致した場合と、
   元のCDCを1件進めて不一致になる場合の両方で実コマンドを動かします。
   両ケースとも元DBと復元DBの全管理表・checkpoint世代、実Kafka範囲と
   consumer group位置、Raw/Bronze/QuarantineのUUIDとsnapshotが不変か

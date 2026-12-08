@@ -55,6 +55,7 @@ def pg_observe(database: str, role: str, secret_file: str) -> dict:
         ).fetchone()
         if not checks or checks[:3] != (database, role, "on"):
             raise ValueError("FIXTURE_RESTORE_OBSERVER_DATABASE_MISMATCH")
+        reader_expiry = None
         if database == _RESTORED:
             roles = dict(
                 conn.execute(
@@ -65,6 +66,16 @@ def pg_observe(database: str, role: str, secret_file: str) -> dict:
             )
             if checks[3:] != (1, True) or roles != _RESTORED_ROLES:
                 raise ValueError("FIXTURE_RESTORE_READER_BOUNDARY_MISMATCH")
+            expiry = conn.execute(
+                "SELECT (EXTRACT(epoch FROM rolvaliduntil))::text,"
+                "isfinite(rolvaliduntil) AND rolvaliduntil>clock_timestamp() "
+                "AND rolvaliduntil<=clock_timestamp() + INTERVAL '15 minutes' "
+                "FROM pg_catalog.pg_roles WHERE rolname=%s",
+                (role,),
+            ).fetchone()
+            if not expiry or expiry[1] is not True:
+                raise ValueError("FIXTURE_RESTORE_READER_WINDOW_UNVERIFIED")
+            reader_expiry = expiry[0]
         fingerprints = {}
         for name in _TABLES:
             observations = conn.execute(
@@ -90,6 +101,7 @@ def pg_observe(database: str, role: str, secret_file: str) -> dict:
         return {
             "tables": fingerprints,
             "checkpoints": control_offset,
+            "reader_expiry": reader_expiry,
         }
 
 
