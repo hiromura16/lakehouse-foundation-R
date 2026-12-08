@@ -1,5 +1,19 @@
 # CDC Control DBの限定運用
 
+<!-- doc-purpose:start -->
+> **役割:** 専用PostgreSQL制御DBの権限分離、導入、診断、バックアップと復旧の手順を確認する。
+>
+> **対象読者:** 基盤構築担当 / 運用担当
+>
+> **読むタイミング:** 隔離PoCでCDC制御DBの準備や復旧手順を確認するとき。
+>
+> **前提となる資料:** [CDC対象テーブルの設定と初期化](<../../docs/setup/CDC-CONFIGURATION.md>)
+>
+> **次に読む資料:** [標準CDCのRawから隔離復元する](<../../docs/testing/CDC-SHADOW.md>) / [GitHub Actionsの検査一覧と使い方](<../../docs/testing/CI.md>)
+>
+> **文書一覧:** [目的・読者から探す文書マニフェスト](<../../docs/DOCUMENTATION-MANIFEST.md>)
+<!-- doc-purpose:end -->
+
 このモジュールは実行位置、バッチ、停止・障害・再処理のメタデータを持ちます。Raw、Bronze、Quarantine、Silverのデータや状態行は保管しません。SQLiteによるCDC制御状態はありません。pgAdminの画面設定は専用領域に置き、CDC状態と分けます。
 
 ## 起動前の準備

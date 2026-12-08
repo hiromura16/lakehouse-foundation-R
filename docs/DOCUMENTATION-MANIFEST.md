@@ -69,6 +69,7 @@
 | --- | --- | --- | --- |
 | [CDC対象テーブルの設定と初期化](<setup/CDC-CONFIGURATION.md>) | CDC対象表、名前空間、環境別設定の保存先を決める。 | 専用CDCのPoCを準備し、設定や稼働資源を照合するとき。 | reference |
 | [オンプレとCloudflareをつなぐ](<setup/CLOUDFLARE.md>) | Cloudflare TunnelとAccessで承認済みGoldを読み取る経路を配備します。 | オンプレの業務集計を拠点外の承認済みアプリへ提供するとき。 | active |
+| [CDC Control DBの限定運用](<../infra/cdc_control/README.md>) | 専用PostgreSQL制御DBの権限分離、導入、診断、バックアップと復旧の手順を確認する。 | 隔離PoCでCDC制御DBの準備や復旧手順を確認するとき。 | reference |
 
 ### 05 運用・検証
 
@@ -185,6 +186,7 @@
 | [公式 DuckDB UI 2.0.1 の隔離 PoC（実験的）](<testing/DUCKDB-OFFICIAL-UI.md>) | 公式 DuckDB UI を合成データで試し、起動、公開範囲とライブ連携の制約を整理する。 |
 | [日次生産Goldをmarimoで再現する](<../examples/marimo/README.md>) | 承認済みのGoldを別環境で確認し、工場別の日次生産と歩留まりを再集計します。 |
 | [Rillで工場別の日次生産を探索する](<../examples/rill/README.md>) | 承認した日次生産Goldから、工場と期間を切り替えてKPIを確認します。 |
+| [CDC Control DBの限定運用](<../infra/cdc_control/README.md>) | 専用PostgreSQL制御DBの権限分離、導入、診断、バックアップと復旧の手順を確認する。 |
 | [Docker Composeで隔離PoCを試す](<../poc/README.md>) | 本運用と分けた環境を作り、合成入力・集計と診断画面を試します。 |
 
 ### 評価・報告担当
@@ -225,6 +227,7 @@
 | [オンプレとCloudflareをつなぐ](<setup/CLOUDFLARE.md>) | Cloudflare TunnelとAccessで承認済みGoldを読み取る経路を配備します。 |
 | [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを、元環境から分離して照合する。 |
 | [GitHub Actionsの検査一覧と使い方](<testing/CI.md>) | 変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。 |
+| [CDC Control DBの限定運用](<../infra/cdc_control/README.md>) | 専用PostgreSQL制御DBの権限分離、導入、診断、バックアップと復旧の手順を確認する。 |
 
 ### 開発・設計担当
 

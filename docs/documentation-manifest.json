@@ -658,6 +658,25 @@
       "status": "reference"
     },
     {
+      "path": "infra/cdc_control/README.md",
+      "title": "CDC Control DBの限定運用",
+      "purpose": "専用PostgreSQL制御DBの権限分離、導入、診断、バックアップと復旧の手順を確認する。",
+      "audience": [
+        "基盤構築担当",
+        "運用担当"
+      ],
+      "when_to_use": "隔離PoCでCDC制御DBの準備や復旧手順を確認するとき。",
+      "category": "04 配備・接続",
+      "prerequisites": [
+        "docs/setup/CDC-CONFIGURATION.md"
+      ],
+      "next": [
+        "docs/testing/CDC-SHADOW.md",
+        "docs/testing/CI.md"
+      ],
+      "status": "reference"
+    },
+    {
       "path": "docs/setup/CDC-CONFIGURATION.md",
       "title": "CDC対象テーブルの設定と初期化",
       "purpose": "CDC対象表、名前空間、環境別設定の保存先を決める。",
