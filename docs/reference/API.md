@@ -143,13 +143,12 @@ LangChainのtoolsへ登録できます。最初の応答の `release_snapshot_id
 LangChainとMCPの許可経路は、それぞれのプロセス環境の
 `LAKEHOUSE_GOLD_CHANNELS` で管理します。既定は `files` のみです。
 SQLも許可する場合は、呼出し前に環境変数を `files,sql` に設定し、
-コマンドの引数に `--channel sql` を加えます。CDCには `cdc` を使います。
+コマンドの引数に `--channel sql` を加えます。汎用CDC履歴はこのGold APIの対象外です。
 
 | `channel` | 選べる表 | 返却される表の接頭辞 |
 | --- | --- | --- |
 | `files`（既定） | 日次生産、受注・出荷、設備の最新値、設備の1分集計 | `gold.` |
 | `sql` | 日次生産、受注・出荷 | `sql_gold.` |
-| `cdc` | 日次生産、受注・出荷 | `cdc_gold.` |
 
 各アダプターは、許可経路の固定GETだけを接続先へ送ります。返された表名、
 指定した公開世代、スナップショットID、行数を応答の16 MiB上限とともに照合します。

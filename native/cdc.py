@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import sys
 from pathlib import Path
 
 from scripts.cdc_table_config import load_table_config, read_config_bytes
@@ -11,6 +12,7 @@ from scripts.cdc_topic_layout import data_topic_name, topic_layout
 
 SETTINGS = Path("/run/cdc/settings.json")
 TABLES = Path("/run/cdc/cdc-tables.json")
+REPLAY = Path("/run/cdc/replay.json")
 KAFKA_KEYS = {
     "bootstrap.servers",
     "security.protocol",
@@ -156,32 +158,83 @@ def open_catalog():
     return storage.catalog()
 
 
-def main():
+def run_replay(sources, control, namespace):
+    """明示した原本範囲だけを隔離して再構築する。"""
+    from infra.cdc.generic_replay import ReplayRequest, replay_history
+
+    data = read_config_bytes(
+        REPLAY,
+        max_bytes=16 * 1024,
+        error_factory=ValueError,
+        code_prefix="CDC_REPLAY",
+        owner_only=True,
+    )
+    doc = json.loads(data, object_pairs_hook=unique_settings)
+    if not isinstance(doc, dict):
+        raise ValueError("CDC_REPLAY_REQUEST_INVALID")
+    request = ReplayRequest(**doc)
+    chosen = tuple(s for s in sources if s.source_id == request.source_id)
+    if len(chosen) != 1:
+        raise ValueError("CDC_REPLAY_SOURCE_NOT_SELECTED")
+    receipt = replay_history(
+        source=chosen[0],
+        request=request,
+        control=control,
+        catalog=open_catalog(),
+        live_namespace=namespace,
+    )
+    # LSN・Kafka識別子・中間例外・業務内容は実行ログへ出さない。
+    print(
+        json.dumps(
+            {
+                "event": "cdc.replay_complete",
+                "bronze_count": receipt.bronze_count,
+                "quarantine_count": receipt.quarantine_count,
+            }
+        ),
+        flush=True,
+    )
+
+
+def main(command="consume"):
     """合成・本運用とも同じ入口で、許可した資源だけを起動する。"""
-    from infra.cdc.generic_runtime import run
     from infra.cdc_control.config import ControlSettings
     from infra.cdc_control.store import PostgresControlStore
 
     logging.disable(logging.CRITICAL)
     source, kafka, control = settings(SETTINGS)
     control_settings = ControlSettings.from_mapping(control)
+    control_store = PostgresControlStore(connect=control_settings.connect)
+    sources = sources_from_config(
+        load_table_config(TABLES), source["topic_prefix"]
+    )
+    namespace = source["iceberg_namespace"]
+    if command == "replay":
+        run_replay(sources, control_store, namespace)
+        return
+    if command != "consume":
+        raise ValueError("CDC_COMMAND_INVALID")
+
+    from infra.cdc.generic_runtime import run
+
     run(
-        sources=sources_from_config(
-            load_table_config(TABLES), source["topic_prefix"]
-        ),
+        sources=sources,
         kafka_settings=kafka,
         group_id=source["group_id"],
         poll_seconds=source["poll_seconds"],
         batch_size=source["batch_size"],
         catalog=open_catalog(),
-        control=PostgresControlStore(connect=control_settings.connect),
-        namespace=source["iceberg_namespace"],
+        control=control_store,
+        namespace=namespace,
     )
 
 
 if __name__ == "__main__":
     try:
-        main()
+        args = sys.argv[1:]
+        if args not in ([], ["replay"]):
+            raise ValueError("CDC_COMMAND_INVALID")
+        main(args[0] if args else "consume")
     except Exception as error:
         # 例外の本文・設定値・原本本文をプロセス出力へ流さない。
         print(

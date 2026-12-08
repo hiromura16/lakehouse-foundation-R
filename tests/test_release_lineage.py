@@ -22,18 +22,18 @@ class LineageTests(unittest.TestCase):
 
     def test_new_release_is_a_stable_run(self):
         """再出力のUUID、順序、64-bit文字列と対象表を固定する。"""
-        run = lineage.events(RELEASE, site="fixture", channel="cdc")
+        run = lineage.events(RELEASE, site="fixture", channel="sql")
         self.assertEqual(
-            run, lineage.events(RELEASE, site="fixture", channel="cdc")
+            run, lineage.events(RELEASE, site="fixture", channel="sql")
         )
         start, complete = run
         self.assertEqual(start["run"], complete["run"])
         self.assertEqual(start["eventType"], "START")
         self.assertEqual(complete["eventType"], "COMPLETE")
         (source,) = complete["inputs"]
-        self.assertEqual(source["name"], "cdc_gold.factory_daily_production")
+        self.assertEqual(source["name"], "sql_gold.factory_daily_production")
         (produced,) = complete["outputs"]
-        self.assertEqual(produced["name"], "cdc_gold._release")
+        self.assertEqual(produced["name"], "sql_gold._release")
         self.assertEqual(
             produced["facets"]["version"]["datasetVersion"],
             RELEASE["release_snapshot_id"],

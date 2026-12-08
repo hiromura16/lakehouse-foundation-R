@@ -9,7 +9,7 @@ from examples.ai import gold_client
 BUSINESS = "factory_daily_production"
 FILE_SCOPE = "gold.factory_daily_production"
 SQL_SCOPE = "sql_gold.factory_daily_production"
-CDC_SCOPE = "cdc_gold.factory_daily_production"
+NON_GOLD_SCOPE = "bronze.factory_daily_production"
 RELEASE = "9212345678901234567"
 
 
@@ -118,7 +118,7 @@ class GoldClientTest(unittest.TestCase):
         client = self.client("sql")
         for item in (
             fixture(FILE_SCOPE),
-            fixture(CDC_SCOPE),
+            fixture(NON_GOLD_SCOPE),
             fixture(SQL_SCOPE, release_snapshot_id="789"),
             fixture(SQL_SCOPE, release_snapshot_id=int(RELEASE)),
             fixture(SQL_SCOPE, snapshot_id=456),

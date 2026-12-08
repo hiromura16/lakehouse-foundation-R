@@ -149,3 +149,52 @@ class RuntimeEntryTest(unittest.TestCase):
                 ValueError, "^CDC_PLAINTEXT_REQUIRES_ISOLATED_TEST$"
             ):
                 cdc.settings(self.settings_path)
+
+    def test_explicit_replay_uses_selected_source_and_private_request(self):
+        """承認した再処理だけが選択表を別領域に再構成する。"""
+        source = SimpleNamespace(source_id="selected")
+        control = object()
+        catalog = object()
+        request_path = self.root / "replay.json"
+        request_path.touch(mode=0o600)
+        request_path.write_text(json.dumps({"source_id": "selected"}))
+        replay = Mock(
+            return_value=SimpleNamespace(bronze_count=3, quarantine_count=0)
+        )
+        modules = {
+            "infra.cdc.generic_replay": SimpleNamespace(
+                ReplayRequest=SimpleNamespace,
+                replay_history=replay,
+            ),
+        }
+        with (
+            patch.dict(sys.modules, modules),
+            patch.object(cdc, "REPLAY", request_path),
+            patch.object(cdc, "open_catalog", return_value=catalog),
+            patch("builtins.print") as log,
+        ):
+            cdc.run_replay((source,), control, "live")
+            self.assertEqual(replay.call_args.kwargs["live_namespace"], "live")
+            self.assertIs(replay.call_args.kwargs["source"], source)
+            self.assertIs(replay.call_args.kwargs["control"], control)
+            self.assertIs(replay.call_args.kwargs["catalog"], catalog)
+            self.assertEqual(
+                json.loads(log.call_args.args[0]),
+                {
+                    "event": "cdc.replay_complete",
+                    "bronze_count": 3,
+                    "quarantine_count": 0,
+                },
+            )
+            replay.reset_mock()
+            with self.assertRaisesRegex(
+                ValueError, "^CDC_REPLAY_SOURCE_NOT_SELECTED$"
+            ):
+                cdc.run_replay((), control, "live")
+            replay.assert_not_called()
+            request_path.chmod(0o640)
+            with self.assertRaisesRegex(
+                ValueError, "^CDC_REPLAY_UNTRUSTED_FILE$"
+            ):
+                cdc.run_replay((source,), control, "live")
+            replay.assert_not_called()
