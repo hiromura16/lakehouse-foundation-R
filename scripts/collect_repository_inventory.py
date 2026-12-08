@@ -39,7 +39,8 @@ SECRET_PATH_RE = re.compile(
     r"(?i)(secret|credential|private|password|token|keyring)"
 )
 SECRET_KEY_RE = re.compile(
-    r"(?i)(password|passwd|secret|token|private[_-]?key|credential|connection[_-]?string|api[_-]?key)"
+    r"(?i)(password|passwd|secret|token|private[_-]?key|"
+    r"credential|connection[_-]?string|api[_-]?key)"
 )
 URL_RE = re.compile(r"https?://[^\s'\"<>]+")
 JS_IMPORT_RE = re.compile(
@@ -383,10 +384,12 @@ CONFIG_KEY = re.compile(
     r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]{0,127})\s*[:=]"
 )
 PATH_REF = re.compile(
-    r"(?<![A-Za-z0-9_./:@-])(?:\./)?[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.(?:py|sh|sql|mjs|cjs|js|html|yaml|yml)(?![A-Za-z0-9_.-])"
+    r"(?<![A-Za-z0-9_./:@-])(?:\./)?[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*"
+    r"\.(?:py|sh|sql|mjs|cjs|js|html|yaml|yml)(?![A-Za-z0-9_.-])"
 )
 MODULE_REF = re.compile(
-    r"\b(?:python[0-9.]*|uv\s+run(?:\s+python)?)\s+-m\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)"
+    r"\b(?:python[0-9.]*|uv\s+run(?:\s+python)?)\s+-m\s+"
+    r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)"
 )
 IMAGE_SUBSTITUTION = re.compile(r"\$\{([A-Z_][A-Z0-9_]*)(?::?[-?+][^{}]*)?\}")
 
