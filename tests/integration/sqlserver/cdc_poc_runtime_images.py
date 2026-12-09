@@ -472,8 +472,8 @@ def registry_scan_inputs(reference, manifest, fetch=images.request):
         leaf = initial
     required(
         leaf.get("schemaVersion") == 2
-        and leaf.get("mediaType") in (images.OCI_MANIFEST,
-                                     images.DOCKER_MANIFEST),
+        and leaf.get("mediaType")
+        in (images.OCI_MANIFEST, images.DOCKER_MANIFEST),
         "POC_RUNTIME_SCAN_REGISTRY_LEAF",
     )
     config, size = images.descriptor(leaf["config"])
@@ -491,6 +491,7 @@ def registry_scan_inputs(reference, manifest, fetch=images.request):
 
 def route_scan(invoke, remote_by_config):
     """Select a verified leaf only instead of a Docker save of an index."""
+
     def wrapped(*argv, **kwargs):
         if argv and argv[-1] in remote_by_config:
             source = argv.index("--image-src")
@@ -498,9 +499,14 @@ def route_scan(invoke, remote_by_config):
                 argv[0] == "image" and argv[source + 1] == "docker",
                 "POC_RUNTIME_SCAN_ROUTE",
             )
+            rest_start = source + 2
             return invoke(
-                *argv[:source + 1], "remote", *argv[source + 2:-1],
-                "--platform", "linux/amd64", remote_by_config[argv[-1]],
+                *argv[: source + 1],
+                "remote",
+                *argv[rest_start:-1],
+                "--platform",
+                "linux/amd64",
+                remote_by_config[argv[-1]],
                 **kwargs,
             )
         return invoke(*argv, **kwargs)
@@ -567,7 +573,8 @@ def validate_scan_record(slot, ident, report, path, parse, remote=None):
             metadata = raw["Metadata"]
             refs = metadata.get("RepoDigests")
             required(
-                isinstance(refs, list) and len(refs) == 1
+                isinstance(refs, list)
+                and len(refs) == 1
                 and canonical(refs[0]) == leaf
                 and ident == config,
                 "POC_RUNTIME_SCAN_REMOTE_IDENTITY",
@@ -621,8 +628,14 @@ def scan(runner, archive, sha, mode):
         except (OSError, ValueError, TypeError, KeyError) as err:
             raise ValueError("POC_RUNTIME_SCAN_REGISTRY_PROOF") from err
         inspected = run(
-            *DOCKER, "image", "inspect", "--platform", "linux/amd64",
-            "--format", "{{json .RootFS.Layers}}", row["reference"],
+            *DOCKER,
+            "image",
+            "inspect",
+            "--platform",
+            "linux/amd64",
+            "--format",
+            "{{json .RootFS.Layers}}",
+            row["reference"],
         )
         required(
             json.loads(inspected) == proof[2]
@@ -658,7 +671,11 @@ def scan(runner, archive, sha, mode):
             print(f"POC_RUNTIME_SCAN_ROLE={slot}", flush=True)
             path = output / f"image-{index:02d}.json"
             validate_scan_record(
-                slot, ident, report, path, scanner["scan_report"],
+                slot,
+                ident,
+                report,
+                path,
+                scanner["scan_report"],
                 remote=remotes.get(slot),
             )
     rows.update(pair)
