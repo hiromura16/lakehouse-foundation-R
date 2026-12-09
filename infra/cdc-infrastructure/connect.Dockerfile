@@ -1,4 +1,4 @@
-# Debeziumは公式の版タグを使い、取得時のダイジェストはCIで記録する。
+# Debeziumは公式配布のlinux/amd64 manifest digestを固定する。
 FROM eclipse-temurin:21.0.13.1_2-jre-ubi9-minimal@sha256:fa0a977a72b614d76ac4b73c740e87d3fa59ab325d98bd25b35f5dfb31a4e7b9 AS jre
 FROM scratch AS fedora_updates
 ADD --checksum=sha256:5713c5b5a25953f9846a52cd63846aee418745906d3bf5b5e91105848f0688ed https://kojipkgs.fedoraproject.org/packages/java-25-openjdk/25.0.5.1.2/1.1.fc44/data/signed/6d9f90a6/x86_64/java-25-openjdk-25.0.5.1.2-1.1.fc44.x86_64.rpm /rpms/
