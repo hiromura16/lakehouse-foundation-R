@@ -76,15 +76,6 @@ jobs:
         with:
           python-version: '3.14'
       - uses: ./.github/actions/setup-pinned-uv
-      - name: Edge outboxの隔離検証依存を固定
-        run: |
-          set -Eeuo pipefail
-          stage="$RUNNER_TEMP/generic-cdc-edge-venv"
-          uv venv --python "${pythonLocation:?}/bin/python" "$stage"
-          uv pip sync --python "$stage/bin/python" --require-hashes native/edge/requirements-r2.lock
-          printf 'GENERIC_CDC_EDGE_PYTHON=%s\n' "$stage/bin/python" >> "$GITHUB_ENV"
-      - name: ビュー生成と障害判定の単体検査
-        run: python -m unittest discover -s tests/integration/generic_cdc
       - name: security-minimum / 上流digest・署名を照合してOCIを構築
         id: build-oci
         run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
@@ -117,7 +108,14 @@ jobs:
             "CDC_TRIVY=$tool/trivy" \
             python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate
 
-      - name: pgAdmin受入のブラウザー依存を固定
+      - name: cdc-e2e / Edge outboxの隔離検証依存を固定
+        run: |
+          set -Eeuo pipefail
+          stage="$RUNNER_TEMP/generic-cdc-edge-venv"
+          uv venv --python "${pythonLocation:?}/bin/python" "$stage"
+          uv pip sync --python "$stage/bin/python" --require-hashes native/edge/requirements-r2.lock
+          printf 'GENERIC_CDC_EDGE_PYTHON=%s\n' "$stage/bin/python" >> "$GITHUB_ENV"
+      - name: cdc-e2e / pgAdmin受入のブラウザー依存を固定
         working-directory: tests/integration/duckdb-ui
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
@@ -182,7 +180,8 @@ jobs:
             printf '| security-minimum | %s |\n' "$security"
             printf '| cdc-e2e | %s |\n' "$e2e"
             printf '\nOCI一時領域の消去: %s\n' "$cleanup"
-            printf '\n詳細ブラウザー操作・長期耐久・全イメージ再検査は必須範囲外です。\n'
+            printf '\n非blocking検査: 詳細ブラウザー変更拒否は未実施（会社VMで手動確認）。\n'
+            printf '長期耐久と未使用イメージの再検査は対象外です。\n'
           } >> "$GITHUB_STEP_SUMMARY"
           printf 'CDC_POC_SOURCE=%s\nCDC_POC_SECURITY=%s\nCDC_POC_E2E=%s\nCDC_POC_CLEANUP=%s\n' \
             "$source" "$security" "$e2e" "$cleanup"

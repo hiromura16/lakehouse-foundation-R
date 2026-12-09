@@ -134,6 +134,9 @@ jobs:
       run: |
         python -m compileall -q native scripts infra tests setup operations monitoring samples tools evaluation
         python -m unittest discover -s tests
+    - name: source-quality / 汎用CDC PoCの隔離単体検査
+      if: inputs.generic-cdc-poc
+      run: python -m unittest discover -s tests/integration/generic_cdc
     - name: 入力契約とドキュメント
       run: |
         python native/check_contracts.py
