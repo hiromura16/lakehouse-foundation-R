@@ -104,6 +104,12 @@
 | [WAN断の継続・容量・再送設計](<reviews/zero-trust-compose-wan-recovery.md>) | WAN断中のローカル処理、容量の仮定、復旧時の再送と検証を設計する。 | Foundation Rの配備とアクセス分離を設計・レビューするとき。 | active |
 | [GitHub Actionsの検査一覧と使い方](<testing/CI.md>) | 変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。 | CIの失敗を調べるときや、ワークフローの起動条件を変更するとき。 | active |
 
+### CDC
+
+| 文書 | 何のために読むか | 読むタイミング | 区分 |
+| --- | --- | --- | --- |
+| [PostgreSQL: gosuのみ差し替える候補](<../infra/cdc-infrastructure/postgres-gosu/README.md>) | 公式PostgreSQLイメージの設定を残すgosu更新案と、採用前に必要な確認を整理する。 | 隔離試験で候補イメージの真正性、脆弱性、起動・再起動を確認する前。 | reference |
+
 ## 読者から探す
 
 ### CDC基盤の運用担当者
@@ -112,6 +118,12 @@
 | --- | --- |
 | [CDC基盤CI：OCIビルド、セキュリティ、機能受入の分離](<testing/CDC-CI.md>) | 同一OCIの暗号化受け渡し、独立した検査、集約チェックの条件を整理する。 |
 | [Foundation R CDCのKafka管理画面（PoC）](<testing/CDC-UI.md>) | 独立した管理UIの認証付き構成と隔離受入の条件を説明する。 |
+
+### セキュリティ・レビュー担当
+
+| 文書 | 目的 |
+| --- | --- |
+| [PostgreSQL: gosuのみ差し替える候補](<../infra/cdc-infrastructure/postgres-gosu/README.md>) | 公式PostgreSQLイメージの設定を残すgosu更新案と、採用前に必要な確認を整理する。 |
 
 ### データ利用担当
 
@@ -258,6 +270,7 @@
 | [WAN断の継続・容量・再送設計](<reviews/zero-trust-compose-wan-recovery.md>) | WAN断中のローカル処理、容量の仮定、復旧時の再送と検証を設計する。 |
 | [GitHub Actionsの検査一覧と使い方](<testing/CI.md>) | 変更内容から起動するワークフローを選び、PRの失敗箇所と再実行の条件を確認する。 |
 | [ネイティブ処理系の比較試験](<testing/EVALUATION.md>) | Sail、RisingWave、GreptimeDB、DataFusion、Ballista、Cometを合成データで起動・検証します。 |
+| [PostgreSQL: gosuのみ差し替える候補](<../infra/cdc-infrastructure/postgres-gosu/README.md>) | 公式PostgreSQLイメージの設定を残すgosu更新案と、採用前に必要な確認を整理する。 |
 
 ## 文書を追加・変更するとき
 

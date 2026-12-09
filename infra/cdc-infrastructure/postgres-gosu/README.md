@@ -1,5 +1,19 @@
 # PostgreSQL: gosuのみ差し替える候補
 
+<!-- doc-purpose:start -->
+> **役割:** 公式PostgreSQLイメージの設定を残すgosu更新案と、採用前に必要な確認を整理する。
+>
+> **対象読者:** 開発・設計担当 / セキュリティ・レビュー担当
+>
+> **読むタイミング:** 隔離試験で候補イメージの真正性、脆弱性、起動・再起動を確認する前。
+>
+> **前提となる資料:** [Foundation R CDC Infrastructure](<../../../docs/reviews/cdc-infrastructure.md>)
+>
+> **次に読む資料:** [GitHub Actionsの検査一覧と使い方](<../../../docs/testing/CI.md>)
+>
+> **文書一覧:** [目的・読者から探す文書マニフェスト](<../../../docs/DOCUMENTATION-MANIFEST.md>)
+<!-- doc-purpose:end -->
+
 通常CDCに例外を持ち込まず、公式 PostgreSQL 18.7 Alpine 3.24 の
 既存の ENTRYPOINT、CMD、USER、PGDATA、VOLUME を維持する試作。
 稼働中の Compose、現行CI、PR #90 の設定は変更していない。

@@ -47,6 +47,24 @@
       "status": "active"
     },
     {
+      "path": "infra/cdc-infrastructure/postgres-gosu/README.md",
+      "title": "PostgreSQL: gosuのみ差し替える候補",
+      "purpose": "公式PostgreSQLイメージの設定を残すgosu更新案と、採用前に必要な確認を整理する。",
+      "audience": [
+        "開発・設計担当",
+        "セキュリティ・レビュー担当"
+      ],
+      "when_to_use": "隔離試験で候補イメージの真正性、脆弱性、起動・再起動を確認する前。",
+      "category": "CDC",
+      "prerequisites": [
+        "docs/reviews/cdc-infrastructure.md"
+      ],
+      "next": [
+        "docs/testing/CI.md"
+      ],
+      "status": "reference"
+    },
+    {
       "path": "samples/README.md",
       "title": "合成入力を最初に作る",
       "purpose": "実データを使わずに最初の6契約素材を生成し、出力と後続処理の境界を確認する。",
