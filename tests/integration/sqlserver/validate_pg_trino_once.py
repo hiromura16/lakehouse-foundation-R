@@ -186,6 +186,7 @@ def validate_grype_provider(providers):
     require(len(candidates) == 1)
     row = candidates[0]
     require(current(row["dateCaptured"]) and bool(row["inputDigest"]))
+    return row["dateCaptured"], row["inputDigest"]
 
 
 def pg_archive_proof(archive, layout, source):
@@ -260,18 +261,76 @@ def validate_trino_sbom(sbom, manifest, config, cfg):
         and sbom["distro"]["id"] == "hummingbird"
     )
     packages = [pkg for pkg in sbom["artifacts"] if pkg["type"] == "rpm"]
+    identities = {(pkg["id"], pkg["name"], pkg["version"]) for pkg in packages}
     require(
-        bool(packages)
-        and all(pkg["name"] and pkg["version"] for pkg in packages)
+        bool(identities)
+        and len(identities) == len(packages)
+        and all(
+            all(isinstance(v, str) and v for v in row) for row in identities
+        )
     )
+    return identities
 
 
-def validate_grype_report(doc):
-    require(doc["distro"]["type"] == "hummingbird")
+def grype_db_identity(status):
+    require(status["valid"] is True and current(status["built"]))
+    return tuple(status[k] for k in ("schemaVersion", "built", "path"))
+
+
+def validate_grype_report(doc, database, provenance, rpm_inventory):
+    require(doc["distro"]["name"] == "hummingbird")
+    db = doc["descriptor"]["db"]
+    require(grype_db_identity(db["status"]) == database)
+    provider = db["providers"]["hummingbird"]
+    require((provider["captured"], provider["input"]) == provenance)
     require(not doc.get("ignoredMatches"))
+    positives = 0
     for match in doc["matches"]:
-        severity = match["vulnerability"]["severity"].casefold()
+        vulnerability = match["vulnerability"]
+        severity = vulnerability["severity"].casefold()
         require(severity in {"negligible", "low", "medium", "high"})
+        artifact = match["artifact"]
+        if (
+            vulnerability["namespace"]
+            == "hummingbird:distro:hummingbird:rolling"
+            and artifact["type"] == "rpm"
+            and tuple(artifact[k] for k in ("id", "name", "version"))
+            in rpm_inventory
+        ):
+            positives += 1
+    # A copied distro string or an empty list is not RPM matcher evidence.
+    require(positives > 0)
+
+
+def verify_pg_manifests(call, tag, container, manifest):
+    """Check typed local and launched descriptors, never legacy .Image."""
+    for args in (
+        (
+            "image",
+            "inspect",
+            "--platform",
+            "linux/amd64",
+            "--format",
+            "{{json .Descriptor}}",
+            tag,
+        ),
+        (
+            "inspect",
+            "--type",
+            "container",
+            "--format",
+            "{{json .ImageManifestDescriptor}}",
+            container,
+        ),
+    ):
+        doc = json.loads(call(*args).stdout, object_pairs_hook=images.unique)
+        require(isinstance(doc, dict))
+        require(
+            doc["mediaType"] in {images.OCI_MANIFEST, images.DOCKER_MANIFEST}
+        )
+        digest, unused = images.descriptor(doc)
+        require(digest == manifest)
+    return manifest
 
 
 def pg_lifecycle(env, directory, archive, proof, report):
@@ -292,28 +351,7 @@ def pg_lifecycle(env, directory, archive, proof, report):
         return execute(env, *DOCKER, *args, timeout=timeout, check=check)
 
     def verified_manifest():
-        loaded = call(
-            "image",
-            "inspect",
-            "--platform",
-            "linux/amd64",
-            "--format",
-            "{{json .Descriptor}}",
-            tag,
-        )
-        require(json.loads(loaded.stdout)["digest"] == proof.manifest)
-        launched = (
-            call(
-                "inspect",
-                "--type",
-                "container",
-                "--format",
-                "{{.Image}}",
-                resource,
-            )
-            .stdout.decode()
-            .strip()
-        )
+        launched = verify_pg_manifests(call, tag, resource, proof.manifest)
         require_postgres_gosu_report(report, proof, launched)
 
     def sql(query, check=True):
@@ -398,28 +436,19 @@ def validation(directory):
     print("PROOF_STAGE=GRYPE_PROVIDER", flush=True)
     grype = tool_file(directory, "grype")
     call(grype, "db", "update", timeout=300)
-    validate_grype_provider(
-        json.loads(call(grype, "db", "providers", "-o", "json"))
-    )
 
-    known = call(
-        grype,
-        "db",
-        "search",
-        "--provider",
-        "hummingbird",
-        "--distro",
-        "hummingbird",
-        "--ecosystem",
-        "rpm",
-        "--pkg",
-        "trivy",
-        "--vuln",
-        "CVE-2026-135844",
-        "-o",
-        "json",
-    )
-    require(b"CVE-2026-135844" in known and b"hummingbird" in known)
+    def db_provenance():
+        return validate_grype_provider(
+            json.loads(call(grype, "db", "providers", "-o", "json"))
+        )
+
+    def db_status():
+        return grype_db_identity(
+            json.loads(call(grype, "db", "status", "-o", "json"))
+        )
+
+    provenance = db_provenance()
+    database = db_status()
 
     print("PROOF_STAGE=POSTGRES", flush=True)
     pg_pin = runtime.EXTERNAL["postgres"].rpartition("@")[2]
@@ -537,7 +566,7 @@ def validation(directory):
         timeout=600,
         output=sbom,
     )
-    validate_trino_sbom(read_json(sbom), manifest, config, cfg)
+    inventory = validate_trino_sbom(read_json(sbom), manifest, config, cfg)
     sbom.chmod(0o400)
     with sbom.open("rb") as data:
         checksum = images.hash_stream(data)
@@ -545,7 +574,10 @@ def validation(directory):
     call(grype, f"sbom:{sbom}", "-o", "json", timeout=360, output=report_path)
     with sbom.open("rb") as data:
         require(images.hash_stream(data) == checksum)
-    validate_grype_report(read_json(report_path))
+    require(db_provenance() == provenance and db_status() == database)
+    validate_grype_report(
+        read_json(report_path), database, provenance, inventory
+    )
     print("PROOF_TRINO=HUMMINGBIRD_RPM_SCANNED", flush=True)
 
 
