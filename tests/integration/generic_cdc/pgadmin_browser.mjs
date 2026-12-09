@@ -199,44 +199,40 @@ function captureReaderEvidence(page, origin) {
     },
   };
 }
-// Pinned pgAdmin ConnectServerContent constructs FormData with only "password"
-// when save_password and SSH tunneling are both disabled. Save=false is absent.
+// pgAdmin 9.19's Axios 1.20.0 transport converts its password-only FormData
+// to JSON because getApiInstance sets Content-Type: application/json.
+// The single canonical byte sequence excludes duplicate/extra/save fields.
 function guardReaderSubmit(endpoint, path, expectedPassword) {
+  const expected = Buffer.from(JSON.stringify({ password: expectedPassword }), "utf8");
   let submitted = false;
-  let rejected = false;
+  let rejected = null;
   const protect = async (route) => {
     const request = route.request();
     const method = request.method();
     const url = new URL(request.url());
     const body = request.postDataBuffer();
-    const deny = () => {
-      rejected = true;
+    const deny = (reason) => {
+      rejected ??= reason;
       return route.abort();
     };
-    if (url.origin !== endpoint) return deny();
-    if ((method === "GET" || method === "HEAD") && body === null) {
-      return route.fallback();
+    if (url.origin !== endpoint) return deny("ORIGIN");
+    if (method === "GET" || method === "HEAD") {
+      return body === null ? route.fallback() : deny("SAFE_METHOD_BODY");
     }
-    if (method !== "POST" || url.pathname !== path || url.search ||
-        submitted || rejected || !body?.length || body.length > 4096) return deny();
-    const contentType = request.headers()["content-type"] ?? "";
-    if (!/^multipart\/form-data; boundary=[a-zA-Z0-9_-]{1,70}$/.test(contentType)) {
-      return deny();
-    }
-    let form;
-    try {
-      form = await new Response(body, { headers: { "content-type": contentType } }).formData();
-    } catch {
-      return deny();
-    }
-    const fields = [...form.entries()];
-    // Recheck after await so a concurrent duplicate can never be forwarded.
-    if (submitted || rejected || fields.length !== 1 ||
-        fields[0][0] !== "password" || fields[0][1] !== expectedPassword) return deny();
+    if (method !== "POST") return deny("METHOD");
+    if (url.pathname !== path || url.search) return deny("ROUTE");
+    if (submitted || rejected) return deny("DUPLICATE_OR_PREVIOUSLY_REJECTED");
+    if (request.headers()["content-type"] !== "application/json") return deny("CONTENT_TYPE");
+    if (!body || body.length > 4096 || !body.equals(expected)) return deny("BODY_UNVERIFIED");
+    // No await before setting the single-submit marker.
     submitted = true;
     return route.fallback();
   };
-  return { protect, verified: () => submitted && !rejected };
+  return {
+    protect,
+    verified: () => submitted && rejected === null,
+    diagnostic: () => rejected ?? (submitted ? "FORWARDED" : "NOT_OBSERVED"),
+  };
 }
 let readerCapture;
 let startup;
@@ -445,6 +441,7 @@ try {
     const submission = guardReaderSubmit(endpoint, challenge.path, password);
     const { protect } = submission;
     await page.route("**/*", protect);
+    let responseState = "NOT_OBSERVED";
     try {
       const response = page.waitForResponse((candidate) =>
         candidate.request().method() === "POST" &&
@@ -453,9 +450,16 @@ try {
       response.catch(() => {});
       await field.fill(password, { timeout: 8_000 });
       await submit.click({ timeout: 8_000 });
-      if ((await response).status() !== 200 || !submission.verified()) {
+      const status = (await response).status();
+      responseState = status === 200 ? "HTTP_OK" : status >= 500 ? "SERVER_ERROR" :
+        status >= 400 ? "CLIENT_ERROR" : "OTHER_STATUS";
+      if (responseState !== "HTTP_OK" || !submission.verified()) {
         throw new Error("FIXTURE_PGADMIN_READER_SUBMIT_UNVERIFIED");
       }
+    } catch (error) {
+      console.error("GENERIC_CDC_PGADMIN_BROWSER_SUBMIT_GUARD=" + submission.diagnostic());
+      console.error("GENERIC_CDC_PGADMIN_BROWSER_SUBMIT_RESPONSE=" + responseState);
+      throw error;
     } finally {
       await page.unroute("**/*", protect);
     }
