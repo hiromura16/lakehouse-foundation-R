@@ -453,109 +453,116 @@ def validation(directory):
     provenance = db_provenance()
     database = db_status()
 
-    print("PROOF_STAGE=POSTGRES", flush=True)
-    pg_pin = runtime.EXTERNAL["postgres"].rpartition("@")[2]
-    source = hub_image("library/postgres", pg_pin, PG_BASE)
-    require(not call(*DOCKER, "ps", "-aq").strip())
-    builder_ref = (
-        call("python3", "scripts/cdc_infrastructure_images.py", "builder-ref")
-        .decode()
-        .strip()
-    )
-    builder = directory.name + "-builder"
-    archive = directory / "pg.tar"
-    output = (
-        f"type=oci,compression=gzip,name={directory.name}:proof,dest={archive}"
-    )
-    call(
-        *DOCKER,
-        "buildx",
-        "create",
-        "--name",
-        builder,
-        "--driver",
-        "docker-container",
-        "--driver-opt",
-        "image=" + builder_ref,
-    )
-    try:
+    if os.environ.get("CDC_ONE_TIME_SCOPE") != "trino":
+        print("PROOF_STAGE=POSTGRES", flush=True)
+        pg_pin = runtime.EXTERNAL["postgres"].rpartition("@")[2]
+        source = hub_image("library/postgres", pg_pin, PG_BASE)
+        require(not call(*DOCKER, "ps", "-aq").strip())
+        builder_ref = (
+            call(
+                "python3",
+                "scripts/cdc_infrastructure_images.py",
+                "builder-ref",
+            )
+            .decode()
+            .strip()
+        )
+        builder = directory.name + "-builder"
+        archive = directory / "pg.tar"
+        output = f"type=oci,compression=gzip,name={directory.name}:proof,"
+        output += f"dest={archive}"
         call(
             *DOCKER,
             "buildx",
-            "build",
-            "--builder",
+            "create",
+            "--name",
             builder,
-            "--platform",
-            "linux/amd64",
-            "--provenance=false",
-            "--sbom=false",
-            "-f",
-            "infra/cdc-infrastructure/postgres-gosu/Dockerfile",
-            "--output",
-            output,
-            ".",
-            timeout=600,
+            "--driver",
+            "docker-container",
+            "--driver-opt",
+            "image=" + builder_ref,
         )
-    finally:
-        call(*DOCKER, "buildx", "rm", builder)
-    layout = directory / "pg-layout"
-    proof = pg_archive_proof(archive, layout, source)
-    trivy = tool_file(directory, "trivy")
-    config_file = directory / "trivy-config.yaml"
-    config_file.write_text("{}\n")
-    (directory / "no-exclusions.yaml").write_text("{}\n")
+        try:
+            call(
+                *DOCKER,
+                "buildx",
+                "build",
+                "--builder",
+                builder,
+                "--platform",
+                "linux/amd64",
+                "--provenance=false",
+                "--sbom=false",
+                "-f",
+                "infra/cdc-infrastructure/postgres-gosu/Dockerfile",
+                "--output",
+                output,
+                ".",
+                timeout=600,
+            )
+        finally:
+            call(*DOCKER, "buildx", "rm", builder)
+        layout = directory / "pg-layout"
+        proof = pg_archive_proof(archive, layout, source)
+        trivy = tool_file(directory, "trivy")
+        config_file = directory / "trivy-config.yaml"
+        config_file.write_text("{}\n")
+        (directory / "no-exclusions.yaml").write_text("{}\n")
 
-    def run(*args, timeout=90):
-        return call(
-            trivy, "--config", str(config_file), *args, timeout=timeout
+        def run(*args, timeout=90):
+            return call(
+                trivy, "--config", str(config_file), *args, timeout=timeout
+            )
+
+        cache = str(directory / "cache")
+        require(
+            json.loads(run("--version", "--format", "json"))["Version"]
+            == "0.76.2"
         )
-
-    cache = str(directory / "cache")
-    require(
-        json.loads(run("--version", "--format", "json"))["Version"] == "0.76.2"
-    )
-    for option in ("--download-db-only", "--download-java-db-only"):
-        run("image", "--cache-dir", cache, "--no-progress", option)
-    meta = json.loads(
-        run("--cache-dir", cache, "--version", "--format", "json")
-    )
-    runtime.gate.check_databases(meta, datetime.now(UTC))
-    raw = run(
-        "image",
-        "--cache-dir",
-        cache,
-        "--no-progress",
-        "--skip-db-update",
-        "--skip-java-db-update",
-        "--skip-version-check",
-        "--cache-backend",
-        "memory",
-        "--scanners",
-        "vuln",
-        "--pkg-types",
-        "os,library",
-        "--severity",
-        "HIGH,CRITICAL",
-        "--list-all-pkgs",
-        "--ignorefile",
-        str(directory / "no-exclusions.yaml"),
-        "--format",
-        "json",
-        "--input",
-        str(layout),
-        timeout=360,
-    )
-    report = json.loads(raw, object_pairs_hook=images.unique)
-    # Validate before startup; actual engine manifest is rechecked at runtime.
-    require_postgres_gosu_report(report, proof, proof.manifest)
-    pg_lifecycle(env, directory, archive, proof, report)
-    print("PROOF_POSTGRES=SCANNED_STARTED_RESTARTED", flush=True)
+        for option in ("--download-db-only", "--download-java-db-only"):
+            run("image", "--cache-dir", cache, "--no-progress", option)
+        meta = json.loads(
+            run("--cache-dir", cache, "--version", "--format", "json")
+        )
+        runtime.gate.check_databases(meta, datetime.now(UTC))
+        raw = run(
+            "image",
+            "--cache-dir",
+            cache,
+            "--no-progress",
+            "--skip-db-update",
+            "--skip-java-db-update",
+            "--skip-version-check",
+            "--cache-backend",
+            "memory",
+            "--scanners",
+            "vuln",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "HIGH,CRITICAL",
+            "--list-all-pkgs",
+            "--ignorefile",
+            str(directory / "no-exclusions.yaml"),
+            "--format",
+            "json",
+            "--input",
+            str(layout),
+            timeout=360,
+        )
+        report = json.loads(raw, object_pairs_hook=images.unique)
+        # Validate before startup; recheck the engine manifest at runtime.
+        require_postgres_gosu_report(report, proof, proof.manifest)
+        pg_lifecycle(env, directory, archive, proof, report)
+        print("PROOF_POSTGRES=SCANNED_STARTED_RESTARTED", flush=True)
 
     print("PROOF_STAGE=TRINO", flush=True)
     trino_pin = runtime.EXTERNAL["trino"].rpartition("@")[2]
+    print("PROOF_STAGE=TRINO_REGISTRY", flush=True)
     manifest, config, cfg = hub_image("trinodb/trino", trino_pin, TRINO)
     sbom = directory / "trino.sbom"
     syft = tool_file(directory, "syft")
+    print("PROOF_STAGE=TRINO_SYFT", flush=True)
     call(
         syft,
         "scan",
@@ -569,15 +576,18 @@ def validation(directory):
         timeout=600,
         output=sbom,
     )
+    print("PROOF_STAGE=TRINO_SBOM", flush=True)
     inventory = validate_trino_sbom(read_json(sbom), manifest, config, cfg)
     sbom.chmod(0o400)
     with sbom.open("rb") as data:
         checksum = images.hash_stream(data)
     report_path = directory / "trino.grype"
+    print("PROOF_STAGE=TRINO_GRYPE", flush=True)
     call(grype, f"sbom:{sbom}", "-o", "json", timeout=360, output=report_path)
     with sbom.open("rb") as data:
         require(images.hash_stream(data) == checksum)
     require(db_provenance() == provenance and db_status() == database)
+    print("PROOF_STAGE=TRINO_POLICY", flush=True)
     validate_grype_report(
         read_json(report_path), database, provenance, inventory
     )

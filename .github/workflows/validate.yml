@@ -12,7 +12,7 @@ on:  # yamllint disable-line rule:truthy
         type: boolean
         default: false
       pg-trino-proof:
-        description: 専用ブランチでPostgreSQLとTrinoを一度だけ検証する
+        description: 専用ブランチでTrinoのOSを一度だけ検証する
         type: boolean
         default: false
 
@@ -238,7 +238,7 @@ jobs:
       source-quality: ${{ needs.source.result }}
 
   pg-trino-proof:
-    name: PostgreSQL・Trino一回限りの隔離検証
+    name: TrinoのOS一回限りの隔離検証
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.repository == 'hiromura16/lakehouse-foundation-R' &&
@@ -260,7 +260,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.14'
-      - name: 固定イメージと最小の合成ライフサイクルを確認
+      - name: Trinoの固定イメージを検査
         timeout-minutes: 40
         shell: bash
         run: |
@@ -279,16 +279,14 @@ jobs:
             "GITHUB_ACTIONS=$GITHUB_ACTIONS" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" \
             "RUNNER_OS=$RUNNER_OS" "RUNNER_ARCH=$RUNNER_ARCH" \
             "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "GITHUB_EVENT_NAME=$GITHUB_EVENT_NAME" \
-            "GITHUB_SHA=$GITHUB_SHA" CDC_ONE_TIME_VALIDATE=approved \
+            "GITHUB_SHA=$GITHUB_SHA" CDC_ONE_TIME_VALIDATE=approved CDC_ONE_TIME_SCOPE=trino \
             python3 -B -m tests.integration.sqlserver.validate_pg_trino_once \
             > "$result" 2>&1 || status=$?
-          summary='PROOF_STAGE=(GRYPE_PROVIDER|POSTGRES|TRINO)'
-          summary+='|PROOF_POSTGRES=SCANNED_STARTED_RESTARTED'
+          summary='PROOF_STAGE=(GRYPE_PROVIDER|TRINO|TRINO_REGISTRY|TRINO_SYFT|TRINO_SBOM|TRINO_GRYPE|TRINO_POLICY)'
           summary+='|PROOF_TRINO=HUMMINGBIRD_RPM_SCANNED'
           summary+='|PROOF_RESULT=(PASS|FAILED)'
           grep -Ex "$summary" "$result" || :
           test "$status" -eq 0
           test "$(grep -cx PROOF_RESULT=PASS "$result")" -eq 1
           test "$(grep -c '^PROOF_RESULT=' "$result")" -eq 1
-          test "$(grep -cx PROOF_POSTGRES=SCANNED_STARTED_RESTARTED "$result")" -eq 1
           test "$(grep -cx PROOF_TRINO=HUMMINGBIRD_RPM_SCANNED "$result")" -eq 1

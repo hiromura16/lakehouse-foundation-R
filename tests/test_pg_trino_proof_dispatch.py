@@ -76,7 +76,7 @@ class ProofDispatchTest(unittest.TestCase):
                     [[ -z "${PRIVATE_SENTINEL+x}" ]]
                     echo invoked >> "$RUNNER_TEMP/attempts"
                     echo 'UNSAFE_SENTINEL'
-                    echo 'PROOF_POSTGRES=SCANNED_STARTED_RESTARTED'
+                    [[ "$CDC_ONE_TIME_SCOPE" == trino ]]
                     if [[ -e "$RUNNER_TEMP/no-trino" ]]; then
                       echo 'PROOF_RESULT=PASS'
                       exit 0
