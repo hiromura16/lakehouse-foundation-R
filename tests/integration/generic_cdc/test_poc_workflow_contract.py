@@ -15,6 +15,21 @@ GENERIC = WORKFLOWS / "generic-cdc-e2e.yml"
 VALIDATE = WORKFLOWS / "validate.yml"
 
 
+CRITICAL_PREFIX = "POC_RUNTIME_CRITICAL"
+ZERO_RECEIPT = (
+    f"{CRITICAL_PREFIX}_DETECTED=0",
+    f"{CRITICAL_PREFIX}_ACCEPTED_EXCEPTION=0",
+    f"{CRITICAL_PREFIX}_UNACCEPTED=0",
+    f"{CRITICAL_PREFIX}=0",
+)
+EXCEPTION_RECEIPT = (
+    f"{CRITICAL_PREFIX}_DETECTED=1",
+    f"{CRITICAL_PREFIX}_ACCEPTED_EXCEPTION=1",
+    f"{CRITICAL_PREFIX}_UNACCEPTED=0",
+    f"{CRITICAL_PREFIX}_EXCEPTION=CVE-2025-68121",
+)
+
+
 class PoCWorkflowContractTest(unittest.TestCase):
     """外部接続なしでCIの構造と結果集約を検査する。"""
 
@@ -54,7 +69,8 @@ class PoCWorkflowContractTest(unittest.TestCase):
         )
 
     def verify_scan_receipt(
-        self, publisher_states, *, omit=None, extra=None, status=0, details=()
+        self, publisher_states, *, omit=None, extra=None, status=0,
+        details=(), counts=ZERO_RECEIPT, event="pull_request", pr="90"
     ):
         workflow = GENERIC.read_text(encoding="utf-8")
         gate = workflow.split("          # 公開できる固定列挙", 1)[1]
@@ -77,7 +93,7 @@ class PoCWorkflowContractTest(unittest.TestCase):
         ]
         if extra is not None:
             rows.append(f"POC_RUNTIME_IMAGE_{extra}=sha256:{'c' * 64}")
-        rows.append("POC_RUNTIME_CRITICAL=0")
+        rows.extend(counts)
         rows.append("unexpected synthetic material must never be printed")
         rows.extend(details)
         rows.extend(
@@ -96,6 +112,9 @@ class PoCWorkflowContractTest(unittest.TestCase):
                     "PATH": os.defpath,
                     "scan_status": str(status),
                     "result": str(report),
+                    "GITHUB_EVENT_NAME": event,
+                    "CDC_POC_PR_NUMBER": pr,
+                    "GITHUB_REPOSITORY": "hiromura16/lakehouse-foundation-R",
                 },
                 timeout=5,
             )
@@ -131,6 +150,37 @@ class PoCWorkflowContractTest(unittest.TestCase):
             self.verify_scan_receipt([], status=1).returncode,
             0,
         )
+
+    def test_approved_exception_reports_true_count_without_legacy_zero(self):
+        result = self.verify_scan_receipt([], counts=EXCEPTION_RECEIPT)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for line in EXCEPTION_RECEIPT:
+            self.assertIn(line, result.stdout.splitlines())
+        self.assertNotIn(f"{CRITICAL_PREFIX}=0", result.stdout.splitlines())
+        for event, pr in (("push", "90"), ("pull_request", "91")):
+            result = self.verify_scan_receipt(
+                [], counts=EXCEPTION_RECEIPT, event=event, pr=pr
+            )
+            self.assertNotEqual(result.returncode, 0)
+
+    def test_duplicate_incomplete_and_mismatching_counts_block(self):
+        receipts = (
+            (*EXCEPTION_RECEIPT, EXCEPTION_RECEIPT[0]),
+            (*EXCEPTION_RECEIPT, EXCEPTION_RECEIPT[1]),
+            (*EXCEPTION_RECEIPT, EXCEPTION_RECEIPT[2]),
+            (*EXCEPTION_RECEIPT, EXCEPTION_RECEIPT[3]),
+            (*EXCEPTION_RECEIPT, ZERO_RECEIPT[-1]),
+            (*EXCEPTION_RECEIPT, f"{CRITICAL_PREFIX}_DETECTED=2"),
+            (*EXCEPTION_RECEIPT, f"{CRITICAL_PREFIX}_EXCEPTION=CVE-0"),
+            (ZERO_RECEIPT[0], *EXCEPTION_RECEIPT[1:]),
+            EXCEPTION_RECEIPT[:-1],
+            (*EXCEPTION_RECEIPT[:-1], f"{CRITICAL_PREFIX}_EXCEPTION=CVE-0"),
+            (ZERO_RECEIPT[-1],),
+        )
+        for counts in receipts:
+            with self.subTest(counts=counts):
+                result = self.verify_scan_receipt([], counts=counts)
+                self.assertNotEqual(result.returncode, 0)
 
     def test_failed_scan_exposes_bare_failure_code_only(self):
         """失敗の固定コードのみ公開し、報告本文やパスは公開しない。"""

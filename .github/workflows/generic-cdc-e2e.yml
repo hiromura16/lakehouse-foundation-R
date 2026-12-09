@@ -82,6 +82,8 @@ jobs:
         run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
       - name: security-minimum / 固定TrivyとFedoraで使用イメージを検査
         id: security-minimum
+        env:
+          CDC_POC_PR_NUMBER: ${{ github.event.pull_request.number }}
         timeout-minutes: 30
         shell: bash
         run: |
@@ -108,6 +110,8 @@ jobs:
             "RUNNER_ARCH=$RUNNER_ARCH" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY"
             "GITHUB_SHA=$GITHUB_SHA" "CDC_INFRA_ARCHIVES_DIR=$CDC_INFRA_ARCHIVES_DIR"
             "CDC_TRIVY=$tool/trivy"
+            "GITHUB_EVENT_NAME=$GITHUB_EVENT_NAME"
+            "CDC_POC_PR_NUMBER=$CDC_POC_PR_NUMBER"
           )
           # 同じアーカイブのKafka/Connect検査が成功した場合だけ実使用の残りを検査。
           env -i "${gate_env[@]}" python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate \
@@ -133,6 +137,9 @@ jobs:
             echo CDC_POC_RUNTIME_SCAN_FAILED >&2
             exit 1
           fi
+          test "$(grep -c '^POC_RUNTIME_CRITICAL_UNACCEPTED=' "$result")" -eq 1
+          test "$(grep -c '^POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=' "$result")" -eq 1
+          test "$(grep -c '^POC_RUNTIME_CRITICAL_DETECTED=' "$result")" -eq 1
           test "$(grep -Ec '^POC_RUNTIME_CRITICAL_DETECTED=[01]$' "$result")" -eq 1
           test "$(grep -Ec '^POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=[01]$' "$result")" -eq 1
           detected="$(grep -Ex 'POC_RUNTIME_CRITICAL_DETECTED=[01]' "$result")"
@@ -141,6 +148,10 @@ jobs:
           test "$(grep -cx 'POC_RUNTIME_CRITICAL_UNACCEPTED=0' "$result")" -eq 1
           case "$accepted" in
             POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=1)
+              test "$(grep -c '^POC_RUNTIME_CRITICAL_EXCEPTION=' "$result")" -eq 1
+              test "$GITHUB_EVENT_NAME" = pull_request
+              test "$CDC_POC_PR_NUMBER" = 90
+              test "$GITHUB_REPOSITORY" = hiromura16/lakehouse-foundation-R
               test "$(grep -cx 'POC_RUNTIME_CRITICAL_EXCEPTION=CVE-2025-68121' "$result")" -eq 1
               test "$(grep -cx 'POC_RUNTIME_CRITICAL=0' "$result")" -eq 0
               ;;

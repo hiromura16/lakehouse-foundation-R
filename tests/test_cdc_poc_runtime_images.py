@@ -1,6 +1,7 @@
 """Check strict PoC image-scope and exact digest evidence without Docker."""
 
 import json
+import os
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
@@ -323,7 +324,27 @@ class RuntimeContractTest(unittest.TestCase):
                             remote=proof,
                         )
 
-    def test_narrow_poc_exception_proof_and_expiry(self):
+    def test_exception_context_only_pr_ninety(self):
+        """A main push, fork or other PR cannot use the owner exception."""
+        env = {
+            "GITHUB_EVENT_NAME": "pull_request",
+            "CDC_POC_PR_NUMBER": "90",
+            "GITHUB_REPOSITORY": "hiromura16/lakehouse-foundation-R",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            self.assertTrue(poc.pg_poc_exception_context())
+        for key, value in (
+            ("GITHUB_EVENT_NAME", "push"),
+            ("GITHUB_EVENT_NAME", "pull_request_target"),
+            ("CDC_POC_PR_NUMBER", "91"),
+            ("CDC_POC_PR_NUMBER", ""),
+            ("GITHUB_REPOSITORY", "another/lakehouse-foundation-R"),
+        ):
+            with patch.dict(os.environ, {**env, key: value}, clear=True):
+                self.assertFalse(poc.pg_poc_exception_context())
+
+    @patch.object(poc, "pg_poc_exception_context", return_value=True)
+    def test_narrow_poc_exception_proof_and_expiry(self, _context):
         """Existing runtime equivalence is necessary but not sufficient."""
         now = datetime(2026, 12, 9, tzinfo=UTC)
         config = poc.PG_EXCEPTION_CONFIG

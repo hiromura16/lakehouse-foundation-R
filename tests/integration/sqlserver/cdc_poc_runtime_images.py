@@ -356,10 +356,21 @@ def kev_allows(now, fetch=images.request):
         return False
 
 
+def pg_poc_exception_context():
+    """Accept only the protected Hosted pull_request context for #90."""
+    return (
+        os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+        and os.environ.get("CDC_POC_PR_NUMBER") == "90"
+        and os.environ.get("GITHUB_REPOSITORY")
+        == "hiromura16/lakehouse-foundation-R"
+    )
+
+
 def pg_poc_exception(slot, ident, remote, mode, now):
     """Ask no exception for any image other than the exact PoC pin."""
     return (
-        slot == "postgres"
+        pg_poc_exception_context()
+        and slot == "postgres"
         and mode == "base"
         and EXTERNAL.get(slot) == PG_EXCEPTION_INDEX
         and ident == PG_EXCEPTION_CONFIG

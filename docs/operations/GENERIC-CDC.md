@@ -144,7 +144,7 @@ capture世代のレビューが必要です。既存captureと自動で連続す
 | 段階 | マージに必要な証跡 |
 | --- | --- |
 | `source-quality` | 公開ソース検査、Gitleaks、Ruff、pycodestyle（79文字）、compileall、単体試験の成功。変更の独立レビューでBLOCKER・MAJORとも0件。 |
-| `security-minimum` | 今回の必須経路で実際に使ったOCIイメージを記録し、公式配布元、使用した版と内容の識別子、対象ごとのCRITICAL 0件を確認。検査できなかったものを0件に数えない。 |
+| `security-minimum` | 今回の必須経路で実際に使ったOCIイメージを記録し、公式配布元、使用した版と内容の識別子、未承認のCRITICAL 0件を確認。実検出数と承認例外数は別記し、検査できなかったものを0件に数えない。 |
 | `cdc-e2e` | PostgreSQL制御DBの静的検査・初期化、Consumerによる実接続・checkpoint記録を確認。合成SQL ServerからKafka、Raw／Bronze Iceberg、Trino Current Stateまで実際に通し、以下の振る舞いと後片付けを確認。 |
 
 公式の安定版に固定できるイメージは、省略しない版とdigestで固定します。digestを
@@ -211,6 +211,15 @@ PRのcheckoutはGitHubの合成マージrefであり、headと同一とは限り
    復元は元DBを上書きせず運用手順と照合します。
 
 ## 完了報告と未確認事項
+
+例外は **PR #90 の GitHub Hosted 上の隔離された合成データ PoC** に限る。
+固定された公式 PostgreSQL 18.7 / Alpine 3.24 の amd64 イメージで、
+`usr/local/bin/gosu` の Go 標準ライブラリ `v1.24.6` から検出された
+`CVE-2025-68121` の重大検出が正確に1件の場合だけ、承認例外として
+扱う。実検出1件を0件とは表示しない。例外の期限は **2026-12-30
+15:02 JST**。CISAの公式KEVに掲載された場合や、一覧を確認できない
+場合は停止する。固定イメージの変更時に例外は引き継がない。
+mainへのpush、他のPR、診断モード、社内・本番環境および他の検査は対象外。
 
 完了報告では最終SHA、Hosted必須3段階の結果、実際に使ったOCIの識別子とCRITICAL
 0件を確認した対象、実CDCとPostgreSQLの基本結果、会社VMへ移した項目、追加試験の
