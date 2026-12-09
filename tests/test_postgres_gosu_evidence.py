@@ -2,9 +2,11 @@
 
 import copy
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from tests.integration.sqlserver.postgres_gosu_evidence import (
+    VerifiedPostgresArchive,
     require_postgres_gosu_report,
 )
 
@@ -13,12 +15,22 @@ class PostgresGosuEvidenceTest(unittest.TestCase):
     """Check exact toolchain evidence and rejected scan/identity gaps."""
 
     def setUp(self):
-        self.ident = "sha256:" + "1" * 64
+        self.image = VerifiedPostgresArchive(
+            manifest="sha256:" + "1" * 64,
+            config="sha256:" + "2" * 64,
+            diff_ids=("sha256:" + "3" * 64, "sha256:" + "4" * 64),
+        )
+        diffs = list(self.image.diff_ids)
         self.raw = {
             "Metadata": {
-                "ImageID": self.ident,
+                "ImageID": self.image.config,
+                "DiffIDs": list(diffs),
                 "OS": {"Family": "alpine"},
-                "ImageConfig": {"os": "linux", "architecture": "amd64"},
+                "ImageConfig": {
+                    "os": "linux",
+                    "architecture": "amd64",
+                    "rootfs": {"type": "layers", "diff_ids": list(diffs)},
+                },
             },
             "Results": [
                 {
@@ -34,6 +46,41 @@ class PostgresGosuEvidenceTest(unittest.TestCase):
                 },
             ],
         }
+
+    def validate(self, raw, *, image=None, launched_manifest=None):
+        image = image or self.image
+        image_id = launched_manifest or self.image.manifest
+        require_postgres_gosu_report(raw, image, image_id)
+
+    def test_runtime_binds_distinct_manifest_and_config(self):
+        with self.assertRaisesRegex(ValueError, "PG_GOSU_RUNTIME_DIGEST"):
+            self.validate(self.raw, launched_manifest=self.image.config)
+        swapped = replace(
+            self.image,
+            manifest=self.image.config,
+            config=self.image.manifest,
+        )
+        with self.assertRaisesRegex(ValueError, "IMAGE_ID_CHANGED"):
+            self.validate(
+                self.raw, image=swapped, launched_manifest=swapped.manifest
+            )
+        collapsed = replace(self.image, config=self.image.manifest)
+        with self.assertRaisesRegex(ValueError, "PG_GOSU_RUNTIME_DIGEST"):
+            self.validate(self.raw, image=collapsed)
+
+    def test_scan_and_config_both_bind_ordered_diff_ids(self):
+        for field in ("DiffIDs", "Config"):
+            with self.subTest(field=field):
+                raw = copy.deepcopy(self.raw)
+                if field == "DiffIDs":
+                    raw["Metadata"]["DiffIDs"].reverse()
+                else:
+                    rootfs = raw["Metadata"]["ImageConfig"]["rootfs"]
+                    rootfs["diff_ids"].reverse()
+                with self.assertRaisesRegex(
+                    ValueError, "PG_GOSU_SCAN_ROOTFS_MISMATCH"
+                ):
+                    self.validate(raw)
 
     def test_recipe_pins_source_inputs_and_preserves_base_config(self):
         project = Path(__file__).resolve().parents[1]
@@ -85,7 +132,7 @@ class PostgresGosuEvidenceTest(unittest.TestCase):
         )
 
     def test_exact_gosu_target_and_patched_go(self):
-        require_postgres_gosu_report(self.raw, self.ident)
+        self.validate(self.raw)
 
     def test_missing_wrong_and_duplicate_gosu(self):
         for operation in ("target", "version", "duplicate"):
@@ -99,14 +146,16 @@ class PostgresGosuEvidenceTest(unittest.TestCase):
                 else:
                     raw["Results"].append(copy.deepcopy(gosu))
                 with self.assertRaisesRegex(ValueError, "^PG_GOSU_"):
-                    require_postgres_gosu_report(raw, self.ident)
+                    self.validate(raw)
 
     def test_reports_for_other_images_and_uncovered_os_are_denied(self):
+        self.raw["Metadata"]["ImageID"] = self.image.manifest
         with self.assertRaisesRegex(ValueError, "IMAGE_ID_CHANGED"):
-            require_postgres_gosu_report(self.raw, "sha256:" + "2" * 64)
+            self.validate(self.raw)
+        self.raw["Metadata"]["ImageID"] = self.image.config
         self.raw["Results"][0]["Packages"] = []
         with self.assertRaisesRegex(ValueError, "SCAN_COVERAGE"):
-            require_postgres_gosu_report(self.raw, self.ident)
+            self.validate(self.raw)
 
     def test_no_critical_exception_even_for_the_old_gosu_cve(self):
         self.raw["Results"][1]["Vulnerabilities"] = [
@@ -117,4 +166,4 @@ class PostgresGosuEvidenceTest(unittest.TestCase):
             },
         ]
         with self.assertRaisesRegex(ValueError, "TRIVY_CRITICAL"):
-            require_postgres_gosu_report(self.raw, self.ident)
+            self.validate(self.raw)

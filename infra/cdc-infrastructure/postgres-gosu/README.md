@@ -27,7 +27,10 @@
    gosuだけを追加していることを検査する。2回の同条件ビルドの
    バイナリハッシュとOCI差分を照合し、証拠のない再現性は主張しない。
 2. 生成した実イメージを同じランナーで既存の固定Trivy・最新DBで検査。
-   manifest IDと実行コンテナIDの一致、Alpine OSパッケージ一覧、
+   検証済みmanifestと実際に起動したイメージmanifestの一致、
+   Trivyの `Metadata.ImageID` と検証済みconfig digest（manifestとは別）の
+   一致、および順序付きRootFS DiffIDの一致を必須とする。
+   Alpine OSパッケージ一覧と、
    `usr/local/bin/gosu` の Go 標準ライブラリ `v1.27.4` を必須とし、
    CRITICALは修正版の有無を問わず0件。新しい例外は禁止。
    `postgres_gosu_evidence.require_postgres_gosu_report` は同一IDを確認した
