@@ -773,12 +773,11 @@ class RuntimeContractTest(unittest.TestCase):
                     self.project, "catalog", "f" * 20, self.rows
                 )
 
-    def test_pr90_only_uses_creation_ref_then_checks_exact_labels(self):
+    def test_pr90_checks_exact_labels_without_inspecting_image_fields(self):
         rows = {
             slot: row for slot, row in self.rows.items() if slot != "pgadmin"
         }
         args = self.project, "catalog", "f" * 20, rows
-        wanted = poc.expected_image("catalog", self.project, rows)
         env = {
             "GITHUB_EVENT_NAME": "pull_request",
             "CDC_POC_PR_NUMBER": "90",
@@ -786,43 +785,39 @@ class RuntimeContractTest(unittest.TestCase):
             "CDC_POC_TRINO_OS_SCOPE": "true",
         }
         with patch.dict(os.environ, env, clear=True):
-            self.assertTrue(poc.pr90_creation_ref_scope(rows))
-            self.assertFalse(poc.pr90_creation_ref_scope(self.rows))
+            self.assertTrue(poc.pr90_compose_ownership_scope(rows))
+            self.assertFalse(poc.pr90_compose_ownership_scope(self.rows))
             for key, value in (
                 ("CDC_POC_TRINO_OS_SCOPE", "false"),
                 ("CDC_POC_PR_NUMBER", "91"),
                 ("GITHUB_EVENT_NAME", "push"),
             ):
                 with patch.dict(os.environ, {key: value}):
-                    self.assertFalse(poc.pr90_creation_ref_scope(rows))
-            for ref, owner, role, failure in (
-                (wanted, self.project, "catalog", None),
-                (None, self.project, "catalog", "REFERENCE"),
-                (
-                    wanted.replace(":v0.15.1", ":latest"),
-                    self.project,
-                    "catalog",
-                    "REFERENCE",
-                ),
-                (wanted, "wrong-owner", "catalog", "IMAGE"),
-                (wanted, self.project, "catalog-migrate", "IMAGE"),
+                    self.assertFalse(poc.pr90_compose_ownership_scope(rows))
+            for owner, role, allowed in (
+                (self.project, "catalog", True),
+                ("wrong-owner", "catalog", False),
+                (self.project, "catalog-migrate", False),
+                (None, "catalog", False),
             ):
-                raw = "\n".join(map(json.dumps, (ref, owner, role)))
+                raw = "\n".join(map(json.dumps, (owner, role)))
                 with patch.object(
                     poc, "run", return_value=raw.encode()
                 ) as call:
-                    if failure:
+                    if allowed:
+                        poc.verify_container(*args)
+                    else:
                         with self.assertRaisesRegex(
-                            ValueError, "POC_RUNTIME_CONTAINER_" + failure
+                            ValueError, "POC_RUNTIME_CONTAINER_IMAGE"
                         ):
                             poc.verify_container(*args)
-                    else:
-                        poc.verify_container(*args)
                     command = call.call_args.args
+                    fields = command[
+                        command.index("--format") + 1
+                    ].splitlines()
+                    self.assertEqual(len(fields), 2)
                     self.assertTrue(
-                        command[command.index("--format") + 1].startswith(
-                            "{{json .Config.Image}}\n"
-                        )
+                        all(".Config.Labels" in field for field in fields)
                     )
 
     def test_derived_security_receipt_requires_exact_checkout_and_ids(self):

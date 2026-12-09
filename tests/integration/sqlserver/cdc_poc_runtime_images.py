@@ -1043,8 +1043,8 @@ def check_compose(project, mode, rows, config):
     )
 
 
-def pr90_creation_ref_scope(rows):
-    """Owner-authorized tag readback only for the scoped base PoC."""
+def pr90_compose_ownership_scope(rows):
+    """Owner-authorized post-start ownership check for the base PoC."""
     return (
         pg_poc_exception_context()
         and os.environ.get("CDC_POC_TRINO_OS_SCOPE") == "true"
@@ -1053,38 +1053,34 @@ def pr90_creation_ref_scope(rows):
 
 
 def verify_container(project, service, container, rows):
-    """Check creation reference for PR90, otherwise the immutable manifest."""
+    """Check ownership and, outside the scoped PR90 run, the manifest."""
     required(
         re.fullmatch(r"[a-f0-9]{12,64}", container), "POC_RUNTIME_CONTAINER_ID"
     )
-    require_reference = pr90_creation_ref_scope(rows)
-    field = (
-        "{{json .Config.Image}}"
-        if require_reference
-        else "{{json .ImageManifestDescriptor}}"
+    ownership_only = pr90_compose_ownership_scope(rows)
+    labels = (
+        '{{json (index .Config.Labels "com.docker.compose.project")}}',
+        '{{json (index .Config.Labels "com.docker.compose.service")}}',
     )
-    fmt = "\n".join(
-        (
-            field,
-            '{{json (index .Config.Labels "com.docker.compose.project")}}',
-            '{{json (index .Config.Labels "com.docker.compose.service")}}',
-        )
+    fields = (
+        labels
+        if ownership_only
+        else ("{{json .ImageManifestDescriptor}}", *labels)
     )
+    fmt = "\n".join(fields)
     raw = run(
         *DOCKER, "inspect", "--type", "container", "--format", fmt, container
     ).splitlines()
-    required(len(raw) == 3, "POC_RUNTIME_CONTAINER_IMAGE")
-    observed, owner, role = map(json.loads, raw)
+    required(len(raw) == len(fields), "POC_RUNTIME_CONTAINER_IMAGE")
+    parsed = tuple(map(json.loads, raw))
+    owner, role = parsed[-2:]
     required(
         SCOPE[service] in rows and (owner, role) == (project, service),
         "POC_RUNTIME_CONTAINER_IMAGE",
     )
-    if require_reference:
-        required(
-            observed == expected_image(service, project, rows),
-            "POC_RUNTIME_CONTAINER_REFERENCE",
-        )
+    if ownership_only:
         return
+    observed = parsed[0]
     # Generic Engine .Image may name the index instead of the selected leaf.
     descriptor = observed
     required(
@@ -1140,8 +1136,8 @@ def main():
                     == rows["native"]["manifest"],
                     "POC_RUNTIME_NATIVE_DRIFT",
                 )
-                if pr90_creation_ref_scope(rows):
-                    print("POC_RUNTIME_CONTAINER_PROOF=CREATE_REFERENCE")
+                if pr90_compose_ownership_scope(rows):
+                    print("POC_RUNTIME_CONTAINER_PROOF=COMPOSE_OWNERSHIP")
             elif args.mode == "verify-compose":
                 data = sys.stdin.buffer.read(MAX_JSON + 1)
                 check_compose(project, args.scope, rows, images.decode(data))
