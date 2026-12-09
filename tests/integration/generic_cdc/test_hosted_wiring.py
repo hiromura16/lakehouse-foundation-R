@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -184,6 +185,57 @@ class HostedWiringTest(unittest.TestCase):
             runner.index("-d --wait --wait-timeout 120 catalog-db", scope),
         )
         self.assertNotIn("run.sh --diagnostics", WORKFLOW.read_text())
+
+    def test_default_path_cannot_enter_backup_or_restore_diagnostics(self):
+        runner = (ROOT / "tests/integration/generic_cdc/run.sh").read_text()
+        definition = runner.index("run_restore_diagnostics() {")
+        boundary = runner.index(
+            "if ((diagnostics_requested)); then\n    run_restore_diagnostics",
+            definition,
+        )
+        pgadmin = runner.index(
+            'if ((diagnostics_requested)); then\n    phase="pgadmin-prepare"',
+            boundary,
+        )
+        dispatch = runner[boundary:pgadmin]
+        for call in (
+            "restore_tool backup",
+            "restore_tool restore",
+            "restore_tool handoff",
+            "reconcile-restored",
+        ):
+            self.assertIn(call, runner[definition:boundary])
+            self.assertNotIn(call, runner[:definition] + runner[boundary:])
+        script = (
+            "set -e; diagnostics_requested=$1; "
+            "run_restore_diagnostics() { echo RESTORE_INVOKED; return 19; }\n"
+            + dispatch
+        )
+        default = subprocess.run(
+            ["bash", "-c", script, "test", "0"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(
+            default.stdout.strip(),
+            "GENERIC_CDC_POSTGRES_BACKUP_RESTORE=NOT_RUN_ONSITE_REQUIRED",
+        )
+        explicit = subprocess.run(
+            ["bash", "-c", script, "test", "1"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(explicit.returncode, 19)
+        self.assertEqual(explicit.stdout.strip(), "RESTORE_INVOKED")
+        stop = runner.index("phase=isolated-offset-reset-stop-consumer")
+        reset = runner.index("phase=isolated-offset-reset-baseline")
+        self.assertIn('"${compose[@]}" stop native-cdc', runner[stop:reset])
+        self.assertNotIn("backup_offset", runner[stop:])
+        self.assertIn(
+            "expect_blocked KAFKA_CHECKPOINT_DIVERGED meters", runner[reset:]
+        )
 
     def test_initial_snapshot_and_live_checkpoint_precede_streaming(self):
         runner = (ROOT / "tests/integration/generic_cdc/run.sh").read_text()

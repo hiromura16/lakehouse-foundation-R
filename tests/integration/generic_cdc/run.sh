@@ -627,24 +627,28 @@ run_pinned base native-cdc 120 --entrypoint python -- - "$prefix" < "$suite/repl
 test "$(control_read 0 initial)" = "$replay_offset"
 "${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/replay-restart.log" 2>&1
 verify_running_roles base native-cdc
-phase=postgres-logical-restore
 pg() {
     "${compose[@]}" exec -T catalog-db psql -X -qAt -v ON_ERROR_STOP=1         --username lakekeeper --dbname "$1" "${@:2}"
 }
-# 先に実制御DBを論理保存し、その後に実CDCを1件進める。
-backup_offset=$(control_read 0 initial)
-[[ "$backup_offset" =~ ^[0-9]+$ ]]
-restore_tool() {
-    run_pinned base native-cdc 150 -v "$stage:/run/generic-cdc-bootstrap" --entrypoint python -- - "$1" --fixture-prefix "$prefix" < "$suite/control_backup_probe.py"
-}
-restore_tool backup
-test -s "$stage/control-backup.bin" && test -s "$stage/control-receipt.json"
-# 受入専用に、アーカイブのバイト列から別のハッシュ照合値を用意する。
-sha256sum -- "$stage/control-backup.bin" | cut -d ' ' -f 1 > "$stage/control-authorized-archive.sha256"
-"${compose[@]}" stop native-cdc >/dev/null
-# Docker bindが参照するinodeはそのままに、合成HBAの規則順だけを更新する。
-chmod 0600 "$stage/pg-hba.conf"
-PYTHONPATH="$root" python3 - <<'PY_HBA' > "$stage/pg-hba.conf"
+
+# 診断用の復元操作は既定のHostedスモークから分離する。
+run_restore_diagnostics() {
+    local backup_offset restore_result restored_native_status actual
+    phase=postgres-logical-restore
+    # 先に実制御DBを論理保存し、その後に実CDCを1件進める。
+    backup_offset=$(control_read 0 initial)
+    [[ "$backup_offset" =~ ^[0-9]+$ ]]
+    restore_tool() {
+        run_pinned base native-cdc 150 -v "$stage:/run/generic-cdc-bootstrap" --entrypoint python -- - "$1" --fixture-prefix "$prefix" < "$suite/control_backup_probe.py"
+    }
+    restore_tool backup
+    test -s "$stage/control-backup.bin" && test -s "$stage/control-receipt.json"
+    # 受入専用に、アーカイブのバイト列から別のハッシュ照合値を用意する。
+    sha256sum -- "$stage/control-backup.bin" | cut -d ' ' -f 1 > "$stage/control-authorized-archive.sha256"
+    "${compose[@]}" stop native-cdc >/dev/null
+    # Docker bindが参照するinodeはそのままに、合成HBAの規則順だけを更新する。
+    chmod 0600 "$stage/pg-hba.conf"
+    PYTHONPATH="$root" python3 - <<'PY_HBA' > "$stage/pg-hba.conf"
 from infra.cdc_control.admin import render_hba
 from infra.cdc_control.config import ControlNames
 print(render_hba(ControlNames(
@@ -657,76 +661,83 @@ print(render_hba(ControlNames()))
 print("local all all trust")
 print("host all all all scram-sha-256")
 PY_HBA
-chmod 0444 "$stage/pg-hba.conf"
-pg postgres -c 'SELECT pg_reload_conf()' | grep -qx t
-restore_tool restore
-observe_restore() {
-    run_pinned base native-cdc 150 \
-        -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python -- \
-        - "$prefix" "$1" < "$suite/restore_observer.py"
-}
-restore_readonly() {
-    local expectation="$1" before after observed rc=0
-    before=$(observe_restore "$expectation")
-    CDC_SETTINGS_FILE="$stage/restore-reader-settings.json" \
-        CDC_CONTROL_PASSWORD_FILE="$stage/restore-reader.password" \
-        run_pinned base native-cdc 140 -v "$stage/restore-completed.json:/run/cdc/restore-completed.json:ro" -- python -m native.cdc reconcile-restored \
-            > "$stage/restore-readonly.log" 2>&1 || rc=$?
-    after=$(observe_restore "$expectation")
-    if [[ "$before" != "$after" ]]; then
-        printf 'GENERIC_CDC_RESTORE_READONLY_CHANGED_EVIDENCE\n' >&2
-        return 1
-    fi
-    case "$expectation" in
-        matches)
-            [[ "$rc" -eq 0 ]]
-            grep -qx '{"event": "cdc.restore_reconciled", "partitions": 5}' \
-                "$stage/restore-readonly.log"
-            ;;
-        stale)
-            [[ "$rc" -eq 1 ]]
-            observed=$(PYTHONPATH="$root" python3 "$suite/initial_status.py" \
-                native < "$stage/restore-readonly.log")
-            grep -qx 'GENERIC_CDC_NATIVE_STATUS runtime-stopped code=KAFKA_CHECKPOINT_DIVERGED' \
-                <<< "$observed"
-            ;;
-        *) return 1 ;;
-    esac
-    printf 'GENERIC_CDC_RESTORE_READONLY_PASS=%s\n' "$expectation"
-}
-phase="postgres-readonly-restore-matches"
-restore_readonly matches
-phase="postgres-advance-original"
-"${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/after-restore-start.log" 2>&1
-verify_running_roles base native-cdc
-sql <<'SQL' >/dev/null 2>&1
+    chmod 0444 "$stage/pg-hba.conf"
+    pg postgres -c 'SELECT pg_reload_conf()' | grep -qx t
+    restore_tool restore
+    observe_restore() {
+        run_pinned base native-cdc 150 \
+            -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python -- \
+            - "$prefix" "$1" < "$suite/restore_observer.py"
+    }
+    restore_readonly() {
+        local expectation="$1" before after observed rc=0
+        before=$(observe_restore "$expectation")
+        CDC_SETTINGS_FILE="$stage/restore-reader-settings.json" \
+            CDC_CONTROL_PASSWORD_FILE="$stage/restore-reader.password" \
+            run_pinned base native-cdc 140 -v "$stage/restore-completed.json:/run/cdc/restore-completed.json:ro" -- python -m native.cdc reconcile-restored \
+                > "$stage/restore-readonly.log" 2>&1 || rc=$?
+        after=$(observe_restore "$expectation")
+        if [[ "$before" != "$after" ]]; then
+            printf 'GENERIC_CDC_RESTORE_READONLY_CHANGED_EVIDENCE\n' >&2
+            return 1
+        fi
+        case "$expectation" in
+            matches)
+                [[ "$rc" -eq 0 ]]
+                grep -qx '{"event": "cdc.restore_reconciled", "partitions": 5}' \
+                    "$stage/restore-readonly.log"
+                ;;
+            stale)
+                [[ "$rc" -eq 1 ]]
+                observed=$(PYTHONPATH="$root" python3 "$suite/initial_status.py" \
+                    native < "$stage/restore-readonly.log")
+                grep -qx 'GENERIC_CDC_NATIVE_STATUS runtime-stopped code=KAFKA_CHECKPOINT_DIVERGED' \
+                    <<< "$observed"
+                ;;
+            *) return 1 ;;
+        esac
+        printf 'GENERIC_CDC_RESTORE_READONLY_PASS=%s\n' "$expectation"
+    }
+    phase="postgres-readonly-restore-matches"
+    restore_readonly matches
+    phase="postgres-advance-original"
+    "${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/after-restore-start.log" 2>&1
+    verify_running_roles base native-cdc
+    sql <<'SQL' >/dev/null 2>&1
 USE [cdc_generic_fixture];
 INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
 VALUES (196,N'After control dump',2.625);
 GO
 SQL
-control_read "$backup_offset" restored
-"${compose[@]}" stop native-cdc >/dev/null
-phase="postgres-readonly-restore-stale"
-restore_readonly stale
-phase="postgres-synthetic-restart-handoff"
-restore_tool handoff
-phase=postgres-outdated-reconciliation
-restore_result=0
-CDC_SETTINGS_FILE="$stage/restore-settings.json" CDC_CONTROL_PASSWORD_FILE="$stage/restore-app.password"     run_pinned base native-cdc 140 --     > "$stage/restore-reconcile.log" 2>&1 || restore_result=$?
-restored_native_status=$(PYTHONPATH="$root" python3 "$suite/initial_status.py"     native < "$stage/restore-reconcile.log")
-printf '%s\n' "$restored_native_status"
-[[ "$restore_result" -eq 1 ]]
-grep -qx 'GENERIC_CDC_NATIVE_STATUS runtime-stopped code=KAFKA_CHECKPOINT_DIVERGED'     <<< "$restored_native_status"
-actual=$(pg foundation_r_cdc_control_restore_check -c "
-  SELECT b.reason_code
-  FROM cdc_control.cdc_source_blocks b
-  JOIN cdc_control.cdc_sources s USING (source_id)
-  WHERE b.resolved_at IS NULL AND s.source_table = 'meters'")
-[[ "$actual" == KAFKA_CHECKPOINT_DIVERGED ]]
-# 本来の制御DBでは直近の確定点が維持される。
-control_read "$backup_offset" restored
-echo 'GENERIC_CDC_POSTGRES_RESTORE_STALE_BLOCK_PASS'
+    control_read "$backup_offset" restored
+    "${compose[@]}" stop native-cdc >/dev/null
+    phase="postgres-readonly-restore-stale"
+    restore_readonly stale
+    phase="postgres-synthetic-restart-handoff"
+    restore_tool handoff
+    phase=postgres-outdated-reconciliation
+    restore_result=0
+    CDC_SETTINGS_FILE="$stage/restore-settings.json" CDC_CONTROL_PASSWORD_FILE="$stage/restore-app.password"     run_pinned base native-cdc 140 --     > "$stage/restore-reconcile.log" 2>&1 || restore_result=$?
+    restored_native_status=$(PYTHONPATH="$root" python3 "$suite/initial_status.py"     native < "$stage/restore-reconcile.log")
+    printf '%s\n' "$restored_native_status"
+    [[ "$restore_result" -eq 1 ]]
+    grep -qx 'GENERIC_CDC_NATIVE_STATUS runtime-stopped code=KAFKA_CHECKPOINT_DIVERGED'     <<< "$restored_native_status"
+    actual=$(pg foundation_r_cdc_control_restore_check -c "
+      SELECT b.reason_code
+      FROM cdc_control.cdc_source_blocks b
+      JOIN cdc_control.cdc_sources s USING (source_id)
+      WHERE b.resolved_at IS NULL AND s.source_table = 'meters'")
+    [[ "$actual" == KAFKA_CHECKPOINT_DIVERGED ]]
+    # 本来の制御DBでは直近の確定点が維持される。
+    control_read "$backup_offset" restored
+    echo 'GENERIC_CDC_POSTGRES_RESTORE_STALE_BLOCK_PASS'
+}
+
+if ((diagnostics_requested)); then
+    run_restore_diagnostics
+else
+    echo 'GENERIC_CDC_POSTGRES_BACKUP_RESTORE=NOT_RUN_ONSITE_REQUIRED'
+fi
 if ((diagnostics_requested)); then
     phase="pgadmin-prepare"
     mapfile -t network_ids < <(docker --context default network ls -q)
@@ -868,10 +879,12 @@ GO
 SQL
     control_read "$offset" restored
     echo 'GENERIC_CDC_PGADMIN_OFF_CDC_PROGRESS_PASS'
-    "${diagnostics[@]}" stop native-cdc >/dev/null
 else
     echo 'GENERIC_CDC_PGADMIN_RUNTIME=NOT_RUN_ONSITE_REQUIRED'
 fi
+# 復元/pgAdminに依存せず、既定経路で合成offsetリセットを準備する。
+phase=isolated-offset-reset-stop-consumer
+"${compose[@]}" stop native-cdc >/dev/null
 # 以降は本ランナーで作った合成groupとtopic以外を指定しない。
 only_table() {
     python3 - "$suite/source-expanded-v2.json" "$1" <<'PY_TABLE' > "$stage/one-table.json"
