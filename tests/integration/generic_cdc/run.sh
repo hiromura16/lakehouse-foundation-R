@@ -487,7 +487,15 @@ SQL
 control_read "$restart_offset" restored meters
 read_while_native_live boundary-rows /dev/null --offset "$restart_offset" --fault restored
 echo 'GENERIC_CDC_CONSUMER_RESTART_PROGRESS_PASS'
-for boundary in raw bronze before after; do
+# 基本PoCはRaw確定後・Bronze書込み前だけを実サービスで故障注入する。
+# 端点ごとに停止／再起動する残り3つは明示診断に残す。
+commit_boundaries=(bronze)
+if ((diagnostics_requested)); then
+    commit_boundaries=(raw bronze before after)
+else
+    echo 'GENERIC_CDC_EXTENDED_COMMIT_BOUNDARIES=NOT_RUN_ONSITE_REQUIRED'
+fi
+for boundary in "${commit_boundaries[@]}"; do
     phase="commit-$boundary"
     # SQLの新規配送だけを対象とし、従来のKafka位置には触れない。
     "${compose[@]}" stop native-cdc >/dev/null
@@ -523,6 +531,7 @@ SQL
     boundary_rows "$offset" restored
     iceberg_identity |
         python3 "$suite/iceberg_identity.py" compare "$failed_iceberg" "recover-$boundary"
+    printf 'GENERIC_CDC_COMMIT_BOUNDARY_PASS=%s\n' "$boundary"
 done
 run_dependency_outage_diagnostics() {
     check_outage_before() {

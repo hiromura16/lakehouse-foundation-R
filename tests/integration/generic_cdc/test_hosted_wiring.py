@@ -288,7 +288,51 @@ class HostedWiringTest(unittest.TestCase):
                 self.assertEqual(explicit.returncode, 23)
                 self.assertEqual(explicit.stdout.strip(), "DIAGNOSTIC_INVOKED")
         self.assertIn("GENERIC_CDC_CONSUMER_RESTART_PROGRESS_PASS", runner)
-        self.assertIn("for boundary in raw bronze before after", runner)
+        self.assertIn('for boundary in "${commit_boundaries[@]}"; do', runner)
+
+    def test_only_bronze_live_commit_fault_required_by_default(self):
+        runner = (ROOT / "tests/integration/generic_cdc/run.sh").read_text()
+        select = runner.index("commit_boundaries=(bronze)")
+        loop = runner.index(
+            'for boundary in "${commit_boundaries[@]}"; do', select
+        )
+        dispatch = runner[select:loop]
+        script = (
+            "set -e; diagnostics_requested=$1;\n"
+            + dispatch
+            + 'printf "%s\\n" "${commit_boundaries[@]}"\n'
+        )
+        for mode, expected in (
+            (
+                "0",
+                [
+                    "GENERIC_CDC_EXTENDED_COMMIT_BOUNDARIES="
+                    "NOT_RUN_ONSITE_REQUIRED",
+                    "bronze",
+                ],
+            ),
+            ("1", ["raw", "bronze", "before", "after"]),
+        ):
+            with self.subTest(mode=mode):
+                result = subprocess.run(
+                    ["bash", "-c", script, "test", mode],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.stdout.splitlines(), expected)
+        finish = runner.index("run_dependency_outage_diagnostics() {", loop)
+        fault = runner[loop:finish]
+        assertions = (
+            'control_read "$offset" new',
+            'control_read "$offset" "$boundary"',
+            'boundary_rows "$offset" "$boundary"',
+            'control_read "$offset" restored',
+            'boundary_rows "$offset" restored',
+            "GENERIC_CDC_COMMIT_BOUNDARY_PASS=%s",
+        )
+        positions = [fault.index(assertion) for assertion in assertions]
+        self.assertEqual(positions, sorted(set(positions)))
 
     def test_initial_snapshot_and_live_checkpoint_precede_streaming(self):
         runner = (ROOT / "tests/integration/generic_cdc/run.sh").read_text()
