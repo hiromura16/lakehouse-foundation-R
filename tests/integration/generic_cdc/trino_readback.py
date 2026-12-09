@@ -200,7 +200,20 @@ def assert_unique_event_ids(trino: Trino, namespace: str) -> None:
 def assert_snapshot(
     trino: Trino, prefix: str, namespace: str, deadline: float
 ) -> None:
-    """3形状のスナップショットをBronzeで照合する。"""
+    """書込み前にKafka由来の初期5件をRawとBronzeで照合する。"""
+    wait_for(
+        trino,
+        "SELECT kafka_topic, kafka_partition, kafka_offset "
+        f"FROM lake.{namespace}_raw_cdc.delivery_history "
+        "ORDER BY kafka_topic, kafka_partition, kafka_offset",
+        [
+            [f"{prefix}.cdc_generic_fixture.fresh.{table}", 0, offset]
+            for table, count in (("alerts", 1), ("channels", 2), ("meters", 2))
+            for offset in range(count)
+        ],
+        deadline,
+        "Raw初回スナップショット5件のKafka座標",
+    )
     wait_for(
         trino,
         "SELECT source_table, count(*), count(primary_key_json) "
@@ -218,6 +231,25 @@ def assert_snapshot(
         ),
         [[True]],
         "BronzeイベントIDの一意性",
+    )
+    require(
+        trino.query(
+            "SELECT source_table, "
+            "json_extract_scalar(after_json, '$.meter_id'), "
+            "json_extract_scalar(after_json, '$.channel_id'), "
+            "json_extract_scalar(after_json, '$.label') "
+            f"FROM lake.{namespace}_bronze_cdc.change_events "
+            "WHERE source_database='cdc_generic_fixture' AND operation='r' "
+            "ORDER BY source_table, 2, 3"
+        ),
+        [
+            ["alerts", None, None, "初期警報"],
+            ["channels", "101", "1", "CH1"],
+            ["channels", "101", "2", "CH2"],
+            ["meters", "101", None, "初回"],
+            ["meters", "102", None, "後で削除"],
+        ],
+        "初期5件の行識別子と値",
     )
     meter = Source(
         prefix, "cdc_generic_fixture", "fresh", "meters", ("meter_id",), True

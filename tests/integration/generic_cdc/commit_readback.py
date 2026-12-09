@@ -7,9 +7,6 @@ import sys
 import time
 from pathlib import Path
 
-import psycopg
-from confluent_kafka import Consumer, TopicPartition
-
 from infra.cdc_control.config import ControlNames
 
 _FIXTURE = Path("/run/generic-cdc-bootstrap")
@@ -17,9 +14,12 @@ _FIXTURE = Path("/run/generic-cdc-bootstrap")
 
 def observe(prefix: str, offset: int, table: str) -> list[object]:
     """既存実行groupを購読せず、Topic末尾と確定点を別々に読む。"""
+    import psycopg
+    from confluent_kafka import Consumer, TopicPartition
+
     if re.fullmatch(r"foundation-r-cdc-e2e-[0-9]+-[0-9]+", prefix) is None:
         raise ValueError("FIXTURE_COMMIT_OBSERVE_SCOPE")
-    if table not in {"segments", "meters", "channels", "計測点"}:
+    if table not in {"alerts", "segments", "meters", "channels", "計測点"}:
         raise ValueError("FIXTURE_TABLE_INVALID")
     route = "stage_area.___" if table == "計測点" else f"fresh.{table}"
     topic = f"{prefix}.cdc_generic_fixture.{route}"
@@ -63,10 +63,37 @@ def observe(prefix: str, offset: int, table: str) -> list[object]:
     return [low, high, committed.offset, *pg[0]]
 
 
+def verify_initial_snapshot(prefix: str) -> None:
+    """初回5件の確定点を、後続DMLを投入する前に全表で確認する。"""
+    pending = {"alerts": 1, "channels": 2, "meters": 2}
+    deadline = time.monotonic() + 100
+    while pending and time.monotonic() < deadline:
+        for table, count in tuple(pending.items()):
+            try:
+                state = observe(prefix, count - 1, table)
+            except ValueError as error:
+                if str(error) not in {
+                    "FIXTURE_ORIGINAL_KAFKA_POSITION_UNVERIFIED",
+                    "FIXTURE_CHECKPOINT_MISSING",
+                }:
+                    raise
+                continue
+            if state == [0, count, count, count - 1, "kafka_committed"]:
+                del pending[table]
+        if pending:
+            time.sleep(2)
+    if pending:
+        raise ValueError("FIXTURE_INITIAL_CHECKPOINTS_UNVERIFIED")
+    print("GENERIC_CDC_INITIAL_CHECKPOINTS_VERIFIED")
+
+
 def main(
     prefix: str, offset: int, expected: str, table: str = "meters"
 ) -> None:
     """待機条件が成立せず失敗した場合は成功を表示しない。"""
+    if expected == "snapshot":
+        verify_initial_snapshot(prefix)
+        return
     if expected == "initial":
         low, high, kafka, postgres, _ = observe(prefix, 0, table)
         if low != 0 or not high == kafka == postgres + 1:
@@ -119,6 +146,8 @@ def main(
 
 
 if __name__ == "__main__":
+    import psycopg
+
     try:
         main(sys.argv[1], int(sys.argv[2]), sys.argv[3], *sys.argv[4:])
     except (ValueError, KeyError, IndexError, psycopg.Error):

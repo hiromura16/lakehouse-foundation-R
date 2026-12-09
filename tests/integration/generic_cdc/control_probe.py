@@ -118,7 +118,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.stage == "bootstrap":
         prepare()
-    verify_roles()
+    else:
+        verify_roles()
     print(f"GENERIC_CDC_CONTROL_PASS={args.stage}")
     return 0
 

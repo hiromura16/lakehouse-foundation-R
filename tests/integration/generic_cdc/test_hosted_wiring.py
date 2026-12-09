@@ -30,7 +30,6 @@ class HostedWiringTest(unittest.TestCase):
             "native/Dockerfile",
             "compose.yaml",
             "deploy/sources/compose.cdc.yaml",
-            "deploy/operations/compose.cdc-control-pgadmin.yaml",
             "native/edge/**",
         ):
             self.assertIn(f"\n      - {dependency}\n", text)
@@ -96,7 +95,6 @@ class HostedWiringTest(unittest.TestCase):
         runner = (suite / "run.sh").read_text()
         compose = (suite / "compose.pgadmin.generic-cdc-e2e.yaml").read_text()
         self.assertIn("scripts/cdc_pgadmin_loopback.py", runner)
-        self.assertIn("scripts/cdc_pgadmin_loopback.py", WORKFLOW.read_text())
         self.assertIn('--tls-cert "$CDC_PGADMIN_TLS_CERT" --port 0', runner)
         self.assertIn('--cacert "$CDC_PGADMIN_TLS_CERT"', runner)
         self.assertNotIn("port cdc-control-pgadmin", runner)
@@ -157,6 +155,47 @@ class HostedWiringTest(unittest.TestCase):
             runner.index("GENERIC_CDC_PGADMIN_OFF_CDC_PROGRESS_PASS"),
             after_off,
         )
+
+    def test_detailed_diagnostics_are_not_mandatory_hosted(self):
+        suite = ROOT / "tests/integration/generic_cdc"
+        runner = (suite / "run.sh").read_text()
+        self.assertIn("1:--diagnostics) diagnostics_requested=1", runner)
+        self.assertIn(
+            'if ((diagnostics_requested)); then\n    phase="pgadmin-prepare"',
+            runner,
+        )
+        self.assertIn(
+            "GENERIC_CDC_PGADMIN_RUNTIME=NOT_RUN_ONSITE_REQUIRED",
+            runner,
+        )
+        self.assertIn(
+            "GENERIC_CDC_DETAILED_POSTGRES_DIAGNOSTICS="
+            "NOT_RUN_ONSITE_REQUIRED",
+            runner,
+        )
+        self.assertIn(
+            "if ((diagnostics_requested)); then\n"
+            "    phase=postgres-role-diagnostics",
+            runner,
+        )
+        scope = runner.index("verify_compose_recipe diagnostics")
+        self.assertLess(
+            scope,
+            runner.index("-d --wait --wait-timeout 120 catalog-db", scope),
+        )
+        self.assertNotIn("run.sh --diagnostics", WORKFLOW.read_text())
+
+    def test_initial_snapshot_and_live_checkpoint_precede_streaming(self):
+        runner = (ROOT / "tests/integration/generic_cdc/run.sh").read_text()
+        stages = (
+            "retry_for 240 snapshot_broker",
+            "read_while_native_live snapshot /dev/null",
+            'phase="initial-consumer-checkpoints"',
+            "GENERIC_CDC_INITIAL_SNAPSHOT_VERIFIED",
+            'sql < "$suite/20-stream.sql"',
+        )
+        positions = [runner.index(stage) for stage in stages]
+        self.assertEqual(positions, sorted(set(positions)))
 
     def test_cleanup_requires_absence_not_just_compose_down(self):
         runner = (ROOT / "tests/integration/generic_cdc/run.sh").read_text()
