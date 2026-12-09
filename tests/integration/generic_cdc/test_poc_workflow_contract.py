@@ -35,6 +35,13 @@ class PoCWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("pull_request_target", generic)
         self.assertNotIn("actions/upload-artifact", generic)
         self.assertNotIn("actions/download-artifact", generic)
+        self.assertEqual(generic.count("--poc-runtime-receipt"), 1)
+        self.assertLess(
+            generic.index("--poc-runtime-receipt"),
+            generic.index(
+                "-m tests.integration.sqlserver.cdc_poc_runtime_images"
+            ),
+        )
         self.assertLess(
             generic.index("id: build-oci"),
             generic.index("id: security-minimum"),

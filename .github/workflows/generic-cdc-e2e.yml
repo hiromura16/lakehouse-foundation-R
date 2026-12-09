@@ -111,7 +111,8 @@ jobs:
             "CDC_TRIVY=$tool/trivy"
           )
           # 同じアーカイブのKafka/Connect検査が成功した場合だけ実使用の残りを検査。
-          env -i "${gate_env[@]}" python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate
+          env -i "${gate_env[@]}" python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate \
+            --poc-runtime-receipt
           result="$tool/runtime-summary"
           scan_status=0
           env -i "${gate_env[@]}" python3 -m tests.integration.sqlserver.cdc_poc_runtime_images \
