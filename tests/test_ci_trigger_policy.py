@@ -114,6 +114,29 @@ class TriggerBoundaryTest(unittest.TestCase):
                 events["push"]["paths"], events["pull_request"]["paths"]
             )
 
+    def test_only_canonical_pull_90_deduplicates_public_source(self):
+        """同一の汎用CDC呼出しは継続し、他のPRやmainの検査は維持する。"""
+        source = definition(STATIC)["jobs"]["source"]
+        self.assertEqual(
+            source["if"],
+            "github.event_name != 'pull_request' || "
+            "(github.event.pull_request.head.repo.full_name == "
+            "github.repository && "
+            "(inputs.generic-cdc-poc || github.repository != "
+            "'hiromura16/lakehouse-foundation-R' || "
+            "github.event.pull_request.number != 90 || "
+            "github.event.pull_request.base.ref != 'main' || "
+            "github.event.pull_request.head.ref != "
+            "'codex/generic-cdc-acceptance'))",
+        )
+        generic = definition("generic-cdc-e2e")
+        call = generic["jobs"]["source-quality"]
+        self.assertEqual(call["uses"], "./.github/workflows/validate.yml")
+        self.assertEqual(call["with"], {"generic-cdc-poc": "true"})
+        event = generic["on"]["pull_request"]
+        self.assertIn("main", event["branches"])
+        self.assertIn(".github/workflows/validate.yml", event["paths"])
+
     def test_core_paths_match_real_inputs_not_unrelated_markdown(self):
         """無関係な文書を除外し、配布物・設定・canaryを外さない。"""
         native = definition("native")["on"]["pull_request"]["paths"]

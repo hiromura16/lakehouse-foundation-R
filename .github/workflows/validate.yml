@@ -27,9 +27,14 @@ concurrency:
 
 jobs:
   source:
+    # PR #90は同一コミットからこの検査を再利用する。呼出し元はこの
+    # ファイルの変更を受入トリガーに含むため、この差分で検査は消えない。
     if: >-
       github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      (inputs.generic-cdc-poc || github.repository != 'hiromura16/lakehouse-foundation-R' ||
+      github.event.pull_request.number != 90 || github.event.pull_request.base.ref != 'main' ||
+      github.event.pull_request.head.ref != 'codex/generic-cdc-acceptance'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
