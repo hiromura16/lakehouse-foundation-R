@@ -44,6 +44,74 @@ class PoCWorkflowContractTest(unittest.TestCase):
             generic.index("id: cdc-e2e"),
         )
 
+    def verify_scan_receipt(self, signatures, *, omit=None, status=0):
+        workflow = GENERIC.read_text(encoding="utf-8")
+        gate = workflow.split("          # 公開できる固定列挙", 1)[1]
+        gate = gate.split("\n      - name: cdc-e2e / Edge", 1)[0]
+        body = textwrap.dedent(gate.split("\n", 1)[1])
+        roles = (
+            "POSTGRES",
+            "CATALOG",
+            "STORAGE",
+            "SQLSERVER",
+            "TRINO",
+            "PGADMIN",
+            "NATIVE",
+            "KAFKA",
+            "CONNECT",
+        )
+        rows = [
+            f"POC_RUNTIME_IMAGE_{role}=sha256:{'c' * 64}"
+            for role in roles
+            if role != omit
+        ]
+        rows.append("POC_RUNTIME_CRITICAL=0")
+        rows.append("unexpected synthetic material must never be printed")
+        rows.extend(
+            f"POC_RUNTIME_UPSTREAM_OCI_SIGNATURES={state}"
+            for state in signatures
+        )
+        with tempfile.TemporaryDirectory() as root:
+            report = Path(root) / "report"
+            report.write_text("\n".join(rows) + "\n", encoding="utf-8")
+            return subprocess.run(
+                ["bash", "-c", "set -Eeuo pipefail\n" + body],
+                check=False,
+                capture_output=True,
+                text=True,
+                env={
+                    "PATH": os.defpath,
+                    "scan_status": str(status),
+                    "result": str(report),
+                },
+                timeout=5,
+            )
+
+    def test_mandatory_signature_only_passes_with_complete_unique_proof(self):
+        trusted = self.verify_scan_receipt(["VERIFIED"])
+        self.assertEqual(trusted.returncode, 0, trusted.stderr)
+        self.assertNotIn("unexpected synthetic material", trusted.stdout)
+        for states in (
+            (),
+            ("NOT_VERIFIED",),
+            ("VERIFIED", "VERIFIED"),
+            ("VERIFIED", "NOT_VERIFIED"),
+        ):
+            with self.subTest(states=states):
+                result = self.verify_scan_receipt(states)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("CDC_POC_OCI_SIGNATURE_REQUIRED", result.stderr)
+
+    def test_missing_runtime_scope_and_scan_failure_remain_blocking(self):
+        self.assertNotEqual(
+            self.verify_scan_receipt(["VERIFIED"], omit="TRINO").returncode,
+            0,
+        )
+        self.assertNotEqual(
+            self.verify_scan_receipt(["VERIFIED"], status=1).returncode,
+            0,
+        )
+
     def stage_result(self, **overrides):
         workflow = GENERIC.read_text(encoding="utf-8")
         gate = workflow.split("\n  gate-results:\n", 1)[1]

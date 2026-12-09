@@ -9,6 +9,8 @@ name: CDC / 汎用CDCのSQL ServerからTrinoまでの隔離受入
       - requirements-dev.lock
       - tools/quality/**
       - tests/integration/sqlserver/cdc_infrastructure_handoff.py
+      - tests/integration/sqlserver/cdc_poc_runtime_images.py
+      - tests/test_cdc_poc_runtime_images.py
       - tests/integration/generic_cdc/**
       - tests/integration/sqlserver/cdc_infrastructure_images.sh
       - tests/integration/sqlserver/verify-kafka-apk.sh
@@ -62,7 +64,7 @@ jobs:
       (github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     outputs:
       build-oci: ${{ steps.build-oci.outcome }}
       security-minimum: ${{ steps.security-minimum.outcome }}
@@ -81,7 +83,7 @@ jobs:
         run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
       - name: security-minimum / 固定TrivyとFedoraで使用イメージを検査
         id: security-minimum
-        timeout-minutes: 10
+        timeout-minutes: 30
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -100,14 +102,45 @@ jobs:
             | sha256sum --check --status
           tar -xzf "$archive" -C "$tool" trivy
           mkdir -m 700 "$tool/home"
-          env -i "PATH=$PATH" "HOME=$tool/home" "TMPDIR=$tool" \
-            "RUNNER_TEMP=$RUNNER_TEMP" "GITHUB_ACTIONS=$GITHUB_ACTIONS" \
-            "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "RUNNER_OS=$RUNNER_OS" \
-            "RUNNER_ARCH=$RUNNER_ARCH" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" \
-            "GITHUB_SHA=$GITHUB_SHA" "CDC_INFRA_ARCHIVES_DIR=$CDC_INFRA_ARCHIVES_DIR" \
-            "CDC_TRIVY=$tool/trivy" \
-            python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate
-
+          gate_env=(
+            "PATH=$PATH" "HOME=$tool/home" "TMPDIR=$tool"
+            "RUNNER_TEMP=$RUNNER_TEMP" "GITHUB_ACTIONS=$GITHUB_ACTIONS"
+            "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "RUNNER_OS=$RUNNER_OS"
+            "RUNNER_ARCH=$RUNNER_ARCH" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY"
+            "GITHUB_SHA=$GITHUB_SHA" "CDC_INFRA_ARCHIVES_DIR=$CDC_INFRA_ARCHIVES_DIR"
+            "CDC_TRIVY=$tool/trivy"
+          )
+          # 同じアーカイブのKafka/Connect検査が成功した場合だけ実使用の残りを検査。
+          env -i "${gate_env[@]}" python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate
+          result="$tool/runtime-summary"
+          scan_status=0
+          env -i "${gate_env[@]}" python3 -m tests.integration.sqlserver.cdc_poc_runtime_images \
+            scan > "$result" 2>&1 || scan_status=$?
+          # 公開できる固定列挙だけ出す。未認識の生出力はステップの最後に破棄。
+          roles='POSTGRES|CATALOG|STORAGE|SQLSERVER|TRINO|PGADMIN|NATIVE|KAFKA|CONNECT'
+          lower='postgres|catalog|storage|sqlserver|trino|pgadmin'
+          summary="^((POC_RUNTIME|TRIVY|SECURITY)_[A-Z_]+|POC_RUNTIME_CRITICAL=0"
+          summary+="|POC_RUNTIME_IMAGE_($roles)=sha256:[a-f0-9]{64}"
+          summary+="|POC_RUNTIME_STAGE=(external-($lower)|native|trivy)"
+          summary+="|POC_RUNTIME_SCAN_ROLE=($lower|native)"
+          summary+="|POC_RUNTIME_UPSTREAM_OCI_SIGNATURES=(VERIFIED|NOT_VERIFIED))$"
+          grep -E "$summary" "$result" || :
+          if ((scan_status != 0)); then
+            echo CDC_POC_RUNTIME_SCAN_FAILED >&2
+            exit 1
+          fi
+          test "$(grep -cx 'POC_RUNTIME_CRITICAL=0' "$result")" -eq 1
+          for role in POSTGRES CATALOG STORAGE SQLSERVER TRINO PGADMIN NATIVE KAFKA CONNECT; do
+            test "$(grep -Ec "^POC_RUNTIME_IMAGE_${role}=sha256:[a-f0-9]{64}$" "$result")" -eq 1
+          done
+          if ! awk '
+            /^POC_RUNTIME_UPSTREAM_OCI_SIGNATURES=/ { count++ }
+            $0 == "POC_RUNTIME_UPSTREAM_OCI_SIGNATURES=VERIFIED" { verified++ }
+            END { exit !(count == 1 && verified == 1) }
+          ' "$result"; then
+            echo CDC_POC_OCI_SIGNATURE_REQUIRED >&2
+            exit 1
+          fi
       - name: cdc-e2e / Edge outboxの隔離検証依存を固定
         run: |
           set -Eeuo pipefail
