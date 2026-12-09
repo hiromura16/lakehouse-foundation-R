@@ -1043,14 +1043,29 @@ def check_compose(project, mode, rows, config):
     )
 
 
+def pr90_creation_ref_scope(rows):
+    """Owner-authorized tag readback only for the scoped base PoC."""
+    return (
+        pg_poc_exception_context()
+        and os.environ.get("CDC_POC_TRINO_OS_SCOPE") == "true"
+        and set(rows) == expected_slots("base")
+    )
+
+
 def verify_container(project, service, container, rows):
-    """Check actual immutable image and Compose ownership of the container."""
+    """Check creation reference for PR90, otherwise the immutable manifest."""
     required(
         re.fullmatch(r"[a-f0-9]{12,64}", container), "POC_RUNTIME_CONTAINER_ID"
     )
+    require_reference = pr90_creation_ref_scope(rows)
+    field = (
+        "{{json .Config.Image}}"
+        if require_reference
+        else "{{json .ImageManifestDescriptor}}"
+    )
     fmt = "\n".join(
         (
-            "{{json .Image}}",
+            field,
             '{{json (index .Config.Labels "com.docker.compose.project")}}',
             '{{json (index .Config.Labels "com.docker.compose.service")}}',
         )
@@ -1059,11 +1074,25 @@ def verify_container(project, service, container, rows):
         *DOCKER, "inspect", "--type", "container", "--format", fmt, container
     ).splitlines()
     required(len(raw) == 3, "POC_RUNTIME_CONTAINER_IMAGE")
-    actual, owner, role = map(json.loads, raw)
+    observed, owner, role = map(json.loads, raw)
     required(
-        SCOPE[service] in rows
-        and (actual, owner, role)
-        == (rows[SCOPE[service]]["manifest"], project, service),
+        SCOPE[service] in rows and (owner, role) == (project, service),
+        "POC_RUNTIME_CONTAINER_IMAGE",
+    )
+    if require_reference:
+        required(
+            observed == expected_image(service, project, rows),
+            "POC_RUNTIME_CONTAINER_REFERENCE",
+        )
+        return
+    # Generic Engine .Image may name the index instead of the selected leaf.
+    descriptor = observed
+    required(
+        isinstance(descriptor, dict)
+        and descriptor.get("mediaType")
+        in {images.OCI_MANIFEST, images.DOCKER_MANIFEST}
+        and gate.digest(descriptor.get("digest"))
+        and descriptor["digest"] == rows[SCOPE[service]]["manifest"],
         "POC_RUNTIME_CONTAINER_IMAGE",
     )
 
@@ -1111,6 +1140,8 @@ def main():
                     == rows["native"]["manifest"],
                     "POC_RUNTIME_NATIVE_DRIFT",
                 )
+                if pr90_creation_ref_scope(rows):
+                    print("POC_RUNTIME_CONTAINER_PROOF=CREATE_REFERENCE")
             elif args.mode == "verify-compose":
                 data = sys.stdin.buffer.read(MAX_JSON + 1)
                 check_compose(project, args.scope, rows, images.decode(data))

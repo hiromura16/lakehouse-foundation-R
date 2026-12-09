@@ -715,28 +715,115 @@ class RuntimeContractTest(unittest.TestCase):
         ):
             self.assertFalse(valid({**catalog, **change}))
 
-    def test_container_labels_bind_exact_service_and_project(self):
-        """An arbitrary same-image container cannot satisfy acceptance."""
-        for owner, role, ident in (
+    def test_container_verifies_platform_manifest_not_generic_image_id(self):
+        """Docker inspect type: prefer actual selected platform descriptor."""
+        args = self.project, "catalog", "f" * 20, self.rows
+        index_or_config = "sha256:" + "b" * 64
+
+        def inspect(*argv):
+            self.assertIn("--type", argv)
+            self.assertIn("container", argv)
+            fmt = argv[argv.index("--format") + 1]
+            if fmt.splitlines()[0] == "{{json .Image}}":
+                image = index_or_config
+            else:
+                self.assertEqual(
+                    fmt.splitlines()[0],
+                    "{{json .ImageManifestDescriptor}}",
+                )
+                image = {
+                    "digest": self.ident,
+                    "mediaType": poc.images.OCI_MANIFEST,
+                    "platform": {"os": "linux", "architecture": "amd64"},
+                }
+            values = (image, self.project, "catalog")
+            return "\n".join(map(json.dumps, values)).encode()
+
+        with patch.object(poc, "run", side_effect=inspect):
+            poc.verify_container(*args)
+
+    def test_container_rejects_wrong_manifest_or_compose_labels(self):
+        """Reject config, indexes, and unscoped containers."""
+        valid = {"digest": self.ident, "mediaType": poc.images.DOCKER_MANIFEST}
+        for owner, role, descriptor in (
+            (self.project + "0", "catalog", valid),
+            (self.project, "catalog-migrate", valid),
+            (self.project, "catalog", None),
             (self.project, "catalog", self.ident),
-            (self.project + "0", "catalog", self.ident),
-            (self.project, "catalog-migrate", self.ident),
-            (self.project, "catalog", "sha256:" + "b" * 64),
+            (self.project, "catalog", {**valid, "digest": None}),
+            (
+                self.project,
+                "catalog",
+                {**valid, "mediaType": poc.images.OCI_INDEX},
+            ),
+            (
+                self.project,
+                "catalog",
+                {**valid, "digest": "sha256:" + "b" * 64},
+            ),
         ):
-            raw = "\n".join(json.dumps(v) for v in (ident, owner, role))
-            with patch.object(poc, "run", return_value=raw.encode()):
-                argv = self.project, "catalog", "f" * 20, self.rows
-                if (owner, role, ident) == (
+            raw = "\n".join(map(json.dumps, (descriptor, owner, role)))
+            with (
+                patch.object(poc, "run", return_value=raw.encode()),
+                self.assertRaisesRegex(
+                    ValueError, "POC_RUNTIME_CONTAINER_IMAGE"
+                ),
+            ):
+                poc.verify_container(
+                    self.project, "catalog", "f" * 20, self.rows
+                )
+
+    def test_pr90_only_uses_creation_ref_then_checks_exact_labels(self):
+        rows = {
+            slot: row for slot, row in self.rows.items() if slot != "pgadmin"
+        }
+        args = self.project, "catalog", "f" * 20, rows
+        wanted = poc.expected_image("catalog", self.project, rows)
+        env = {
+            "GITHUB_EVENT_NAME": "pull_request",
+            "CDC_POC_PR_NUMBER": "90",
+            "GITHUB_REPOSITORY": "hiromura16/lakehouse-foundation-R",
+            "CDC_POC_TRINO_OS_SCOPE": "true",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            self.assertTrue(poc.pr90_creation_ref_scope(rows))
+            self.assertFalse(poc.pr90_creation_ref_scope(self.rows))
+            for key, value in (
+                ("CDC_POC_TRINO_OS_SCOPE", "false"),
+                ("CDC_POC_PR_NUMBER", "91"),
+                ("GITHUB_EVENT_NAME", "push"),
+            ):
+                with patch.dict(os.environ, {key: value}):
+                    self.assertFalse(poc.pr90_creation_ref_scope(rows))
+            for ref, owner, role, failure in (
+                (wanted, self.project, "catalog", None),
+                (None, self.project, "catalog", "REFERENCE"),
+                (
+                    wanted.replace(":v0.15.1", ":latest"),
                     self.project,
                     "catalog",
-                    self.ident,
-                ):
-                    poc.verify_container(*argv)
-                else:
-                    with self.assertRaisesRegex(
-                        ValueError, "POC_RUNTIME_CONTAINER_IMAGE"
-                    ):
-                        poc.verify_container(*argv)
+                    "REFERENCE",
+                ),
+                (wanted, "wrong-owner", "catalog", "IMAGE"),
+                (wanted, self.project, "catalog-migrate", "IMAGE"),
+            ):
+                raw = "\n".join(map(json.dumps, (ref, owner, role)))
+                with patch.object(
+                    poc, "run", return_value=raw.encode()
+                ) as call:
+                    if failure:
+                        with self.assertRaisesRegex(
+                            ValueError, "POC_RUNTIME_CONTAINER_" + failure
+                        ):
+                            poc.verify_container(*args)
+                    else:
+                        poc.verify_container(*args)
+                    command = call.call_args.args
+                    self.assertTrue(
+                        command[command.index("--format") + 1].startswith(
+                            "{{json .Config.Image}}\n"
+                        )
+                    )
 
     def test_derived_security_receipt_requires_exact_checkout_and_ids(self):
         """No missing/different/unchecked Kafka or Connect evidence allowed."""
