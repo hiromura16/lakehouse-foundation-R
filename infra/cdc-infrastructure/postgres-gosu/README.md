@@ -24,8 +24,9 @@
 1. 使い捨てのamd64ランナーで、信頼済み固定BuildKitを使いOCIを作る。
    upstream index→子manifest→configと、生成OCIのmanifest・config・
    レイヤーの実ハッシュを照合。元イメージの設定と一致し、最終層が
-   gosuだけを追加していることを検査する。2回の同条件ビルドの
-   バイナリハッシュとOCI差分を照合し、証拠のない再現性は主張しない。
+   gosuだけを追加していることを検査する。起動・検査用のOCIはこの1回だけ
+   ビルドし、同じ生成物を使い続ける。再現性を主張する場合に限り、別途
+   同条件でビルドしてバイナリハッシュとOCI差分を比較する。
 2. 生成した実イメージを同じランナーで既存の固定Trivy・最新DBで検査。
    検証済みmanifestと実際に起動したイメージmanifestの一致、
    Trivyの `Metadata.ImageID` と検証済みconfig digest（manifestとは別）の
