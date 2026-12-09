@@ -137,42 +137,36 @@ capture世代のレビューが必要です。既存captureと自動で連続す
 
 ## PoCのマージ判定
 
-ここでの合格は、合成データで汎用CDCの基本経路を受け入れられるという判断です。
-本番利用の承認や、実データ・長期稼働・未使用イメージへの承認ではありません。
-判定は次の3段階で、最終候補と同じ変更に対して行います。
+マージ前に合格を求めるのは、GitHub-hostedの隔離環境で合成データによる
+汎用CDCの基本経路が成立することです。本番利用や会社VMでの受入の承認では
+ありません。最終候補と同じ変更に対して、次の3段階を確認します。
 
 | 段階 | マージに必要な証跡 |
 | --- | --- |
-| `source-quality` | 公開ソース検査、Gitleaks、Ruff、pycodestyle、compileall、単体試験のすべてが成功。独立レビューでBLOCKER・MAJORとも0件。 |
-| `security-minimum` | このPoCで実際に使うOCIイメージだけを一覧化し、使用したdigest、公式供給元と該当する署名・内容の検証、対象ごとのCRITICAL 0件を確認。検査不能を0件と扱わない。 |
-| `cdc-e2e` | 実PostgreSQLで制御DBのmigrationと権限試験に合格し、合成SQL ServerからKafka、Raw／Bronze Iceberg、Trino Current Stateまで通ること。障害時の制御と後片付けも以下のとおり確認。 |
+| `source-quality` | 公開ソース検査、Gitleaks、Ruff、pycodestyle（79文字）、compileall、単体試験の成功。変更の独立レビューでBLOCKER・MAJORとも0件。 |
+| `security-minimum` | 今回の必須経路で実際に使ったOCIイメージを記録し、公式配布元、使用した版と内容の識別子、対象ごとのCRITICAL 0件を確認。検査できなかったものを0件に数えない。 |
+| `cdc-e2e` | PostgreSQL制御DBの静的検査・初期化、Consumerによる実接続・checkpoint記録を確認。合成SQL ServerからKafka、Raw／Bronze Iceberg、Trino Current Stateまで実際に通し、以下の振る舞いと後片付けを確認。 |
 
-供給元の表記だけが違っていても、同じ固定digestを公式供給元の検証済みの内容に
-突合できれば、それだけで別の配布物とはみなしません。逆に、digest、出所、署名、
-実イメージの照合ができない場合は停止します。Fedora RPMを更新するときは、公式
-パッケージの署名、実イメージに入った版とアーキテクチャ（NEVRA）、
-検証対象のハッシュを照合し、CRITICAL 0件とConnectの起動・CDC E2Eも確認します。
-使っていないイメージの再承認や全イメージの一括再スキャンは別作業です。
+公式の安定版に固定できるイメージは、省略しない版とdigestで固定します。digestを
+固定できない事情があり、公式の完全版タグを使うときだけ、製品、完全版タグ、配布元、
+理由、確認日、実際のイメージID、スキャン結果、更新時に再照合する手順を記録します。
+タグだけで別の実体を同じものとみなしません。既存のOCI成果物の識別・照合の契約と
+Fedora RPMの署名検証は維持し、すべてのOCIに配布元の署名を新たに要求するわけでは
+ありません。使っていないイメージの再承認や全イメージの一括再スキャンは別作業です。
 
-合成E2Eでは、INSERT・UPDATE・DELETEとtombstoneのそれぞれを追跡し、event IDの
-重複がないことを保存結果で確認します。Consumerの再起動後に継続できること、
-Icebergに保存できない間はKafka offsetが先に進まないこと、不整合なoffset resetを
-検知して停止することも確認します。ログ・成果物・生成文書に秘密値を残さず、
-成否にかかわらず今回の試験資源の後片付けを確認します。必要な検査の失敗・未実行・
-結果不明、実際のreaderへの更新権限付与はマージを止めます。
+初回snapshotから、INSERT・UPDATE・DELETEとtombstoneのそれぞれを追跡し、保存された
+event IDの重複がないことを確認します。Consumer再起動後の継続、Iceberg保存失敗時に
+Kafka offsetを先に進めないこと、不整合なoffset resetを検知して停止できることも
+確認します。ログ、成果物、生成文書に秘密値が出力されていないことと、試験資源の
+後片付けを確認します。必須検査の失敗、未実行、結果不明は合格に数えません。
 
-### pgAdminは任意の診断UI
+### 追加試験と会社VMへ残す範囲
 
-マージ前の確認は、TLS入口で起動すること、readerのserver・database・usernameが
-期待どおりであること、その接続で制御テーブルを実際にSELECTできること、
-pgAdminを停止してもCDCが進むことに限ります。権限の判定は実PostgreSQLへの
-直接接続を正本とし、readerのINSERT・UPDATE・DELETE・DDLとLakekeeper DBへの
-接続が拒否されることを確認します。
-
-pgAdminブラウザーからの変更拒否操作、画面遷移、表示タイミングは追加の自動試験
-または会社VMの手動確認です。表示の違いだけでCDC E2Eを失敗にはしませんが、
-必要な読取り経路や直接権限試験の失敗は別です。追加試験の失敗も隠さず、
-失敗または未確認として完了報告に残します。
+pgAdminは任意起動の診断UIです。TLS入口・実readerのSELECTや変更拒否を含む
+pgAdminの自動試験と、PostgreSQLの詳細な権限・DB境界、バックアップ／復元の試験は、
+このHostedのマージ条件に含めません。別に自動試験を実行した場合は成功、失敗、
+未実行を区別し、画面状態だけで必須CDC結果を書き換えません。会社VMでは次節の
+操作と権限を、合成データで改めて確認します。
 
 ## 過去に実行した合成受入
 
@@ -192,7 +186,7 @@ PRのcheckoutはGitHubの合成マージrefであり、headと同一とは限り
 | pgAdmin | 診断網のロール許可とLakekeeper拒否、内部TLSとlocalhost中継。Chromiumが同じSANの別証明書を拒否し、固定leafでだけログイン。実readerでSELECT成功、DDL/DML拒否、停止後のCDC進行。 |
 
 安全な再現先は同一リポジトリのGitHub-hosted Linux amd64の使い捨てrunnerです。
-当該workflowはrunnerの実行IDと試行ごとに資源を分離し、作成した合成資源だけを
+当時のworkflowはrunnerの実行IDと試行ごとに資源を分離し、作成した合成資源だけを
 終了時に削除します。KafkaとConnectは同じジョブで構築してTrivy／Fedora検査を
 通過したOCIのmanifestとconfigに一致するものを使用します。既存の暗号化OCI
 受け渡し検査や通常のTLS／全体パイプライン受入は別の検査で、置き換えません。
@@ -201,24 +195,29 @@ PRのcheckoutはGitHubの合成マージrefであり、headと同一とは限り
 
 ## 会社VMで行うPoC受入（未実施）
 
-会社VMで試すときは、別途承認された隔離先に新しいnamespaceを作ります。既存の
-正式環境を上書きせず、実データを使いません。合成SQL Server表で次を確認します。
+マージ後、会社VMの別途承認された隔離先に新しいnamespaceを作ります。既存の
+正式環境を上書きせず、実データは使いません。次を合成データで確認します。
 
-1. Initial snapshotからINSERT・UPDATE・DELETEまでの配送を追い、Raw／Bronze
-   IcebergとTrino Current Stateを突き合わせます。
-2. PostgreSQL checkpointとKafka offsetを確認し、Consumerの再起動後の継続と、
-   ストレージ障害後の復帰を別々に試します。
-3. pgAdmin readerで制御テーブルをSELECTし、画面上からの変更が拒否されることを
-   手動確認します。TrinoもobserverモードでSQLを実行し、参照結果を確かめます。
+1. 合成SQL Server表で初回snapshotからINSERT・UPDATE・DELETEまでを追い、
+   Raw／Bronze Iceberg、Trino Current State、PostgreSQL checkpointとKafka offsetを
+   突き合わせます。Consumerの再起動後の継続とストレージ障害後の復帰を確認します。
+2. PostgreSQLへ各ロールで直接接続します。appは制御用のDMLが可能、readerはSELECTが
+   可能でINSERT・UPDATE・DELETE・DDLとLakekeeper DBへの接続が拒否されることを
+   確かめます。migratorは初期化・移行専用で、通常稼働に使われないことを確認します。
+3. pgAdminのTLS入口から意図したserver・database・usernameを照合し、readerの
+   SELECTと画面からの変更拒否を手動確認します。TrinoはobserverモードでSQLを実行し、
+   BronzeとSilverの履歴と参照結果を確認します。
+4. PostgreSQLの接続・権限・checkpointを手動診断し、隔離した復旧先でのバックアップと
+   復元は元DBを上書きせず運用手順と照合します。
 
 ## 完了報告と未確認事項
 
-完了報告では、最終SHA、3段階の必須結果、実際に使用したOCI digestとCRITICAL
-0件を確認した対象、CDC E2E、PostgreSQL権限、pgAdmin自動試験の範囲、会社VMに
-移した項目、追加試験の結果と残る未確認事項を分けます。以前の合成試験の合格を
-最終候補や会社VMでの合格として転用しません。
+完了報告では最終SHA、Hosted必須3段階の結果、実際に使ったOCIの識別子とCRITICAL
+0件を確認した対象、実CDCとPostgreSQLの基本結果、会社VMへ移した項目、追加試験の
+成否と残る未確認事項を分けます。以前の合成合格を最終候補や会社VMでの合格として
+転用しません。会社VM未実施や追加検査の結果不明も、そのまま報告します。
 
 通信制御・証明書の社内運用、DBAによる実capture instanceの切替、実データの全型、
 大容量・長期耐久、復旧時間（RTO）と許容損失（RPO）はこのPoCのマージ条件では
-ありません。本番承認、デプロイ、実データ受入、未使用イメージの再承認、offsetの
-本運用での変更、旧資源の削除、復元の実行も別の判断です。
+ありません。本番承認、デプロイ、実データ受入、未使用イメージの再承認、
+本運用のoffset変更・旧資源の削除や復元は別の判断です。
