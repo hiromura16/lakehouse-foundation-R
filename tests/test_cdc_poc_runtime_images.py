@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
@@ -286,6 +287,86 @@ class RuntimeContractTest(unittest.TestCase):
         os_result["Packages"] = []
         with self.assertRaisesRegex(ValueError, "SCAN_COVERAGE"):
             validate()
+
+    def test_external_pull_has_one_pinned_attempt_and_redacted_failures(self):
+        """A failed pull must not inspect, retry, or expose its stderr."""
+        reference = poc.EXTERNAL["trino"]
+        failure_cases = (
+            (b"opaque /local/private/path", "EXIT"),
+            (b"write: no space left on device", "DISK"),
+            (b"toomanyrequests: raw message", "RATE_LIMIT"),
+            (b"MANIFEST UNKNOWN", "MANIFEST"),
+            (b"dial: i/o timeout", "NETWORK_TIMEOUT"),
+        )
+        for raw, reason in failure_cases:
+            with self.subTest(reason=reason):
+
+                def fail(argv, **kwargs):
+                    self.assertEqual(argv[-1], reference)
+                    self.assertEqual(kwargs["timeout"], 240)
+                    stderr = kwargs["stderr"]
+                    stderr.write(raw)
+                    raise subprocess.CalledProcessError(1, argv, stderr=raw)
+
+                with (
+                    patch.object(
+                        poc.subprocess, "run", side_effect=fail
+                    ) as pull,
+                    patch.object(poc, "engine_image") as inspect,
+                    self.assertRaisesRegex(
+                        ValueError, f"^POC_RUNTIME_EXTERNAL_PULL_{reason}$"
+                    ),
+                ):
+                    poc.external_runtime("trino", reference)
+                pull.assert_called_once()
+                inspect.assert_not_called()
+
+        with (
+            patch.object(
+                poc.subprocess,
+                "run",
+                side_effect=subprocess.TimeoutExpired(["docker"], 240),
+            ),
+            self.assertRaisesRegex(
+                ValueError, "^POC_RUNTIME_EXTERNAL_PULL_TIMEOUT$"
+            ),
+        ):
+            poc.external_runtime("trino", reference)
+
+    def test_external_inspect_keeps_exact_policy_failures(self):
+        """After a good immutable pull, distinguish command/schema errors."""
+        reference = poc.EXTERNAL["postgres"]
+        sentinels = (
+            (subprocess.TimeoutExpired(["docker"], 90), "TIMEOUT"),
+            (subprocess.CalledProcessError(1, ["docker"]), "EXIT"),
+            (OSError("private executable path"), "EXEC"),
+            (json.JSONDecodeError("invalid", "private content", 0), "SCHEMA"),
+        )
+        with patch.object(poc.subprocess, "run") as pull:
+            for failure, code in sentinels:
+                with (
+                    patch.object(poc, "engine_image", side_effect=failure),
+                    self.assertRaisesRegex(
+                        ValueError, f"^POC_RUNTIME_EXTERNAL_INSPECT_{code}$"
+                    ),
+                ):
+                    poc.external_runtime("postgres", reference)
+            with (
+                patch.object(
+                    poc,
+                    "engine_image",
+                    side_effect=ValueError("POC_RUNTIME_ORIGIN_DIGEST"),
+                ),
+                self.assertRaisesRegex(
+                    ValueError, "^POC_RUNTIME_ORIGIN_DIGEST$"
+                ),
+            ):
+                poc.external_runtime("postgres", reference)
+            with patch.object(poc, "engine_image", return_value=self.ident):
+                self.assertEqual(
+                    poc.external_runtime("postgres", reference), self.ident
+                )
+                self.assertEqual(pull.call_args.kwargs["timeout"], 90)
 
     def test_runtime_scan_diagnostics_never_reveal_raw_errors(self):
         """Classify private process/result failures without allowing them."""

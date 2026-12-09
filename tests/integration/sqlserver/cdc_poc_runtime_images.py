@@ -250,6 +250,60 @@ def engine_image(reference):
     return ident
 
 
+def external_pull_failure(stderr):
+    """Classify known Docker failures without printing raw stderr."""
+    stderr = stderr.lower()
+    if b"no space left on device" in stderr:
+        return "POC_RUNTIME_EXTERNAL_PULL_DISK"
+    if b"toomanyrequests" in stderr or b"429 too many requests" in stderr:
+        return "POC_RUNTIME_EXTERNAL_PULL_RATE_LIMIT"
+    if b"manifest unknown" in stderr:
+        return "POC_RUNTIME_EXTERNAL_PULL_MANIFEST"
+    if b"context deadline exceeded" in stderr or b"i/o timeout" in stderr:
+        return "POC_RUNTIME_EXTERNAL_PULL_NETWORK_TIMEOUT"
+    return "POC_RUNTIME_EXTERNAL_PULL_EXIT"
+
+
+def external_runtime(slot, reference):
+    """Obtain the exact digest, with bounded and redacted diagnostics."""
+    # Trino is the large final registry image. Give its one immutable pull
+    # more room inside the existing job limit; no retry or tag fallback.
+    timeout = 240 if slot == "trino" else 90
+    with tempfile.TemporaryFile() as diagnostic:
+        try:
+            subprocess.run(
+                (*DOCKER, "pull", "--platform", "linux/amd64", reference),
+                cwd=gate.ROOT,
+                stdout=subprocess.DEVNULL,
+                stderr=diagnostic,
+                check=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired as err:
+            raise ValueError("POC_RUNTIME_EXTERNAL_PULL_TIMEOUT") from err
+        except subprocess.CalledProcessError as err:
+            diagnostic.seek(max(0, diagnostic.tell() - 4096))
+            reason = external_pull_failure(diagnostic.read(4096))
+            raise ValueError(reason) from err
+        except OSError as err:
+            raise ValueError("POC_RUNTIME_EXTERNAL_PULL_EXEC") from err
+    try:
+        return engine_image(reference)
+    except subprocess.TimeoutExpired as err:
+        raise ValueError("POC_RUNTIME_EXTERNAL_INSPECT_TIMEOUT") from err
+    except subprocess.CalledProcessError as err:
+        raise ValueError("POC_RUNTIME_EXTERNAL_INSPECT_EXIT") from err
+    except OSError as err:
+        raise ValueError("POC_RUNTIME_EXTERNAL_INSPECT_EXEC") from err
+    except (
+        UnicodeError,
+        json.JSONDecodeError,
+        TypeError,
+        AttributeError,
+    ) as err:
+        raise ValueError("POC_RUNTIME_EXTERNAL_INSPECT_SCHEMA") from err
+
+
 def check_native_inputs(dockerfile):
     """Pin all external native build inputs, separate from runtime images."""
     instructions = dockerfile.splitlines()
@@ -800,8 +854,10 @@ def scan(runner, archive, sha, mode):
             continue
         stage = f"external-{slot}"
         print(f"POC_RUNTIME_STAGE={stage}", flush=True)
-        hidden(*DOCKER, "pull", "--platform", "linux/amd64", ref)
-        rows[slot] = {"reference": ref, "manifest": engine_image(ref)}
+        rows[slot] = {
+            "reference": ref,
+            "manifest": external_runtime(slot, ref),
+        }
     print("POC_RUNTIME_STAGE=native", flush=True)
     rows["native"] = {"reference": NATIVE_TAG, "manifest": native(runner)}
     identifiers = tuple(row["manifest"] for row in rows.values())
