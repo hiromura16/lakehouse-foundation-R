@@ -1,0 +1,118 @@
+"""PoCの3段階と公開できるCI結果だけをローカルで検査する。"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+WORKFLOWS = ROOT / ".github/workflows"
+GENERIC = WORKFLOWS / "generic-cdc-e2e.yml"
+VALIDATE = WORKFLOWS / "validate.yml"
+
+
+class PoCWorkflowContractTest(unittest.TestCase):
+    """外部接続なしでCIの構造と結果集約を検査する。"""
+
+    def test_shared_source_runner_and_no_generic_artifact(self):
+        generic = GENERIC.read_text(encoding="utf-8")
+        validate = VALIDATE.read_text(encoding="utf-8")
+        self.assertIn("uses: ./.github/workflows/validate.yml", generic)
+        self.assertIn("generic-cdc-poc: true", generic)
+        self.assertIn("workflow_call:", validate)
+        self.assertIn("name: 品質 / Validate public source", validate)
+        self.assertIn("\n  source:\n", validate)
+        self.assertIn("'standalone' }}-", validate)
+        self.assertIn("needs: source-quality", generic)
+        self.assertIn("needs: [source-quality, synthetic]", generic)
+        self.assertIn("contents: read", generic)
+        self.assertIn("persist-credentials: false", generic)
+        self.assertNotIn("continue-on-error:", generic)
+        self.assertNotIn("pull_request_target", generic)
+        self.assertNotIn("actions/upload-artifact", generic)
+        self.assertNotIn("actions/download-artifact", generic)
+        self.assertLess(
+            generic.index("id: build-oci"),
+            generic.index("id: security-minimum"),
+        )
+        self.assertLess(
+            generic.index("id: security-minimum"),
+            generic.index("id: cdc-e2e"),
+        )
+
+    def stage_result(self, **overrides):
+        workflow = GENERIC.read_text(encoding="utf-8")
+        gate = workflow.split("\n  gate-results:\n", 1)[1]
+        script = textwrap.dedent(gate.split("        run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as root:
+            summary = Path(root) / "summary"
+            environment = {
+                "PATH": os.defpath,
+                "GITHUB_STEP_SUMMARY": str(summary),
+                "SOURCE_QUALITY": "success",
+                "OCI_BUILD": "success",
+                "SECURITY_MINIMUM": "success",
+                "CDC_E2E": "success",
+                "CLEANUP": "success",
+                "RUNTIME_JOB": "success",
+                **overrides,
+            }
+            result = subprocess.run(
+                ["bash", "-c", script],
+                check=False,
+                capture_output=True,
+                text=True,
+                env=environment,
+                timeout=5,
+            )
+            return result, summary.read_text(encoding="utf-8")
+
+    def test_success_reports_all_three_stages_and_cleanup(self):
+        result, summary = self.stage_result()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for stage in ("source-quality", "security-minimum", "cdc-e2e"):
+            self.assertIn(f"| {stage} | success |", summary)
+        self.assertIn("CDC_POC_CLEANUP=success\n", result.stdout)
+
+    def test_failed_security_and_skipped_e2e_are_distinct(self):
+        result, summary = self.stage_result(
+            OCI_BUILD="failure",
+            SECURITY_MINIMUM="skipped",
+            CDC_E2E="skipped",
+            RUNTIME_JOB="failure",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("| security-minimum | failure |", summary)
+        self.assertIn("| cdc-e2e | not-run |", summary)
+
+    def test_earlier_source_failure_cannot_pass_the_gate(self):
+        result, summary = self.stage_result(
+            SOURCE_QUALITY="failure",
+            OCI_BUILD="",
+            SECURITY_MINIMUM="",
+            CDC_E2E="",
+            CLEANUP="",
+            RUNTIME_JOB="skipped",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("| source-quality | failure |", summary)
+        self.assertIn("| security-minimum | not-run |", summary)
+        self.assertIn("| cdc-e2e | not-run |", summary)
+
+    def test_cleanup_failure_blocks_success_and_rejects_unknown_output(self):
+        result, summary = self.stage_result(
+            CLEANUP="synthetic-unrecognized-status",
+            RUNTIME_JOB="failure",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("| cdc-e2e | failure |", summary)
+        self.assertIn("CDC_POC_CLEANUP=unknown\n", result.stdout)
+        self.assertNotIn("synthetic-unrecognized-status", summary)
+
+
+if __name__ == "__main__":
+    unittest.main()

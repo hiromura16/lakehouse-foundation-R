@@ -5,6 +5,10 @@ name: CDC / 汎用CDCのSQL ServerからTrinoまでの隔離受入
     branches: [main, codex/generic-cdc-pg-iceberg]
     paths:
       - .github/workflows/generic-cdc-e2e.yml
+      - .github/workflows/validate.yml
+      - requirements-dev.lock
+      - tools/quality/**
+      - tests/integration/sqlserver/cdc_infrastructure_handoff.py
       - tests/integration/generic_cdc/**
       - tests/integration/sqlserver/cdc_infrastructure_images.sh
       - tests/integration/sqlserver/verify-kafka-apk.sh
@@ -38,7 +42,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  source-quality:
+    name: source-quality
+    if: >-
+      github.repository == 'hiromura16/lakehouse-foundation-R' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    uses: ./.github/workflows/validate.yml
+    with:
+      generic-cdc-poc: true
+
   synthetic:
+    # security-minimumとcdc-e2eは同じ使い捨てrunnerで順番に実行する。
+    # 検査済みOCIを再ビルドせず、平文・暗号文ともartifactへ送らない。
+    needs: source-quality
     # 偽のシークレットアクセスや共有runnerでの実行を許さない。
     if: >-
       github.repository == 'hiromura16/lakehouse-foundation-R' &&
@@ -46,6 +63,11 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-26.04
     timeout-minutes: 90
+    outputs:
+      build-oci: ${{ steps.build-oci.outcome }}
+      security-minimum: ${{ steps.security-minimum.outcome }}
+      cdc-e2e: ${{ steps.cdc-e2e.outcome }}
+      cleanup: ${{ steps.cleanup.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -63,9 +85,11 @@ jobs:
           printf 'GENERIC_CDC_EDGE_PYTHON=%s\n' "$stage/bin/python" >> "$GITHUB_ENV"
       - name: ビュー生成と障害判定の単体検査
         run: python -m unittest discover -s tests/integration/generic_cdc
-      - name: 上流digest・パッケージ署名を照合して合成用Kafka／Connect OCIを構築
+      - name: security-minimum / 上流digest・署名を照合してOCIを構築
+        id: build-oci
         run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
-      - name: SHA-256固定のTrivyとFedora補完で実行イメージを照合
+      - name: security-minimum / 固定TrivyとFedoraで使用イメージを検査
+        id: security-minimum
         timeout-minutes: 10
         shell: bash
         run: |
@@ -102,5 +126,65 @@ jobs:
           test -n "$nss_version" && test "$nss_version" != '(none)'
           sudo apt-get install --yes --no-install-recommends "libnss3-tools=$nss_version"
           command -v certutil >/dev/null
-      - name: 実SQL ServerからTrinoと専用制御DBの権限を確認
+      - name: cdc-e2e / 実SQL ServerからTrinoと制御DB権限を確認
+        id: cdc-e2e
         run: bash tests/integration/generic_cdc/run.sh
+      - name: cdc-e2e / OCI・一時ログを消去
+        id: cleanup
+        if: always() && env.CDC_INFRA_ARCHIVES_DIR != ''
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 -m tests.integration.sqlserver.cdc_infrastructure_handoff cleanup
+          test ! -e "$CDC_INFRA_ARCHIVES_DIR"
+          test ! -L "$CDC_INFRA_ARCHIVES_DIR"
+
+  gate-results:
+    name: PoC必須検査の集約
+    if: >-
+      always() && github.repository == 'hiromura16/lakehouse-foundation-R' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [source-quality, synthetic]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    steps:
+      - name: 3段階の結果を報告し、未実施・失敗でマージ条件を満たさない
+        shell: bash
+        env:
+          SOURCE_QUALITY: ${{ needs.source-quality.result }}
+          OCI_BUILD: ${{ needs.synthetic.outputs.build-oci }}
+          SECURITY_MINIMUM: ${{ needs.synthetic.outputs.security-minimum }}
+          CDC_E2E: ${{ needs.synthetic.outputs.cdc-e2e }}
+          CLEANUP: ${{ needs.synthetic.outputs.cleanup }}
+          RUNTIME_JOB: ${{ needs.synthetic.result }}
+        run: |
+          set -Eeuo pipefail
+          normalize() {
+            case "$1" in
+              success|failure|cancelled) printf '%s' "$1" ;;
+              skipped|'') printf 'not-run' ;;
+              *) printf 'unknown' ;;
+            esac
+          }
+          source=$(normalize "$SOURCE_QUALITY")
+          security=$(normalize "$SECURITY_MINIMUM")
+          e2e=$(normalize "$CDC_E2E")
+          cleanup=$(normalize "$CLEANUP")
+          case "$OCI_BUILD" in failure|cancelled) security=$OCI_BUILD ;; esac
+          if [[ "$e2e" == success && "$cleanup" != success ]]; then
+            e2e=failure
+          fi
+          {
+            printf '### Foundation R CDC PoC 必須検査\n\n'
+            printf '| 段階 | 結果 |\n|---|---|\n'
+            printf '| source-quality | %s |\n' "$source"
+            printf '| security-minimum | %s |\n' "$security"
+            printf '| cdc-e2e | %s |\n' "$e2e"
+            printf '\nOCI一時領域の消去: %s\n' "$cleanup"
+            printf '\n詳細ブラウザー操作・長期耐久・全イメージ再検査は必須範囲外です。\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'CDC_POC_SOURCE=%s\nCDC_POC_SECURITY=%s\nCDC_POC_E2E=%s\nCDC_POC_CLEANUP=%s\n' \
+            "$source" "$security" "$e2e" "$cleanup"
+          [[ "$source" == success && "$OCI_BUILD" == success && "$security" == success &&
+             "$e2e" == success && "$cleanup" == success && "$RUNTIME_JOB" == success ]]

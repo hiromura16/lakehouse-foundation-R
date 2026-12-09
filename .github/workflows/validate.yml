@@ -6,6 +6,12 @@ on:  # yamllint disable-line rule:truthy
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      generic-cdc-poc:
+        description: 同一コミットの汎用CDC PoCゲートから呼ぶ
+        type: boolean
+        default: false
 
 # 検査には読取権限だけを使い、デプロイトークンや会社の秘密情報は使わない。
 permissions:
@@ -13,7 +19,8 @@ permissions:
 
 concurrency:
   group: >-
-    ${{ github.workflow }}-${{ github.event_name == 'pull_request' &&
+    validate-public-source-${{ inputs.generic-cdc-poc && 'cdc-poc' ||
+    'standalone' }}-${{ github.event_name == 'pull_request' &&
     (github.event.pull_request.number || github.ref) ||
     format('run-{0}-{1}', github.run_id, github.run_attempt) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
