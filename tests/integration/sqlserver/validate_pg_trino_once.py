@@ -248,14 +248,17 @@ def read_json(path):
 
 def validate_trino_sbom(sbom, manifest, config, cfg):
     source = sbom["source"]["metadata"]
+    # Syft's Stereoscope layer digest is the uncompressed OCI DiffID,
+    # not the compressed blob digest in manifest.layers.
+    diff_ids = images.layer_diff_ids(cfg)
+    require(len(diff_ids) == len(manifest["layers"]))
     require(
         source["manifestDigest"] == TRINO
         and images.digest(base64.b64decode(source["manifest"], validate=True))
         == TRINO
         and images.digest(base64.b64decode(source["config"], validate=True))
         == config
-        and [layer["digest"] for layer in source["layers"]]
-        == [layer["digest"] for layer in manifest["layers"]]
+        and [layer["digest"] for layer in source["layers"]] == diff_ids
         and source["architecture"] == cfg["architecture"] == "amd64"
         and source["os"] == cfg["os"] == "linux"
         and sbom["distro"]["id"] == "hummingbird"
