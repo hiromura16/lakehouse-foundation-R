@@ -54,7 +54,7 @@ class PoCWorkflowContractTest(unittest.TestCase):
         )
 
     def verify_scan_receipt(
-        self, publisher_states, *, omit=None, extra=None, status=0
+        self, publisher_states, *, omit=None, extra=None, status=0, details=()
     ):
         workflow = GENERIC.read_text(encoding="utf-8")
         gate = workflow.split("          # 公開できる固定列挙", 1)[1]
@@ -79,6 +79,7 @@ class PoCWorkflowContractTest(unittest.TestCase):
             rows.append(f"POC_RUNTIME_IMAGE_{extra}=sha256:{'c' * 64}")
         rows.append("POC_RUNTIME_CRITICAL=0")
         rows.append("unexpected synthetic material must never be printed")
+        rows.extend(details)
         rows.extend(
             f"POC_RUNTIME_PUBLISHER_{role}={state}"
             for role, state in publisher_states
@@ -130,6 +131,25 @@ class PoCWorkflowContractTest(unittest.TestCase):
             self.verify_scan_receipt([], status=1).returncode,
             0,
         )
+
+    def test_failed_scan_exposes_bare_failure_code_only(self):
+        """失敗の固定コードのみ公開し、報告本文やパスは公開しない。"""
+        result = self.verify_scan_receipt(
+            [],
+            status=1,
+            details=(
+                "POC_RUNTIME_SCAN_REPORT_SCHEMA",
+                "POC_RUNTIME_SCAN_REPORT_SCHEMA=sample-untrusted-value",
+                "POC_RUNTIME_SCAN_REPORT_SCHEMA /fixture/internal/report",
+            ),
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "POC_RUNTIME_SCAN_REPORT_SCHEMA", result.stdout.splitlines()
+        )
+        self.assertIn("CDC_POC_RUNTIME_SCAN_FAILED", result.stderr)
+        self.assertNotIn("sample-untrusted-value", result.stdout)
+        self.assertNotIn("/fixture/internal/report", result.stdout)
 
     def stage_result(self, **overrides):
         workflow = GENERIC.read_text(encoding="utf-8")
