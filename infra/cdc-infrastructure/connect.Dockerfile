@@ -7,8 +7,10 @@ ADD --checksum=sha256:2bd6f1adbe89eb169cb0018325297e180217a793b17e76e2e1b577446b
 ADD --checksum=sha256:26d7e9a5f88c9b62128af0b217f17b88ecc8c92214cabfa240c5223fed50b0f3 https://kojipkgs.fedoraproject.org/packages/krb5/1.22.3/1.fc44/data/signed/6d9f90a6/x86_64/krb5-libs-1.22.3-1.fc44.x86_64.rpm /rpms/
 ADD --checksum=sha256:b196dd25575eb9a3bfb44c23ebe7a287fe2d8cb74cabdc20f44b0ad1d5aaaa71 https://kojipkgs.fedoraproject.org/packages/gpgme/2.0.1/6.fc44/data/signed/6d9f90a6/x86_64/gpgme-2.0.1-6.fc44.x86_64.rpm /rpms/
 ADD --checksum=sha256:8b4d85b0771265f29253d38ed4fb868b24360e77fa59de34d5335ae57beb2210 https://kojipkgs.fedoraproject.org/packages/gpgme/2.0.1/6.fc44/data/signed/6d9f90a6/x86_64/gpgmepp-2.0.1-6.fc44.x86_64.rpm /rpms/
-ADD --checksum=sha256:47ee3e452fed8e950ae94238449f637dfe1d75e87f74a4d08652dc4a6573054d https://kojipkgs.fedoraproject.org/packages/curl/8.18.0/15.fc44/data/signed/6d9f90a6/x86_64/curl-8.18.0-15.fc44.x86_64.rpm /rpms/
-ADD --checksum=sha256:7d4b26631fbab5fb3e24d1ebce4ba2634e2ec60aeb28c7ea40c484208538e73a https://kojipkgs.fedoraproject.org/packages/curl/8.18.0/15.fc44/data/signed/6d9f90a6/x86_64/libcurl-8.18.0-15.fc44.x86_64.rpm /rpms/
+# curl/libcurlは署名確認済みの-16だけを最終版とし、旧版の枠は従来承認した-15のみ。
+# -14の上流配布が残っているかは未確認。見つかっても対応版の追加判断まで停止する。
+ADD --checksum=sha256:1d0177c83a4d0e59ca479050b57a459564db51f021b5d1a3c113921341a08d7e https://kojipkgs.fedoraproject.org/packages/curl/8.18.0/16.fc44/data/signed/6d9f90a6/x86_64/curl-8.18.0-16.fc44.x86_64.rpm /rpms/
+ADD --checksum=sha256:789f817c59ddd078a68dd3d2bbbc53a45602fc883fd057023d5b3277a1246bf8 https://kojipkgs.fedoraproject.org/packages/curl/8.18.0/16.fc44/data/signed/6d9f90a6/x86_64/libcurl-8.18.0-16.fc44.x86_64.rpm /rpms/
 FROM quay.io/debezium/connect:3.7.1.Final
 # JSON ConverterとSQL Server Connectorを残し、使用しない配布単位だけを除く。
 # 特定JARの差し替えは行わず、Kafka Connectの実行環境を維持する。
