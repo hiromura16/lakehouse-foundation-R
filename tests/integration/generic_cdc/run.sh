@@ -195,7 +195,64 @@ for kind in container volume network; do
     ids=$(project_resource_ids "$kind")
     test -z "$ids"
 done
-"${compose[@]}" config --quiet
+runtime_image() {
+    python3 -m tests.integration.sqlserver.cdc_poc_runtime_images "$@"
+}
+verify_compose_recipe() {
+    local scope="$1"
+    shift
+    if ! "$@" config --format json 2>/dev/null |
+        runtime_image verify-compose "$project" "$scope"; then
+        printf 'GENERIC_CDC_RUNTIME_RECIPE_UNVERIFIED=%s\n' "$scope" >&2
+        return 1
+    fi
+}
+verify_running_roles() {
+    local scope="$1" service container
+    shift
+    local -a runner=("${compose[@]}")
+    if [[ "$scope" == diagnostics ]]; then runner=("${diagnostics[@]}"); fi
+    for service in "$@"; do
+        container=$(timeout 10 "${runner[@]}" ps --all --quiet "$service" 2>/dev/null) || return 1
+        [[ "$container" =~ ^[a-f0-9]{12,64}$ ]] || return 1
+        runtime_image verify-container "$project" "$service" "$container" || return 1
+    done
+}
+run_pinned() {
+    # --rm に任せず検査完了まで保持。結果を使う前に実Image/Composeラベルを検証。
+    local scope="$1" service="$2" limit="$3" nonce name container result=0 evidence
+    shift 3
+    local -a runner=("${compose[@]}") run_flags=()
+    case "$scope/$service" in
+        base/native-cdc|base/trino-readback) ;;
+        diagnostics/generic-pgadmin-probe) runner=("${diagnostics[@]}") ;;
+        *) return 125 ;;
+    esac
+    while (($#)) && [[ "$1" != -- ]]; do run_flags+=("$1"); shift; done
+    [[ "${1-}" == -- ]] || return 125
+    shift
+    nonce=$(openssl rand -hex 8) || return 125
+    [[ "$nonce" =~ ^[a-f0-9]{16}$ ]] || return 125
+    name="$project-proof-$nonce"
+    evidence=$(mktemp "$stage/oneoff.XXXXXXXX") || return 125
+    timeout "$limit" "${runner[@]}" run --pull never --name "$name" -T --no-deps \
+        "${run_flags[@]}" "$service" "$@" > "$evidence" || result=$?
+    if ! container=$(timeout 10 docker --context default ps -aq \
+        --filter "name=^/$name$" --filter "label=com.docker.compose.project=$project" \
+        --filter "label=com.docker.compose.service=$service" 2>/dev/null) ||
+        [[ ! "$container" =~ ^[a-f0-9]{12,64}$ ]] ||
+        ! runtime_image verify-container "$project" "$service" "$container" >&2; then
+        echo 'GENERIC_CDC_RUNTIME_ONEOFF_UNVERIFIED' >&2
+        return 125
+    fi
+    timeout 10 docker --context default rm "$container" >/dev/null 2>&1 || return 125
+    cat -- "$evidence" || return 125
+    rm -- "$evidence" || return 125
+    return "$result"
+}
+phase="runtime-image-binding"
+runtime_image bind "$project"
+verify_compose_recipe base "${compose[@]}"
 retry() {
     local _attempt
     for _attempt in {1..90}; do
@@ -283,7 +340,7 @@ readback() {
     # 読取専用のprobeを同一internalネットワークに置く。ホストへport公開しない。
     local stage_name="$1" evidence=${2:-/dev/null}
     shift 2
-    "${compose[@]}" run --rm -T --no-deps trino-readback "$stage_name" \
+    run_pinned base trino-readback 360 -- "$stage_name" \
         --isolated-network --namespace "$ns" --logical-server "$prefix" \
         "$@" < "$evidence"
 }
@@ -315,7 +372,8 @@ read_while_native_live() {
 }
 phase=services
 started=1
-"${compose[@]}" up -d --build catalog-db catalog storage generic-sqlserver     generic-broker lakehouse trino-generic-cdc > "$stage/start.log" 2>&1
+"${compose[@]}" up --no-build --pull never -d catalog-db catalog storage generic-sqlserver     generic-broker lakehouse trino-generic-cdc > "$stage/start.log" 2>&1
+verify_running_roles base catalog-db catalog-migrate catalog storage generic-sqlserver generic-broker lakehouse trino-generic-cdc
 retry probe_sql
 retry probe_broker
 for name in config offset status; do
@@ -333,9 +391,10 @@ sql < "$suite/10-create.sql" >/dev/null 2>&1
 sql < "$suite/30-expand.sql" >/dev/null 2>&1
 sql < "$stage/reader-setup.sql" >/dev/null 2>&1
 phase=control
-"${compose[@]}" run --rm -T --no-deps     -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python     native-cdc - bootstrap < "$suite/control_probe.py"
+run_pinned base native-cdc 120 -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python -- - bootstrap < "$suite/control_probe.py"
 phase="initial-connect-start"
-timeout 150 "${compose[@]}" up -d generic-connect > "$stage/connect.log" 2>&1
+timeout 150 "${compose[@]}" up --no-build --pull never -d generic-connect > "$stage/connect.log" 2>&1
+verify_running_roles base generic-connect
 phase="initial-connect-rest"
 probe_connect() { connect_curl http://127.0.0.1:8083/ >/dev/null 2>&1; }
 retry_for 120 probe_connect
@@ -347,7 +406,8 @@ phase="initial-kafka-snapshot-offsets"
 retry_for 240 snapshot_broker
 printf 'GENERIC_CDC_INITIAL_PASS=kafka-snapshot-offsets\n'
 phase="initial-consumer-start"
-"${compose[@]}" up -d --wait --wait-timeout 150 native-cdc > "$stage/native-cdc.log" 2>&1
+"${compose[@]}" up --no-build --pull never -d --wait --wait-timeout 150 native-cdc > "$stage/native-cdc.log" 2>&1
+verify_running_roles base native-cdc
 phase="initial-trino-ready"
 read_while_native_live ready /dev/null
 phase="initial-trino-snapshot"
@@ -364,7 +424,8 @@ phase=expanded-source
 "${compose[@]}" stop native-cdc >/dev/null
 cp -- "$suite/source-expanded-v2.json" "$stage/cdc-tables.json"
 configure expand
-"${compose[@]}" up -d --force-recreate native-cdc > "$stage/native-expand.log" 2>&1
+"${compose[@]}" up --no-build --pull never -d --force-recreate native-cdc > "$stage/native-expand.log" 2>&1
+verify_running_roles base native-cdc
 sql < "$suite/40-expand-stream.sql" >/dev/null 2>&1
 readback expanded /dev/null
 phase=nullable-poison
@@ -382,13 +443,13 @@ phase="nullable-kafka-produce"
 phase="nullable-poison-readback"
 read_while_native_live mutations "$stage/fixture-offsets.json" --broker-evidence -
 control_read() {
-    "${compose[@]}" run --rm -T --no-deps         -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python         native-cdc - "$prefix" "$@" < "$suite/commit_readback.py"
+    run_pinned base native-cdc 150 -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python -- - "$prefix" "$@" < "$suite/commit_readback.py"
 }
 boundary_rows() {
     readback boundary-rows /dev/null --offset "$1" --fault "$2"
 }
 iceberg_identity() {
-    "${compose[@]}" run --rm -T --no-deps --entrypoint python         native-cdc - "$ns" < "$suite/iceberg_identity.py"
+    run_pinned base native-cdc 120 --entrypoint python -- - "$ns" < "$suite/iceberg_identity.py"
 }
 phase=restart-checkpoint-before
 restart_offset=$(control_read 0 initial meters)
@@ -396,6 +457,7 @@ restart_offset=$(control_read 0 initial meters)
 boundary_rows "$restart_offset" raw
 phase=restart-native
 "${compose[@]}" restart native-cdc >/dev/null
+verify_running_roles base native-cdc
 check_native_live
 phase=restart-new-sql-delivery
 sql <<'SQL' >/dev/null 2>&1
@@ -429,7 +491,7 @@ GO
 SQL
     control_read "$offset" new
     result=0
-    timeout 180 "${compose[@]}" run --rm -T --no-deps --entrypoint python         native-cdc - "$prefix" "$offset" "$boundary" < "$suite/commit_fault.py"         > "$stage/cdc-fault.log" 2>&1 || result=$?
+    run_pinned base native-cdc 180 --entrypoint python -- - "$prefix" "$offset" "$boundary" < "$suite/commit_fault.py"         > "$stage/cdc-fault.log" 2>&1 || result=$?
     [[ "$result" -eq 71 ]]
     grep -qx "FIXTURE_COMMIT_CRASH=$boundary" "$stage/cdc-fault.log"
     control_read "$offset" "$boundary"
@@ -437,7 +499,8 @@ SQL
     failed_iceberg=$(iceberg_identity)
     printf '%s\n' "$failed_iceberg" |
         python3 "$suite/iceberg_identity.py" compare "$baseline_iceberg" "$boundary"
-    "${compose[@]}" up -d native-cdc > "$stage/native-fault-restart.log" 2>&1
+    "${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/native-fault-restart.log" 2>&1
+    verify_running_roles base native-cdc
     control_read "$offset" restored
     boundary_rows "$offset" restored
     iceberg_identity |
@@ -474,13 +537,15 @@ GO
 SQL
     control_read "$offset" new
     result=0
-    timeout 240 "${compose[@]}" run --rm -T --no-deps native-cdc         > "$stage/outage.log" 2>&1 || result=$?
+    run_pinned base native-cdc 240 --         > "$stage/outage.log" 2>&1 || result=$?
     [[ "$result" -eq 1 ]]
     # 実際のプロセス失敗後にKafkaとPostgreSQLを独立して読む。
     control_read "$offset" outage
-    "${compose[@]}" up -d --wait --wait-timeout 120 "$dependency"         > "$stage/dependency-restart.log" 2>&1
+    "${compose[@]}" up --no-build --pull never -d --wait --wait-timeout 120 "$dependency"         > "$stage/dependency-restart.log" 2>&1
+    verify_running_roles base "$dependency"
     check_outage_failed "$offset"
-    "${compose[@]}" up -d native-cdc > "$stage/outage-restart.log" 2>&1
+    "${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/outage-restart.log" 2>&1
+    verify_running_roles base native-cdc
     control_read "$offset" restored
     check_outage_recovered "$offset"
     printf 'GENERIC_CDC_DEPENDENCY_RECOVERED=%s\n' "$dependency"
@@ -498,13 +563,15 @@ VALUES (203,N'Control DB unavailable',2.625);
 GO
 SQL
 result=0
-timeout 150 "${compose[@]}" run --rm -T --no-deps native-cdc     > "$stage/pg-outage.log" 2>&1 || result=$?
+run_pinned base native-cdc 150 --     > "$stage/pg-outage.log" 2>&1 || result=$?
 [[ "$result" -eq 1 ]]
-"${compose[@]}" up -d --wait --wait-timeout 120 catalog-db     > "$stage/pg-start.log" 2>&1
+"${compose[@]}" up --no-build --pull never -d --wait --wait-timeout 120 catalog-db     > "$stage/pg-start.log" 2>&1
+verify_running_roles base catalog-db
 # PostgreSQLへの接続が復帰してもConsumer再起動前は両方の位置が動かない。
 control_read "$offset" outage
 check_outage_failed "$offset"
-"${compose[@]}" up -d native-cdc > "$stage/pg-recover.log" 2>&1
+"${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/pg-recover.log" 2>&1
+verify_running_roles base native-cdc
 control_read "$offset" restored
 check_outage_recovered "$offset"
 printf 'GENERIC_CDC_DEPENDENCY_RECOVERED=%s\n' catalog-db
@@ -538,9 +605,10 @@ readback raw-parity "$stage/broker-evidence.json" --broker-evidence -
 phase=bounded-replay
 "${compose[@]}" stop native-cdc >/dev/null
 replay_offset=$(control_read 0 initial)
-"${compose[@]}" run --rm -T --no-deps --entrypoint python native-cdc     - "$prefix" < "$suite/replay_probe.py"
+run_pinned base native-cdc 120 --entrypoint python -- - "$prefix" < "$suite/replay_probe.py"
 test "$(control_read 0 initial)" = "$replay_offset"
-"${compose[@]}" up -d native-cdc > "$stage/replay-restart.log" 2>&1
+"${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/replay-restart.log" 2>&1
+verify_running_roles base native-cdc
 phase=postgres-logical-restore
 pg() {
     "${compose[@]}" exec -T catalog-db psql -X -qAt -v ON_ERROR_STOP=1         --username lakekeeper --dbname "$1" "${@:2}"
@@ -549,7 +617,7 @@ pg() {
 backup_offset=$(control_read 0 initial)
 [[ "$backup_offset" =~ ^[0-9]+$ ]]
 restore_tool() {
-    "${compose[@]}" run --rm -T --no-deps         -v "$stage:/run/generic-cdc-bootstrap" --entrypoint python         native-cdc - "$1" --fixture-prefix "$prefix" < "$suite/control_backup_probe.py"
+    run_pinned base native-cdc 150 -v "$stage:/run/generic-cdc-bootstrap" --entrypoint python -- - "$1" --fixture-prefix "$prefix" < "$suite/control_backup_probe.py"
 }
 restore_tool backup
 test -s "$stage/control-backup.bin" && test -s "$stage/control-receipt.json"
@@ -575,16 +643,16 @@ chmod 0444 "$stage/pg-hba.conf"
 pg postgres -c 'SELECT pg_reload_conf()' | grep -qx t
 restore_tool restore
 observe_restore() {
-    "${compose[@]}" run --rm -T --no-deps \
-        -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python \
-        native-cdc - "$prefix" "$1" < "$suite/restore_observer.py"
+    run_pinned base native-cdc 150 \
+        -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python -- \
+        - "$prefix" "$1" < "$suite/restore_observer.py"
 }
 restore_readonly() {
     local expectation="$1" before after observed rc=0
     before=$(observe_restore "$expectation")
     CDC_SETTINGS_FILE="$stage/restore-reader-settings.json" \
         CDC_CONTROL_PASSWORD_FILE="$stage/restore-reader.password" \
-        timeout 140 "${compose[@]}" run --rm -T --no-deps             -v "$stage/restore-completed.json:/run/cdc/restore-completed.json:ro"             native-cdc python -m native.cdc reconcile-restored \
+        run_pinned base native-cdc 140 -v "$stage/restore-completed.json:/run/cdc/restore-completed.json:ro" -- python -m native.cdc reconcile-restored \
             > "$stage/restore-readonly.log" 2>&1 || rc=$?
     after=$(observe_restore "$expectation")
     if [[ "$before" != "$after" ]]; then
@@ -611,7 +679,8 @@ restore_readonly() {
 phase="postgres-readonly-restore-matches"
 restore_readonly matches
 phase="postgres-advance-original"
-"${compose[@]}" up -d native-cdc > "$stage/after-restore-start.log" 2>&1
+"${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/after-restore-start.log" 2>&1
+verify_running_roles base native-cdc
 sql <<'SQL' >/dev/null 2>&1
 USE [cdc_generic_fixture];
 INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
@@ -626,7 +695,7 @@ phase="postgres-synthetic-restart-handoff"
 restore_tool handoff
 phase=postgres-outdated-reconciliation
 restore_result=0
-CDC_SETTINGS_FILE="$stage/restore-settings.json" CDC_CONTROL_PASSWORD_FILE="$stage/restore-app.password"     timeout 140 "${compose[@]}" run --rm -T --no-deps native-cdc     > "$stage/restore-reconcile.log" 2>&1 || restore_result=$?
+CDC_SETTINGS_FILE="$stage/restore-settings.json" CDC_CONTROL_PASSWORD_FILE="$stage/restore-app.password"     run_pinned base native-cdc 140 --     > "$stage/restore-reconcile.log" 2>&1 || restore_result=$?
 restored_native_status=$(PYTHONPATH="$root" python3 "$suite/initial_status.py"     native < "$stage/restore-reconcile.log")
 printf '%s\n' "$restored_native_status"
 [[ "$restore_result" -eq 1 ]]
@@ -703,10 +772,13 @@ PY_HBA
 chmod 0444 "$stage/pg-hba.conf"
 diagnostics=("${compose[@]}" -f deploy/operations/compose.cdc-control-pgadmin.yaml
     -f "$suite/compose.pgadmin.generic-cdc-e2e.yaml" --profile cdc-control-diagnostics)
+phase="pgadmin-image-binding"
+verify_compose_recipe diagnostics "${diagnostics[@]}"
 phase="pgadmin-compose-start"
-"${diagnostics[@]}" up -d --wait --wait-timeout 120 catalog-db cdc-control-pgadmin     > "$stage/pgadmin-start.log" 2>&1
+"${diagnostics[@]}" up --no-build --pull never -d --wait --wait-timeout 120 catalog-db cdc-control-pgadmin     > "$stage/pgadmin-start.log" 2>&1
+verify_running_roles diagnostics catalog-db cdc-control-pgadmin
 phase="pgadmin-network-roles"
-"${diagnostics[@]}" run --rm -T --no-deps generic-pgadmin-probe     - "$CDC_PGADMIN_SUBNET" < "$suite/pgadmin_db_probe.py"
+run_pinned diagnostics generic-pgadmin-probe 120 -- - "$CDC_PGADMIN_SUBNET" < "$suite/pgadmin_db_probe.py"
 phase="pgadmin-internal-tls"
 # pgAdminのコンテナーrunningとは別に、GunicornのTLS準備を内部IPv4で確認。
 # 内部探針の TCP 待機60秒 + 単発 TLS 15秒に Docker exec/DNS の余裕を残す。
@@ -767,7 +839,8 @@ kill -0 "$pgadmin_forward_pid"
 stop_pgadmin_forward
 "${diagnostics[@]}" stop cdc-control-pgadmin >/dev/null
 offset=$(control_read 0 initial)
-"${diagnostics[@]}" up -d native-cdc > "$stage/ui-off-cdc.log" 2>&1
+"${diagnostics[@]}" up --no-build --pull never -d native-cdc > "$stage/ui-off-cdc.log" 2>&1
+verify_running_roles diagnostics native-cdc
 sql <<'SQL' >/dev/null 2>&1
 USE [cdc_generic_fixture];
 INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
@@ -790,7 +863,7 @@ PY_TABLE
 }
 expect_blocked() {
     local reason="$1" table="$2" rc=0 observed
-    CDC_TABLE_CONFIG_FILE="$stage/one-table.json"         timeout 150 "${compose[@]}" run --rm -T --no-deps native-cdc         > "$stage/blocked.log" 2>&1 || rc=$?
+    CDC_TABLE_CONFIG_FILE="$stage/one-table.json"         run_pinned base native-cdc 150 --         > "$stage/blocked.log" 2>&1 || rc=$?
     # 実ランタイムの停止理由とDB証跡を別々に確認する。
     printf 'GENERIC_CDC_EXPECT_BLOCKED_EXIT=%s\n' "$rc"
     local status
@@ -863,7 +936,7 @@ for shape in missing wrong; do
       wrong) table=計測点; reason=CAPTURE_GENERATION_CHANGED ;;
     esac
     offset=$(control_read 0 initial "$table")
-    delivered=$("${compose[@]}" run --rm -T --no-deps --entrypoint python native-cdc - "$prefix" "$shape" < "$suite/kafka_fixture.py")
+    delivered=$(run_pinned base native-cdc 120 --entrypoint python -- - "$prefix" "$shape" < "$suite/kafka_fixture.py")
     [[ "$offset" == "$delivered" ]]
     only_table "$table"
     expect_blocked "$reason" "$table"

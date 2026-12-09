@@ -1,5 +1,8 @@
 # GitHubの使い捨てランナー専用。会社・開発機のサービスには接続しない。
 services:
+  lakehouse:
+    # この合成試験では同じrunnerで検証済みのlocal imageだけを使う。
+    pull_policy: never
   generic-broker:
     image: ${GENERIC_CDC_KAFKA_IMAGE:?}
     pull_policy: never

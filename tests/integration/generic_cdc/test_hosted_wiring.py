@@ -37,7 +37,7 @@ class HostedWiringTest(unittest.TestCase):
         self.assertIn("branches: [main, codex/generic-cdc-pg-iceberg]", text)
         self.assertIn("runs-on: ubuntu-26.04", text)
         self.assertLess(
-            text.index("cdc_infrastructure_image_gate\n"),
+            text.index("cdc_infrastructure_image_gate"),
             text.index("tests/integration/generic_cdc/run.sh\n"),
         )
         compose = (
@@ -66,7 +66,10 @@ class HostedWiringTest(unittest.TestCase):
         self.assertNotIn("env_file:", probe)
         self.assertIn("generic_cdc_readback:\n    internal: true", compose)
         runner = (suite / "run.sh").read_text()
-        self.assertIn('trino-readback "$stage_name"', runner)
+        self.assertIn(
+            'run_pinned base trino-readback 360 -- "$stage_name"',
+            runner,
+        )
         self.assertNotIn("port trino-generic-cdc", runner)
 
     def test_restore_handoff_preserves_maintenance_boundary(self):
@@ -194,6 +197,29 @@ class HostedWiringTest(unittest.TestCase):
             unique, runner.index("GENERIC_CDC_SQL_TO_TRINO_PHASES_PASS")
         )
         self.assertGreater(unique, runner.index("isolated-retention-gap"))
+
+    def test_runtime_recipe_and_actual_container_identity_are_required(self):
+        suite = ROOT / "tests/integration/generic_cdc"
+        runner = (suite / "run.sh").read_text()
+        overlay = (suite / "compose.services.generic-cdc-e2e.yaml").read_text()
+        self.assertIn('runtime_image bind "$project"', runner)
+        self.assertIn(
+            'runtime_image verify-compose "$project" "$scope"', runner
+        )
+        self.assertIn("config --format json 2>/dev/null |", runner)
+        self.assertIn("verify_compose_recipe diagnostics", runner)
+        self.assertIn('"$container" >&2', runner)
+        self.assertIn('run --pull never --name "$name"', runner)
+        self.assertIn("up --no-build --pull never", runner)
+        self.assertNotIn("up -d --build", runner)
+        self.assertNotIn("run --rm -T --no-deps", runner)
+        self.assertIn("lakehouse:", overlay)
+        self.assertIn("pull_policy: never", overlay)
+        proof = runner.index("GENERIC_CDC_RUNTIME_ONEOFF_UNVERIFIED")
+        self.assertLess(
+            proof, runner.index('docker --context default rm "$container"')
+        )
+        self.assertLess(proof, runner.index('cat -- "$evidence"'))
 
     def test_no_local_execution_and_no_stage_reuse(self):
         with self.assertRaises(ValueError):
