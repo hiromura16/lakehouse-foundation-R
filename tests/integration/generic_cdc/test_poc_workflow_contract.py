@@ -22,6 +22,14 @@ ZERO_RECEIPT = (
     f"{CRITICAL_PREFIX}_UNACCEPTED=0",
     f"{CRITICAL_PREFIX}=0",
 )
+LANGUAGE_ROWS = (
+    "POC_RUNTIME_LANGUAGE_POSTGRES=OBSERVED",
+    "POC_RUNTIME_LANGUAGE_CATALOG=NOT_OBSERVED",
+    "POC_RUNTIME_LANGUAGE_STORAGE=OBSERVED",
+    "POC_RUNTIME_LANGUAGE_SQLSERVER=NOT_APPLICABLE",
+    "POC_RUNTIME_LANGUAGE_TRINO=OBSERVED",
+    "POC_RUNTIME_LANGUAGE_NATIVE=OBSERVED",
+)
 EXCEPTION_RECEIPT = (
     f"{CRITICAL_PREFIX}_DETECTED=1",
     f"{CRITICAL_PREFIX}_ACCEPTED_EXCEPTION=1",
@@ -79,6 +87,7 @@ class PoCWorkflowContractTest(unittest.TestCase):
         counts=ZERO_RECEIPT,
         event="pull_request",
         pr="90",
+        languages=LANGUAGE_ROWS,
     ):
         workflow = GENERIC.read_text(encoding="utf-8")
         gate = workflow.split("          # 公開できる固定列挙", 1)[1]
@@ -102,6 +111,7 @@ class PoCWorkflowContractTest(unittest.TestCase):
         if extra is not None:
             rows.append(f"POC_RUNTIME_IMAGE_{extra}=sha256:{'c' * 64}")
         rows.extend(counts)
+        rows.extend(languages)
         rows.append("unexpected synthetic material must never be printed")
         rows.extend(details)
         rows.extend(
@@ -170,6 +180,21 @@ class PoCWorkflowContractTest(unittest.TestCase):
                 [], counts=EXCEPTION_RECEIPT, event=event, pr=pr
             )
             self.assertNotEqual(result.returncode, 0)
+
+    def test_language_observations_are_exact_and_complete(self):
+        """Publish the catalog's unknown, never invent full coverage."""
+        result = self.verify_scan_receipt([])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(LANGUAGE_ROWS[1], result.stdout.splitlines())
+        for languages in (
+            LANGUAGE_ROWS[1:],
+            (*LANGUAGE_ROWS, LANGUAGE_ROWS[1]),
+            (*LANGUAGE_ROWS, "POC_RUNTIME_LANGUAGE_PGADMIN=OBSERVED"),
+            ("POC_RUNTIME_LANGUAGE_POSTGRES=INVALID", *LANGUAGE_ROWS[1:]),
+        ):
+            with self.subTest(languages=languages):
+                result = self.verify_scan_receipt([], languages=languages)
+                self.assertNotEqual(result.returncode, 0)
 
     def test_duplicate_incomplete_and_mismatching_counts_block(self):
         receipts = (

@@ -130,6 +130,9 @@ jobs:
           summary+="|POC_RUNTIME_IMAGE_($roles)=sha256:[a-f0-9]{64}"
           summary+="|POC_RUNTIME_STAGE=(external-($lower)|native|trivy)"
           summary+="|POC_RUNTIME_SCAN_ROLE=($lower|native)"
+          scan_roles='POSTGRES|CATALOG|STORAGE|SQLSERVER|TRINO|NATIVE'
+          language='OBSERVED|NOT_OBSERVED|NOT_APPLICABLE'
+          summary+="|POC_RUNTIME_LANGUAGE_($scan_roles)=($language)"
           publishers='PRIOR_VERIFIED_EXACT|ATTACHMENT_NOT_VERIFIED|NOT_VERIFIED|DERIVED_LOCAL'
           summary+="|POC_RUNTIME_PUBLISHER_($roles)=($publishers))$"
           grep -E "$summary" "$result" || :
@@ -161,6 +164,10 @@ jobs:
               ;;
             *) exit 1 ;;
           esac
+          test "$(grep -c '^POC_RUNTIME_LANGUAGE_' "$result")" -eq 6
+          for role in POSTGRES CATALOG STORAGE SQLSERVER TRINO NATIVE; do
+            test "$(grep -Ec "^POC_RUNTIME_LANGUAGE_${role}=($language)$" "$result")" -eq 1
+          done
           test "$(grep -c '^POC_RUNTIME_IMAGE_' "$result")" -eq 8
           for role in POSTGRES CATALOG STORAGE SQLSERVER TRINO NATIVE KAFKA CONNECT; do
             test "$(grep -Ec "^POC_RUNTIME_IMAGE_${role}=sha256:[a-f0-9]{64}$" "$result")" -eq 1
