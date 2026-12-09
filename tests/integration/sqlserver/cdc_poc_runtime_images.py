@@ -89,11 +89,11 @@ PUBLISHER_EVIDENCE = {
         "ATTACHMENT_NOT_VERIFIED",
     ),
 }
-# OS inventory is mandatory for every role; selected application forms must
-# additionally be recognized by the exact Trivy version.
+# OS inventory is mandatory. Recognizable application forms are
+# reported in Base PoC; Diagnostics still requires them.
 COVERAGE = {
     "postgres": ("alpine", {"gobinary"}),
-    "catalog": (None, {"rustbinary"}),
+    "catalog": ("debian", {"rustbinary"}),
     "storage": ("alpine", {"gobinary"}),
     "sqlserver": ("ubuntu", set()),
     "trino": ("redhat", {"jar"}),
@@ -435,7 +435,15 @@ def enforce_runtime_counts(raw, counts, raw_types, exception, now):
     return 1, 1
 
 
-def require_report(slot, record, ident, raw, exception=False, now=None):
+def require_report(
+    slot,
+    record,
+    ident,
+    raw,
+    exception=False,
+    now=None,
+    observe_language=False,
+):
     """Require the fixed role inventory in the underlying report."""
     expected_os, libraries = COVERAGE[slot]
     family = record.get("os")
@@ -466,27 +474,34 @@ def require_report(slot, record, ident, raw, exception=False, now=None):
             "POC_RUNTIME_SCAN_CLASS",
         )
         raw_types.add(kind_type)
-        inventory_data = entry.get("Packages")
-        if (
+        inventory_data = entry.get("Packages", [])
+        required(
             isinstance(inventory_data, list)
-            and inventory_data
             and all(
                 isinstance(row, dict)
                 and isinstance(row.get("Name"), str)
                 and bool(row["Name"])
                 for row in inventory_data
-            )
-        ):
+            ),
+            "POC_RUNTIME_SCAN_PACKAGE_SHAPE",
+        )
+        if inventory_data:
             inventory.add((kind, kind_type))
+    language_seen = {("lang-pkgs", kind) for kind in libraries} <= inventory
     required(
-        {("os-pkgs", family)} | {("lang-pkgs", kind) for kind in libraries}
-        <= inventory
+        ("os-pkgs", family) in inventory
+        and (observe_language or language_seen)
         and set(record["counts"]) == raw_types,
         "POC_RUNTIME_SCAN_COVERAGE",
     )
-    return enforce_runtime_counts(
+    detected, accepted = enforce_runtime_counts(
         raw, record["counts"], raw_types, exception, now
     )
+    if not libraries:
+        language = "NOT_APPLICABLE"
+    else:
+        language = "OBSERVED" if language_seen else "NOT_OBSERVED"
+    return detected, accepted, language
 
 
 def derived(archive, slot):
@@ -716,6 +731,7 @@ def validate_scan_record(
             raw,
             exception=pg_poc_exception(slot, ident, remote, mode, now),
             now=now,
+            observe_language=mode == "base",
         )
     except KeyError as err:
         raise ValueError("POC_RUNTIME_SCAN_RESULT_FIELD") from err
@@ -803,7 +819,7 @@ def scan(runner, archive, sha, mode):
         ):
             print(f"POC_RUNTIME_SCAN_ROLE={slot}", flush=True)
             path = output / f"image-{index:02d}.json"
-            observed, waived = validate_scan_record(
+            observed, waived, language = validate_scan_record(
                 slot,
                 ident,
                 report,
@@ -814,6 +830,10 @@ def scan(runner, archive, sha, mode):
             )
             detected += observed
             accepted += waived
+            print(
+                f"POC_RUNTIME_LANGUAGE_{slot.upper()}={language}",
+                flush=True,
+            )
     rows.update(pair)
     with (archive / "poc-runtime.json").open("x", encoding="utf-8") as fd:
         json.dump(

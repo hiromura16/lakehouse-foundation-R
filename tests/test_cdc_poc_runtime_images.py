@@ -125,6 +125,64 @@ class RuntimeContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "POC_RUNTIME_SCAN_COVERAGE"):
             poc.require_report("postgres", record, self.ident, raw)
 
+    def test_base_catalog_language_unknown_is_not_complete_coverage(self):
+        """An OS-only scan may report unknown language only in Base PoC."""
+        counts = {
+            name: {"fix_available": 0, "no_fix_listed": 0}
+            for name in ("CRITICAL", "HIGH")
+        }
+        record = {
+            "image_id": self.ident,
+            "os_scanned": True,
+            "os": "debian",
+            "counts": {"debian": counts},
+        }
+        os_result = {
+            "Type": "debian",
+            "Class": "os-pkgs",
+            "Packages": [{"Name": "base"}],
+        }
+        raw = {
+            "Metadata": {
+                "ImageID": self.ident,
+                "OS": {"Family": "debian"},
+                "ImageConfig": {"os": "linux", "architecture": "amd64"},
+            },
+            "Results": [os_result],
+        }
+
+        def validate():
+            return poc.require_report(
+                "catalog", record, self.ident, raw, observe_language=True
+            )
+
+        self.assertEqual(validate(), (0, 0, "NOT_OBSERVED"))
+        with self.assertRaisesRegex(ValueError, "SCAN_COVERAGE"):
+            poc.require_report("catalog", record, self.ident, raw)
+        lang_counts = {
+            name: {"fix_available": 0, "no_fix_listed": 0}
+            for name in ("CRITICAL", "HIGH")
+        }
+        lang = {
+            "Type": "rustbinary",
+            "Class": "lang-pkgs",
+            "Packages": [{"Name": "crate"}],
+        }
+        raw["Results"].append(lang)
+        record["counts"]["rustbinary"] = lang_counts
+        self.assertEqual(validate(), (0, 0, "OBSERVED"))
+        lang_counts["CRITICAL"]["no_fix_listed"] = 1
+        with self.assertRaisesRegex(ValueError, "TRIVY_CRITICAL"):
+            validate()
+        lang_counts["CRITICAL"]["no_fix_listed"] = 0
+        lang["Packages"] = [{"not_name": "malformed"}]
+        with self.assertRaisesRegex(ValueError, "SCAN_PACKAGE_SHAPE"):
+            validate()
+        lang["Packages"] = []
+        os_result["Packages"] = []
+        with self.assertRaisesRegex(ValueError, "SCAN_COVERAGE"):
+            validate()
+
     def test_runtime_scan_diagnostics_never_reveal_raw_errors(self):
         """Classify private process/result failures without allowing them."""
 
