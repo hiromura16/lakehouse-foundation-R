@@ -120,9 +120,11 @@ class HostedWiringTest(unittest.TestCase):
             browser.index('secret("control-reader.password")'),
         )
 
-    def test_pgadmin_reader_tree_and_distinct_sql_permissions(self):
+    def test_pgadmin_reader_ui_and_authoritative_postgres_permissions(self):
         suite = ROOT / "tests/integration/generic_cdc"
         browser = (suite / "pgadmin_browser.mjs").read_text()
+        reader = (suite / "pgadmin_db_probe.py").read_text()
+        runner = (suite / "run.sh").read_text()
         self.assertIn("#id-object-explorer", browser)
         self.assertLess(
             browser.index('expand("Synthetic CDC Sources",'),
@@ -133,8 +135,25 @@ class HostedWiringTest(unittest.TestCase):
             browser.index("Execute script"),
         )
         self.assertIn("current_user, current_database(), count(*)", browser)
-        self.assertIn("permission denied for schema cdc_control", browser)
-        self.assertIn("permission denied for table cdc_sources", browser)
+        self.assertIn("HAVING count(*) > 0", browser)
+        self.assertIn("BROWSER_READER_SELECT_PASS", browser)
+        for sql in (
+            "INSERT INTO",
+            "UPDATE cdc_control",
+            "DELETE FROM",
+            "CREATE TABLE",
+        ):
+            self.assertNotIn(sql, browser)
+            self.assertIn(sql, reader)
+        self.assertIn('exc.sqlstate != "42501"', reader)
+        self.assertIn("force_rollback=True", reader)
+        self.assertIn('reject("lakekeeper", _READER, reader)', reader)
+        off = runner.index("stop cdc-control-pgadmin")
+        after_off = runner.index('control_read "$offset" restored', off)
+        self.assertGreater(
+            runner.index("GENERIC_CDC_PGADMIN_OFF_CDC_PROGRESS_PASS"),
+            after_off,
+        )
 
     def test_no_local_execution_and_no_stage_reuse(self):
         with self.assertRaises(ValueError):

@@ -724,6 +724,7 @@ VALUES (201,N'pgAdmin stopped',1.625);
 GO
 SQL
 control_read "$offset" restored
+echo 'GENERIC_CDC_PGADMIN_OFF_CDC_PROGRESS_PASS'
 "${diagnostics[@]}" stop native-cdc >/dev/null
 # 以降は本ランナーで作った合成groupとtopic以外を指定しない。
 only_table() {
