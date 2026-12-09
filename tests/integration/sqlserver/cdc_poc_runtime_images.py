@@ -430,6 +430,63 @@ def publisher_evidence(slot, row):
     return "NOT_VERIFIED"
 
 
+def validate_scan_record(slot, ident, report, path, parse):
+    """Distinguish scanner failure boundaries without exposing its output."""
+    if "error" in report:
+        reasons = {
+            "TimeoutExpired": "POC_RUNTIME_SCAN_PROCESS_TIMEOUT",
+            "CalledProcessError": "POC_RUNTIME_SCAN_PROCESS_EXIT",
+            "KeyError": "POC_RUNTIME_SCAN_RESULT_FIELD",
+            "TypeError": "POC_RUNTIME_SCAN_RESULT_SHAPE",
+            "JSONDecodeError": "POC_RUNTIME_SCAN_RESULT_JSON",
+        }
+        kind = report["error"]
+        if kind != "ValueError":
+            raise ValueError(reasons.get(kind, "POC_RUNTIME_SCAN_RESULT_ERROR"))
+        # Some fixed report-parser ValueErrors are retained only as a type in
+        # the shared scanner. Recover those reasons from the private report.
+    try:
+        metadata = path.lstat()
+        required(stat.S_ISREG(metadata.st_mode), "POC_RUNTIME_SCAN_RECORD_TYPE")
+        required(
+            0 < metadata.st_size <= 128 * 1024**2,
+            "POC_RUNTIME_SCAN_RECORD_SIZE",
+        )
+        payload = path.read_bytes()
+    except FileNotFoundError as err:
+        raise ValueError("POC_RUNTIME_SCAN_RECORD_MISSING") from err
+    except OSError as err:
+        raise ValueError("POC_RUNTIME_SCAN_RECORD_READ") from err
+    try:
+        raw = json.loads(payload)
+        recomputed = parse(raw, ident)
+    except (UnicodeDecodeError, json.JSONDecodeError) as err:
+        raise ValueError("POC_RUNTIME_SCAN_RESULT_JSON") from err
+    except KeyError as err:
+        raise ValueError("POC_RUNTIME_SCAN_RESULT_FIELD") from err
+    except TypeError as err:
+        raise ValueError("POC_RUNTIME_SCAN_RESULT_SHAPE") from err
+    except ValueError as err:
+        reasons = {
+            "IMAGE_ID_CHANGED": "POC_RUNTIME_SCAN_IMAGE_ID_CHANGED",
+            "IMAGE_SCAN_SEVERITY_UNEXPECTED":
+                "POC_RUNTIME_SCAN_SEVERITY_UNEXPECTED",
+        }
+        reason = reasons.get(str(err), "POC_RUNTIME_SCAN_RESULT_ERROR")
+        raise ValueError(reason) from err
+    required(
+        "error" not in report
+        and all(report.get(k) == v for k, v in recomputed.items()),
+        "POC_RUNTIME_SCAN_RECORD_MISMATCH",
+    )
+    try:
+        require_report(slot, report, ident, raw)
+    except KeyError as err:
+        raise ValueError("POC_RUNTIME_SCAN_RESULT_FIELD") from err
+    except TypeError as err:
+        raise ValueError("POC_RUNTIME_SCAN_RESULT_SHAPE") from err
+
+
 def scan(runner, archive, sha, mode):
     """Scan only the actual runtimes and record their exact identities."""
     tool = Path(os.environ["CDC_TRIVY"]).resolve(strict=True)
@@ -471,21 +528,9 @@ def scan(runner, archive, sha, mode):
         ):
             print(f"POC_RUNTIME_SCAN_ROLE={slot}", flush=True)
             path = output / f"image-{index:02d}.json"
-            required(
-                path.stat().st_size <= 128 * 1024**2,
-                "POC_RUNTIME_SCAN_RECORD",
+            validate_scan_record(
+                slot, row["manifest"], report, path, scanner["scan_report"]
             )
-            raw = json.loads(path.read_bytes())
-            required(
-                all(
-                    report.get(k) == v
-                    for k, v in scanner["scan_report"](
-                        raw, row["manifest"]
-                    ).items()
-                ),
-                "POC_RUNTIME_SCAN_RECORD",
-            )
-            require_report(slot, report, row["manifest"], raw)
     rows.update(pair)
     with (archive / "poc-runtime.json").open("x", encoding="utf-8") as fd:
         json.dump(

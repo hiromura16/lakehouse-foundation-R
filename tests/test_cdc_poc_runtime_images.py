@@ -4,7 +4,7 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tests.integration.sqlserver import cdc_poc_runtime_images as poc
 
@@ -122,6 +122,49 @@ class RuntimeContractTest(unittest.TestCase):
         record["os_scanned"] = False
         with self.assertRaisesRegex(ValueError, "POC_RUNTIME_SCAN_COVERAGE"):
             poc.require_report("postgres", record, self.ident, raw)
+
+    def test_runtime_scan_diagnostics_never_reveal_raw_errors(self):
+        """Classify private process/result failures without allowing them."""
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "scan.json"
+            for failure, reason in (
+                ("TimeoutExpired", "PROCESS_TIMEOUT"),
+                ("CalledProcessError", "PROCESS_EXIT"),
+                ("JSONDecodeError", "RESULT_JSON"),
+                ("hidden secret", "RESULT_ERROR"),
+            ):
+                with self.subTest(failure=failure):
+                    with self.assertRaisesRegex(
+                        ValueError, f"^POC_RUNTIME_SCAN_{reason}$"
+                    ):
+                        poc.validate_scan_record(
+                            "postgres", self.ident, {"error": failure},
+                            path, Mock(),
+                        )
+            with self.assertRaisesRegex(ValueError, "RECORD_MISSING"):
+                poc.validate_scan_record(
+                    "postgres", self.ident, {}, path, Mock()
+                )
+            path.write_text("{}")
+            for failure, reason in (
+                ("IMAGE_ID_CHANGED", "IMAGE_ID_CHANGED"),
+                ("IMAGE_SCAN_SEVERITY_UNEXPECTED", "SEVERITY_UNEXPECTED"),
+                ("hidden secret", "RESULT_ERROR"),
+            ):
+                with self.subTest(failure=failure):
+                    with self.assertRaisesRegex(
+                        ValueError, f"^POC_RUNTIME_SCAN_{reason}$"
+                    ):
+                        poc.validate_scan_record(
+                            "postgres", self.ident, {"error": "ValueError"},
+                            path, Mock(side_effect=ValueError(failure)),
+                        )
+            with self.assertRaisesRegex(ValueError, "RECORD_MISMATCH"):
+                poc.validate_scan_record(
+                    "postgres", self.ident, {"error": "ValueError"},
+                    path, Mock(return_value={}),
+                )
 
     def test_container_labels_bind_exact_service_and_project(self):
         """An arbitrary same-image container cannot satisfy acceptance."""
