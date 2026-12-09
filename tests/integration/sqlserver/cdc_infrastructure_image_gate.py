@@ -1,5 +1,6 @@
 """Isolated CDC image receipt and security coverage gate."""
 
+import argparse
 import json
 import os
 import re
@@ -290,6 +291,9 @@ def resolve_archive(archives, slot):
 
 def main():
     """Run only using the exact isolated workflow build outputs."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--poc-runtime-receipt", action="store_true")
+    args = parser.parse_args()
     stage = "runner"
     try:
         require(
@@ -363,6 +367,13 @@ def main():
                 vendor,
                 datetime.now(UTC),
             )
+        if args.poc_runtime_receipt:
+            stage = "poc-derived-receipt"
+            # Only reached after exact image/coverage/advisory evaluation.
+            path = archives / "poc-derived-security.json"
+            with path.open("x", encoding="utf-8") as fd:
+                os.fchmod(fd.fileno(), 0o600)
+                json.dump({"checkout": sha, "manifests": ids}, fd)
         print(
             json.dumps(
                 {

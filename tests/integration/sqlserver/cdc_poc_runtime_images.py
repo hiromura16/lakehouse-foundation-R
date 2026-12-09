@@ -5,6 +5,7 @@ import json
 import os
 import re
 import runpy
+import stat
 import subprocess
 import sys
 import tempfile
@@ -57,6 +58,17 @@ EXTERNAL = {
         "docker.io/dpage/pgadmin4:9.19@sha256:"
         "3591b3d02910dcd817dec6fcaa681c278ba6966945283dd0ea0042731c330c83"
     ),
+}
+# OS inventory is mandatory for every role; selected application forms must
+# additionally be recognized by the exact Trivy version.
+COVERAGE = {
+    "postgres": ("alpine", {"gobinary"}),
+    "catalog": (None, {"rustbinary"}),
+    "storage": ("alpine", {"gobinary"}),
+    "sqlserver": ("ubuntu", set()),
+    "trino": ("redhat", {"jar"}),
+    "pgadmin": ("alpine", {"python-pkg"}),
+    "native": ("debian", {"python-pkg"}),
 }
 NATIVE_TAG = "foundation-r-generic-cdc-native:isolated-verified"
 NATIVE_PYTHON = (
@@ -273,16 +285,56 @@ def native(runner):
             hidden(*DOCKER, "buildx", "rm", builder)
 
 
-def require_report(record, ident):
-    """Require proven OS inventory and zero fixable or unfixed CRITICAL."""
+def require_report(slot, record, ident, raw):
+    """Require the fixed role inventory in the underlying report."""
+    expected_os, libraries = COVERAGE[slot]
+    family = record.get("os")
     required(
         record.get("image_id") == ident
         and "error" not in record
         and record.get("os_scanned") is True
+        and isinstance(family, str)
+        and bool(family)
+        and (expected_os is None or family == expected_os)
         and bool(record.get("counts")),
         "POC_RUNTIME_SCAN_COVERAGE",
     )
-    gate.require_counts(record["counts"], set(record["counts"]))
+    meta = raw["Metadata"]
+    required(
+        meta["ImageID"] == ident
+        and (meta["ImageConfig"]["os"], meta["ImageConfig"]["architecture"])
+        == ("linux", "amd64")
+        and meta["OS"]["Family"] == family,
+        "POC_RUNTIME_SCAN_IDENTITY",
+    )
+    inventory = set()
+    raw_types = set()
+    for entry in raw["Results"]:
+        kind, kind_type = entry["Class"], entry["Type"]
+        required(
+            (kind == "os-pkgs" and kind_type == family) or kind == "lang-pkgs",
+            "POC_RUNTIME_SCAN_CLASS",
+        )
+        raw_types.add(kind_type)
+        inventory_data = entry.get("Packages")
+        if (
+            isinstance(inventory_data, list)
+            and inventory_data
+            and all(
+                isinstance(row, dict)
+                and isinstance(row.get("Name"), str)
+                and bool(row["Name"])
+                for row in inventory_data
+            )
+        ):
+            inventory.add((kind, kind_type))
+    required(
+        {("os-pkgs", family)} | {("lang-pkgs", kind) for kind in libraries}
+        <= inventory
+        and set(record["counts"]) == raw_types,
+        "POC_RUNTIME_SCAN_COVERAGE",
+    )
+    gate.require_counts(record["counts"], raw_types)
 
 
 def derived(archive, slot):
@@ -298,6 +350,35 @@ def derived(archive, slot):
     return {"reference": tag, "manifest": manifest}
 
 
+def private_receipt(path, reason):
+    """Read only small owner-only regular evidence in the runner directory."""
+    mode = path.lstat()
+    required(
+        stat.S_ISREG(mode.st_mode)
+        and mode.st_uid == os.getuid()
+        and mode.st_mode & 0o077 == 0
+        and mode.st_size <= MAX_JSON,
+        reason,
+    )
+    return images.decode(path.read_bytes())
+
+
+def verified_pair(archive, sha):
+    """Bind the two earlier mandatory coverage decisions to this checkout."""
+    path = archive / "poc-derived-security.json"
+    document = private_receipt(path, "POC_RUNTIME_DERIVED_RECEIPT")
+    pair = {slot: derived(archive, slot) for slot in ("kafka", "connect")}
+    expected = {
+        "checkout": sha,
+        "manifests": {name: row["manifest"] for name, row in pair.items()},
+    }
+    required(
+        document == expected,
+        "POC_RUNTIME_DERIVED_RECEIPT",
+    )
+    return pair
+
+
 def scan(runner, archive, sha):
     """Scan only the actual runtimes and record their exact identities."""
     tool = Path(os.environ["CDC_TRIVY"]).resolve(strict=True)
@@ -306,6 +387,7 @@ def scan(runner, archive, sha):
         and tool.parent.name.startswith("cdc-trivy."),
         "POC_RUNTIME_TRIVY_OWNER",
     )
+    pair = verified_pair(archive, sha)
     rows = {}
     for slot, ref in EXTERNAL.items():
         stage = f"external-{slot}"
@@ -327,11 +409,27 @@ def scan(runner, archive, sha):
         )
         gate.check_databases(db, datetime.now(UTC))
         required(len(reports) == len(identifiers), "POC_RUNTIME_SCAN_COUNT")
-        for (slot, row), report in zip(rows.items(), reports, strict=True):
+        for index, ((slot, row), report) in enumerate(
+            zip(rows.items(), reports, strict=True), start=1
+        ):
             print(f"POC_RUNTIME_SCAN_ROLE={slot}", flush=True)
-            require_report(report, row["manifest"])
-    for slot in ("kafka", "connect"):
-        rows[slot] = derived(archive, slot)
+            path = output / f"image-{index:02d}.json"
+            required(
+                path.stat().st_size <= 128 * 1024**2,
+                "POC_RUNTIME_SCAN_RECORD",
+            )
+            raw = json.loads(path.read_bytes())
+            required(
+                all(
+                    report.get(k) == v
+                    for k, v in scanner["scan_report"](
+                        raw, row["manifest"]
+                    ).items()
+                ),
+                "POC_RUNTIME_SCAN_RECORD",
+            )
+            require_report(slot, report, row["manifest"], raw)
+    rows.update(pair)
     with (archive / "poc-runtime.json").open("x", encoding="utf-8") as fd:
         json.dump({"checkout": sha, "images": rows}, fd, sort_keys=True)
     for slot, row in rows.items():
@@ -342,7 +440,9 @@ def scan(runner, archive, sha):
 
 def receipt(archive, sha):
     """Reject stale receipts, scope drift, and all OCI substitution."""
-    document = images.decode((archive / "poc-runtime.json").read_bytes())
+    pair = verified_pair(archive, sha)
+    path = archive / "poc-runtime.json"
+    document = private_receipt(path, "POC_RUNTIME_RECEIPT_SCOPE")
     rows = document["images"]
     required(
         document.get("checkout") == sha and set(rows) == set(SCOPE.values()),
@@ -354,7 +454,7 @@ def receipt(archive, sha):
         elif slot == "native":
             expected = NATIVE_TAG
         else:
-            required(row == derived(archive, slot), "POC_RUNTIME_RECEIPT_REF")
+            required(row == pair[slot], "POC_RUNTIME_RECEIPT_REF")
             continue
         required(
             row.get("reference") == expected
@@ -403,6 +503,30 @@ def check_compose(project, mode, rows, config):
     )
 
 
+def verify_container(project, service, container, rows):
+    """Check actual immutable image and Compose ownership of the container."""
+    required(
+        re.fullmatch(r"[a-f0-9]{12,64}", container), "POC_RUNTIME_CONTAINER_ID"
+    )
+    fmt = "\n".join(
+        (
+            "{{json .Image}}",
+            '{{json (index .Config.Labels "com.docker.compose.project")}}',
+            '{{json (index .Config.Labels "com.docker.compose.service")}}',
+        )
+    )
+    raw = run(
+        *DOCKER, "inspect", "--type", "container", "--format", fmt, container
+    ).splitlines()
+    required(len(raw) == 3, "POC_RUNTIME_CONTAINER_IMAGE")
+    actual, owner, role = map(json.loads, raw)
+    required(
+        (actual, owner, role)
+        == (rows[SCOPE[service]]["manifest"], project, service),
+        "POC_RUNTIME_CONTAINER_IMAGE",
+    )
+
+
 def main():
     """Do not run writes outside the owner-hosted disposable runner."""
     options = argparse.ArgumentParser()
@@ -443,25 +567,7 @@ def main():
                 data = sys.stdin.buffer.read(MAX_JSON + 1)
                 check_compose(project, args.scope, rows, images.decode(data))
             else:
-                required(
-                    re.fullmatch(r"[a-f0-9]{12,64}", args.container),
-                    "POC_RUNTIME_CONTAINER_ID",
-                )
-                actual = (
-                    run(
-                        *DOCKER,
-                        "inspect",
-                        "--format",
-                        "{{.Image}}",
-                        args.container,
-                    )
-                    .decode()
-                    .strip()
-                )
-                required(
-                    actual == rows[SCOPE[args.service]]["manifest"],
-                    "POC_RUNTIME_CONTAINER_IMAGE",
-                )
+                verify_container(project, args.service, args.container, rows)
     except (
         OSError,
         KeyError,

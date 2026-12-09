@@ -1,6 +1,9 @@
 """Check strict PoC image-scope and exact digest evidence without Docker."""
 
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from tests.integration.sqlserver import cdc_poc_runtime_images as poc
@@ -72,7 +75,7 @@ class RuntimeContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "POC_RUNTIME_SERVICE_REF"):
             poc.check_compose(self.project, "base", self.rows, self.config)
 
-    def test_scan_denies_both_critical_buckets_and_missing_os(self):
+    def test_scan_denies_critical_missing_os_and_missing_role_inventory(self):
         """An absent inventory or any Critical result never becomes zero."""
         counts = {
             severity: {"fix_available": 0, "no_fix_listed": 0}
@@ -81,17 +84,101 @@ class RuntimeContractTest(unittest.TestCase):
         record = {
             "image_id": self.ident,
             "os_scanned": True,
-            "counts": {"debian": counts},
+            "os": "alpine",
+            "counts": {"alpine": counts, "gobinary": counts},
         }
-        poc.require_report(record, self.ident)
+        raw = {
+            "Metadata": {
+                "ImageID": self.ident,
+                "OS": {"Family": "alpine"},
+                "ImageConfig": {"os": "linux", "architecture": "amd64"},
+            },
+            "Results": [
+                {
+                    "Type": "alpine",
+                    "Class": "os-pkgs",
+                    "Packages": [{"Name": "base"}],
+                },
+                {
+                    "Type": "gobinary",
+                    "Class": "lang-pkgs",
+                    "Packages": [{"Name": "lang"}],
+                },
+            ],
+        }
+        poc.require_report("postgres", record, self.ident, raw)
         for bucket in counts["CRITICAL"]:
             counts["CRITICAL"][bucket] = 1
             with self.assertRaisesRegex(ValueError, "TRIVY_CRITICAL"):
-                poc.require_report(record, self.ident)
+                poc.require_report("postgres", record, self.ident, raw)
             counts["CRITICAL"][bucket] = 0
+        for role in ("storage", "native", "trino", "pgadmin", "catalog"):
+            if role == "storage":
+                raw["Results"][1]["Packages"] = []
+            with self.assertRaisesRegex(
+                ValueError, "POC_RUNTIME_SCAN_COVERAGE"
+            ):
+                poc.require_report(role, record, self.ident, raw)
         record["os_scanned"] = False
         with self.assertRaisesRegex(ValueError, "POC_RUNTIME_SCAN_COVERAGE"):
-            poc.require_report(record, self.ident)
+            poc.require_report("postgres", record, self.ident, raw)
+
+    def test_container_labels_bind_exact_service_and_project(self):
+        """An arbitrary same-image container cannot satisfy acceptance."""
+        for owner, role, ident in (
+            (self.project, "catalog", self.ident),
+            (self.project + "0", "catalog", self.ident),
+            (self.project, "catalog-migrate", self.ident),
+            (self.project, "catalog", "sha256:" + "b" * 64),
+        ):
+            raw = "\n".join(json.dumps(v) for v in (ident, owner, role))
+            with patch.object(poc, "run", return_value=raw.encode()):
+                argv = self.project, "catalog", "f" * 20, self.rows
+                if (owner, role, ident) == (
+                    self.project,
+                    "catalog",
+                    self.ident,
+                ):
+                    poc.verify_container(*argv)
+                else:
+                    with self.assertRaisesRegex(
+                        ValueError, "POC_RUNTIME_CONTAINER_IMAGE"
+                    ):
+                        poc.verify_container(*argv)
+
+    def test_derived_security_receipt_requires_exact_checkout_and_ids(self):
+        """No missing/different/unchecked Kafka or Connect evidence allowed."""
+        sha = "f" * 40
+        with TemporaryDirectory() as temp:
+            directory = Path(temp)
+            proof = directory / "poc-derived-security.json"
+            evidence = {
+                "checkout": sha,
+                "manifests": {"kafka": self.ident, "connect": self.ident},
+            }
+
+            def resolve(_archive, slot):
+                return self.rows[slot]
+
+            with patch.object(poc, "derived", side_effect=resolve):
+                with self.assertRaises(OSError):
+                    poc.verified_pair(directory, sha)
+                proof.write_text(json.dumps(evidence))
+                proof.chmod(0o600)
+                self.assertEqual(
+                    set(poc.verified_pair(directory, sha)),
+                    {"kafka", "connect"},
+                )
+                with self.assertRaisesRegex(
+                    ValueError, "POC_RUNTIME_DERIVED_RECEIPT"
+                ):
+                    poc.verified_pair(directory, "e" * 40)
+                evidence["manifests"]["connect"] = "sha256:" + "b" * 64
+                proof.write_text(json.dumps(evidence))
+                with self.assertRaisesRegex(
+                    ValueError, "POC_RUNTIME_DERIVED_RECEIPT"
+                ):
+                    poc.verified_pair(directory, sha)
 
     def test_no_hosted_environment_fails_before_docker(self):
         """The entry check cannot target a shared Docker environment."""
