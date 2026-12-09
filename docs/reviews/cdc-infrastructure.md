@@ -32,12 +32,12 @@
 * Debezium 3.7はKafka Connect 4.3.1でビルドされ、上流のbroker検証も
   4.3.1。4.3.2との互換性および限定SQLロールでのsnapshot/streamは、
   ここで合成環境の実測が通るまで未確認。
-* Debezium Connectは公式Quayの `3.7.1.Final` タグで取得する。取得時の
-  linux/amd64実体とDebeziumの版を確認し、ダイジェストは証跡に記録する。
-  Kafka・JRE・BuildKitは固定参照です。タグのindexが変化した場合は
-  `UPSTREAM_CHANGED_INDEX` で停止し、新しい参照へ自動更新しません。
-  固定indexの実体、linux/amd64の子manifest、config、実プラットフォーム、
-  JREのJava更新版、応答の構造は別々に検査します。
+* Debezium Connectは公式Quayの固定digestを取得します。Kafka、Connect、
+  両JRE、BuildKitの台帳ではOCI index、linux/amd64の子manifest、configを
+  固定します。タグは版の表示用であり、現在のタグの指す先で固定内容を
+  置き換えません。公式配布元から取得したバイトが台帳のdigestと一致し、
+  子manifest、config、実プラットフォーム、DebeziumとJavaの版が正しいことを
+  別々に検査します。
 
 2026-12-01にConnect用の公式Temurin UBI 9 Minimalの同一タグを再照合し、
 index・linux/amd64 manifest・configを更新しました。上流はarm64を追加し、
@@ -62,9 +62,13 @@ JAR一覧は両方、OS一覧はKafkaのAlpineで必須です。検出したCRIT
 例外は、このConnectイメージのFedora 44だけです。TrivyがOSを評価できない場合は
 **未評価**と記録し、同じイメージ内のFedora Project製RPMを、公式stable
 updateinfoの公開済みCritical・Important修正と照合します。適用対象は両方0件が
-条件です。公式メタリンクからのrepomd、updateinfoのSHA-256、取得時の鮮度と
-Fedoraの版を確認します。TrivyのDBは更新上限（脆弱性48時間、Java96時間）に加え
-配布元の次回更新期限を、Fedoraのupdateinfoは7日以内を条件とします。
+条件です。公式Metalinkが現在版として示した `repomd.xml` のSHA-256と照合します。
+標準配布先でその版を取得できない場合は、現行Metalinkに指定の代替配布先の
+正確なURLが掲載されているときだけ、同じSHA-256に一致するファイルを使います。
+Metalinkの過去版のハッシュや、未承認の配布先は採用しません。
+`updateinfo` は圧縮前後のSHA-256・サイズ、取得時の鮮度、Fedoraの版を照合します。
+Trivy DBの更新上限（脆弱性48時間、Java96時間）と配布元の次回更新期限、
+Fedoraの`updateinfo` が7日以内であることも確認します。
 取得不能、応答形式の破損、別イメージ、他のOSまたはJARの未評価は停止します。
 非Fedora RPM、修正が未公開の問題、低い深刻度、実行時の到達性は、この補完の
 範囲外です。Fedora OS全体を評価した、脆弱性がない、とは扱いません。
@@ -144,9 +148,13 @@ OCI検証でmanifestからconfigとlayerのバイトを別途追跡し、起動�
 コンテナ自身が選んだplatform manifestも再照合します。metadata確認のみを
 Docker実行、あるいは空の環境からの復旧の証拠と見なしません。
 
-CIではDebeziumのタグを解決した時点のレイヤーの順序とSHA-256を記録し、
-ビルド後にタグの解決結果を再照合します。ビルド結果も同じレイヤーで始まることを
-検証し、タグの再公開やレイヤーの不一致を検出した場合はロード前に停止します。
+CIではConnectを台帳に固定したlinux/amd64 manifestで組み立てます。
+ビルド前に公式配布元で固定index・子manifest・configを照合してレシートを作り、
+ビルド後は同じ固定参照から再取得した結果と照合します。
+アーカイブの先頭レイヤーは、固定した上流実体と順序・SHA-256が一致することを
+確認します。証跡やレイヤーの不一致があればロード前に停止します。
+digestによる内容の照合を、新たなOCIベンダー署名の確認とは扱いません。
+Fedora RPMの署名検証は別に維持します。
 
 承認済みの実行イメージは、入力のdigest/JVM/作成方法/出力manifest/
 config/アーカイブSHA-256とともに、承認済みの管理registryの不変参照、
