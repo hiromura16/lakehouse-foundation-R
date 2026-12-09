@@ -230,6 +230,71 @@ class RuntimeContractTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "RECEIPT_SCOPE"):
                 poc.receipt(Path("."), sha)
 
+    def test_pr90_post_start_skips_only_engine_receipt_readback(self):
+        leaf = self.ident
+        sha = "c" * 40
+        config = "sha256:" + "b" * 64
+        with TemporaryDirectory() as root:
+            archive = Path(root)
+            rows = {
+                slot: row.copy()
+                for slot, row in self.rows.items()
+                if slot != "pgadmin"
+            }
+            rows["native"]["reference"] = poc.NATIVE_TAG
+            pair = {}
+            for slot in ("kafka", "connect"):
+                (archive / f"{slot}.json").write_text(
+                    json.dumps({"manifest": leaf, "config": config})
+                )
+                pair[slot] = leaf
+                rows[slot]["reference"] = poc.images.local_tag(
+                    slot, "ci", config
+                )
+            derived = archive / "poc-derived-security.json"
+            derived.write_text(
+                json.dumps({"checkout": sha, "manifests": pair})
+            )
+            derived.chmod(0o600)
+            document = archive / "poc-runtime.json"
+            document.write_text(
+                json.dumps(
+                    {
+                        "checkout": sha,
+                        "scope": "base",
+                        "images": rows,
+                        "trino_os": "ASSESSED",
+                    }
+                )
+            )
+            document.chmod(0o600)
+            with (
+                patch.object(
+                    poc, "pg_poc_exception_context", return_value=True
+                ),
+                patch.dict(os.environ, {"CDC_POC_TRINO_OS_SCOPE": "true"}),
+                patch.object(poc, "engine_image", return_value=leaf) as engine,
+            ):
+                self.assertEqual(poc.receipt(archive, sha), rows)
+                self.assertEqual(engine.call_count, len(rows))
+                engine.reset_mock()
+                self.assertEqual(
+                    poc.receipt(archive, sha, post_start=True), rows
+                )
+                engine.assert_not_called()
+                with patch.dict(
+                    os.environ, {"CDC_POC_TRINO_OS_SCOPE": "false"}
+                ):
+                    self.assertEqual(
+                        poc.receipt(archive, sha, post_start=True), rows
+                    )
+                self.assertEqual(engine.call_count, len(rows))
+                derived.write_text(
+                    json.dumps({"checkout": sha, "manifests": {}})
+                )
+                with self.assertRaisesRegex(ValueError, "DERIVED_RECEIPT"):
+                    poc.receipt(archive, sha, post_start=True)
+
     def test_base_catalog_language_unknown_is_not_complete_coverage(self):
         """An OS-only scan may report unknown language only in Base PoC."""
         counts = {
@@ -831,7 +896,8 @@ class RuntimeContractTest(unittest.TestCase):
                 "manifests": {"kafka": self.ident, "connect": self.ident},
             }
 
-            def resolve(_archive, slot):
+            def resolve(_archive, slot, *, inspect_engine):
+                self.assertTrue(inspect_engine)
                 return self.rows[slot]
 
             with patch.object(poc, "derived", side_effect=resolve):

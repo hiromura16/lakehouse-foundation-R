@@ -600,7 +600,7 @@ def require_report(
     return detected, accepted, language
 
 
-def derived(archive, slot):
+def derived(archive, slot, *, inspect_engine=True):
     """Recheck the same exact broker/Connect OCI accepted by the prior gate."""
     archive_row = json.loads((archive / f"{slot}.json").read_bytes())
     manifest, config = archive_row["manifest"], archive_row["config"]
@@ -609,7 +609,8 @@ def derived(archive, slot):
         "POC_RUNTIME_DERIVED_RECEIPT",
     )
     tag = images.local_tag(slot, "ci", config)
-    required(engine_image(tag) == manifest, "POC_RUNTIME_DERIVED_DRIFT")
+    if inspect_engine:
+        required(engine_image(tag) == manifest, "POC_RUNTIME_DERIVED_DRIFT")
     return {"reference": tag, "manifest": manifest}
 
 
@@ -626,11 +627,14 @@ def private_receipt(path, reason):
     return images.decode(path.read_bytes())
 
 
-def verified_pair(archive, sha):
+def verified_pair(archive, sha, *, inspect_engine=True):
     """Bind the two earlier mandatory coverage decisions to this checkout."""
     path = archive / "poc-derived-security.json"
     document = private_receipt(path, "POC_RUNTIME_DERIVED_RECEIPT")
-    pair = {slot: derived(archive, slot) for slot in ("kafka", "connect")}
+    pair = {
+        slot: derived(archive, slot, inspect_engine=inspect_engine)
+        for slot in ("kafka", "connect")
+    }
     expected = {
         "checkout": sha,
         "manifests": {name: row["manifest"] for name, row in pair.items()},
@@ -964,9 +968,8 @@ def scan(runner, archive, sha, mode):
         print("POC_RUNTIME_CRITICAL=0")
 
 
-def receipt(archive, sha):
+def receipt(archive, sha, *, post_start=False):
     """Reject stale receipts, scope drift, and all OCI substitution."""
-    pair = verified_pair(archive, sha)
     path = archive / "poc-runtime.json"
     document = private_receipt(path, "POC_RUNTIME_RECEIPT_SCOPE")
     rows = document["images"]
@@ -986,6 +989,10 @@ def receipt(archive, sha):
         ),
         "POC_RUNTIME_RECEIPT_SCOPE",
     )
+    # For the explicitly scoped post-start path the preflight has already
+    # checked live Engine images. Recheck receipt provenance, not the daemon.
+    inspect_engine = not (post_start and pr90_compose_ownership_scope(rows))
+    pair = verified_pair(archive, sha, inspect_engine=inspect_engine)
     for slot, row in rows.items():
         if slot in EXTERNAL:
             expected = EXTERNAL[slot]
@@ -997,7 +1004,9 @@ def receipt(archive, sha):
         required(
             row.get("reference") == expected
             and gate.digest(row.get("manifest"))
-            and engine_image(expected) == row["manifest"],
+            and (
+                not inspect_engine or engine_image(expected) == row["manifest"]
+            ),
             "POC_RUNTIME_RECEIPT_REF",
         )
     return rows
@@ -1122,7 +1131,9 @@ def main():
         else:
             project = args.project
             required(PROJECT.fullmatch(project), "POC_RUNTIME_PROJECT")
-            rows = receipt(archive, sha)
+            rows = receipt(
+                archive, sha, post_start=args.mode == "verify-container"
+            )
             if args.mode == "bind":
                 hidden(
                     *DOCKER,
