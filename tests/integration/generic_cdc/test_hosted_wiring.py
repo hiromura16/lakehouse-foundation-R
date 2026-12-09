@@ -22,19 +22,12 @@ class HostedWiringTest(unittest.TestCase):
 
     def test_effective_dependencies_trigger_ordinary_same_repo_pr(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        for dependency in (
-            "tests/integration/generic_cdc/**",
-            "infra/cdc/**",
-            "infra/cdc_control/**",
-            "infra/cdc-infrastructure/**",
-            "native/cdc.py",
-            "native/Dockerfile",
-            "compose.yaml",
-            "deploy/sources/compose.cdc.yaml",
-            "native/edge/**",
-        ):
-            self.assertIn(f"\n      - {dependency}\n", text)
-        self.assertIn("branches: [main, codex/generic-cdc-pg-iceberg]", text)
+        caller = (ROOT / ".github/workflows/validate.yml").read_text(
+            encoding="utf-8",
+        )
+        self.assertIn("foundation-r-cdc-scope.py", caller)
+        self.assertIn("uses: ./.github/workflows/generic-cdc-e2e.yml", caller)
+        self.assertIn("inputs.source-quality == 'success'", text)
         self.assertIn("runs-on: ubuntu-26.04", text)
         self.assertLess(
             text.index("cdc_infrastructure_image_gate"),

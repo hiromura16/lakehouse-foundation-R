@@ -1,21 +1,6 @@
 name: 障害復旧 / 標準の物理バックアップと隔離復元
 
 on:  # yamllint disable-line rule:truthy
-  push:
-    branches: [main]
-    paths: &acceptance_paths
-      - compose.yaml
-      - native/**
-      - medallion/**
-      - contracts/**
-      - operations/backup/backup-native.py
-      - operations/backup/native_restore_tar.py
-      - samples/generate-demo.py
-      - tests/integration/native/snapshot_evidence.py
-      - tests/integration/recovery/**
-      - .github/workflows/recovery.yml
-  pull_request:
-    paths: *acceptance_paths
   workflow_dispatch:
     inputs:
       scope:

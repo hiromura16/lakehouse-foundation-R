@@ -21,7 +21,7 @@
 | 品質 | `validate.yml`、`native.yml` | 公開ソース・履歴・契約・静的検査、本運用イメージの境界、隔離PoCの閲覧・監視・閉域バックアップ |
 | 保存・処理 | `rustfs.yml`、`iceberg-interoperability.yml`、`archive-multipart.yml`、`evaluation.yml` | S3互換保存、Iceberg V2相互運用、257 MiB原本、処理系と業務SQLの比較 |
 | 入力・接続 | `postgresql.yml`、`sqlserver.yml`、`sqlite.yml`、`influx-local.yml`、`telemetry.yml`、`edge.yml` | DB取込、設備データのMQTT・OPC UA・Modbus、Cloudflareの認証境界 |
-| CDC | `cdc-infrastructure.yml` | SQL Serverの選択表からKafka・Connectへの合成データ疎通、名前空間と固定イメージの照合。完全受入は手動選択 |
+| CDC | `cdc-infrastructure.yml` | SQL Serverの選択表からKafka・Connectへの合成データ疎通、名前空間と固定イメージの照合。すべて手動選択 |
 | CDC | `generic-cdc-e2e.yml` | 新規合成SQL ServerからKafka、Raw／Bronze／Quarantine、Trinoへの隔離受入と、境界ごとの障害・専用制御DBの復旧 |
 | 障害復旧 | `recovery.yml` | PostgreSQLの物理復元 |
 | 運用・UI | `alerting.yml`、`observability.yml`、`cdc-ui.yml`、`duckdb-ui.yml` | 通知と復旧、リソース監視、VM指標の集計式、Kafbat UI、DuckDB公式UIのブラウザー受入 |
@@ -54,20 +54,21 @@
 | --- | --- | --- |
 | 設備テレメトリ（`telemetry.yml`） | MQTT、OPC UA、Modbus TCPを各1件（`standard`） | `full` でModbus RTU仮想シリアルとNisshiを使う2件を加えた全6件 |
 | 原本のmultipart保存（`archive-multipart.yml`） | SeaweedFSで257 MiB（`seaweedfs`） | `rustfs` で同サイズを確認し、`all` で両方を実行 |
-| PostgreSQLの物理復元（`recovery.yml`） | 現行メジャー（`current`） | `previous` で前メジャー、`all` で両方を実行 |
+| PostgreSQLの物理復元（`recovery.yml`） | なし | `current`、`previous`、`all` から選択 |
 
 CloudflareのoutboxはCDCとは独立し、対応する `edge.yml` のチェックが走ります。
 
-CDC基盤の通常CIは `smoke` を1回、上限15分で実行します。固定イメージを照合し、PoC TLSで明示選択した合成表のデータがKafkaに着くことを確かめます。表追加とKafka名前空間は手動の `namespace` でも試験でき、同一リポジトリPRの `cdc-namespace` ラベル付き更新でも隔離ジョブを起動します。復元や再起動は **Actions → CDC / CDC基盤 KafkaとConnectの隔離受入 → Run workflow** から `full-verified` または `full-poc` を指定します。この輸送試験だけでは、Icebergへの確定や障害時の配送継続まで確認できません。
+旧CDC基盤は手動専用です。**Actions → CDC / CDC基盤 KafkaとConnectの隔離受入 → Run workflow** で、Kafka Connectのメタデータや名前空間を細かく確認する `smoke`、`namespace`、`full-verified` または `full-poc` を選びます。暗号化イメージ受渡と従来の検査は残します。通常の変更で同じKafka/Connectを二重に構築しません。
 
-`generic-cdc-e2e.yml` は、汎用CDCに関連する変更を含む同一リポジトリのPR
-（対象は `main` または `codex/generic-cdc-pg-iceberg`）と手動実行専用です。
-pushでは起動しません。使い捨てのGitHubホスト上で、新しい合成表のデータと
-障害前後の確定点・保存状態を照合します。Kafka／Connectは同じジョブ内で
-Trivy/Fedora検査を通したOCIイメージを使用します。合成ネットワークでの
-受入であり、既存TLS試験や現地環境での運転確認は置き換えません。
+`Validate public source` は同一リポジトリのPRとmain pushで一度だけ走ります。
+CDCの実入力、合成試験、固定イメージを変えた対象PRは、ソース品質の後に同じワークフローで汎用CDCを実行します。main pushはソース品質だけです。
+PRは `main` または `codex/generic-cdc-pg-iceberg` 宛てが対象です。
+差分を確かめられなければ、対象イベントでは試験を省略しません。
+手動では **Validate public source → Run workflow** の `cdc` を有効にします。
+TrinoのOS検査が成立しない場合、#90で明示した限定例外の適用外では、セキュリティ段階で停止します。
+機能比較・代替RustFS・RisingWave相互運用・詳細復元は個別の手動ワークフローから実行し、標準受入は変更に応じて従来どおり走ります。
 
-同じパスを監視する `push` と `pull_request` はYAMLアンカーを共有します。パスを追加するときは、Dockerfileの `COPY`、Composeがマウントする設定、テストが呼ぶスクリプトまで辿り、共有入力と対象外の例を回帰試験に追加します。GitHubはPRでbaseに対する3点差分を使い、パス判定の対象ファイルは先頭3,000件です。大きな一括変更をレビューするときは、必要なワークフローがChecksに表示されているかを確かめます。[GitHubの起動条件とパス判定](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
+同じパスを監視する `push` と `pull_request` はYAMLアンカーを共有します。パスを追加するときは、Dockerfileの `COPY`、Composeがマウントする設定、テストが呼ぶスクリプトまで辿り、共有入力と対象外の例を回帰試験に追加します。GitHubのパスフィルターには差分件数の上限があります。汎用CDCの判定は、ソース検証がチェックアウトしたマージ候補とPRベースのGit差分を使います。大きな一括変更をレビューするときは、必要なワークフローがChecksに表示されているかを確かめます。[GitHubの起動条件とパス判定](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
 ## 失敗箇所を確認する
 

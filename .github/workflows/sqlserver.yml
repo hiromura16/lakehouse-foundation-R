@@ -13,6 +13,7 @@ on:  # yamllint disable-line rule:truthy
       - setup/sqlserver/requirements.txt
       - poc/sqlserver/**
       - tests/integration/sqlserver/**
+      - '!tests/integration/sqlserver/cdc_poc_runtime_images.py'
   pull_request:
     branches: [main]
     paths: *sqlserver_paths

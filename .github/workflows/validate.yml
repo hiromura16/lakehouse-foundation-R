@@ -6,10 +6,9 @@ on:  # yamllint disable-line rule:truthy
     branches: [main]
   pull_request:
   workflow_dispatch:
-  workflow_call:
     inputs:
-      generic-cdc-poc:
-        description: 同一コミットの汎用CDC PoCゲートから呼ぶ
+      cdc:
+        description: ソース品質検査後にSQL ServerからTrinoまで検証する
         type: boolean
         default: false
 
@@ -19,22 +18,18 @@ permissions:
 
 concurrency:
   group: >-
-    validate-public-source-${{ inputs.generic-cdc-poc && 'cdc-poc' ||
-    'standalone' }}-${{ github.event_name == 'pull_request' &&
+    validate-public-source-${{ github.event_name == 'pull_request' &&
     (github.event.pull_request.number || github.ref) ||
     format('run-{0}-{1}', github.run_id, github.run_attempt) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   source:
-    # PR #90は同一コミットからこの検査を再利用する。呼出し元はこの
-    # ファイルの変更を受入トリガーに含むため、この差分で検査は消えない。
     if: >-
       github.event_name != 'pull_request' ||
-      (github.event.pull_request.head.repo.full_name == github.repository &&
-      (inputs.generic-cdc-poc || github.repository != 'hiromura16/lakehouse-foundation-R' ||
-      github.event.pull_request.number != 90 || github.event.pull_request.base.ref != 'main' ||
-      github.event.pull_request.head.ref != 'codex/generic-cdc-acceptance'))
+      github.event.pull_request.head.repo.full_name == github.repository
+    outputs:
+      cdc: ${{ steps.cdc-scope.outputs.cdc }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -48,6 +43,17 @@ jobs:
       with:
         fetch-depth: 0
         persist-credentials: false
+    - name: CDCの検証範囲を同じコミットから決める
+      id: cdc-scope
+      env:
+        CDC_REPOSITORY: ${{ github.repository }}
+        CDC_EVENT: ${{ github.event_name }}
+        CDC_BASE: ${{ github.event.pull_request.base.ref }}
+        CDC_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        CDC_BEFORE: ${{ github.event.pull_request.base.sha }}
+        CDC_HEAD: ${{ github.sha }}
+        CDC_MANUAL: ${{ inputs.cdc }}
+      run: python3 .github/scripts/foundation-r-cdc-scope.py
     - name: Set up Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
       with:
@@ -140,7 +146,7 @@ jobs:
         python -m compileall -q native scripts infra tests setup operations monitoring samples tools evaluation
         python -m unittest discover -s tests
     - name: source-quality / 汎用CDC PoCの隔離単体検査
-      if: inputs.generic-cdc-poc
+      if: steps.cdc-scope.outputs.cdc == 'true'
       run: python -m unittest discover -s tests/integration/generic_cdc
     - name: 入力契約とドキュメント
       run: |
@@ -215,3 +221,14 @@ jobs:
         "$venv/bin/python" -c 'import confluent_kafka, pyarrow, pyiceberg'
         test -f tests/cdc_adapters/test_generic_cdc_adapters.py
         "$venv/bin/python" -m unittest discover -s tests/cdc_adapters
+
+  cdc:
+    if: >-
+      ${{ !cancelled() && github.repository == 'hiromura16/lakehouse-foundation-R' &&
+      needs.source.outputs.cdc == 'true' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository) }}
+    needs: source
+    uses: ./.github/workflows/generic-cdc-e2e.yml
+    with:
+      source-quality: ${{ needs.source.result }}

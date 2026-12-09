@@ -44,14 +44,15 @@ class PoCWorkflowContractTest(unittest.TestCase):
     def test_shared_source_runner_and_no_generic_artifact(self):
         generic = GENERIC.read_text(encoding="utf-8")
         validate = VALIDATE.read_text(encoding="utf-8")
-        self.assertIn("uses: ./.github/workflows/validate.yml", generic)
-        self.assertIn("generic-cdc-poc: true", generic)
-        self.assertIn("workflow_call:", validate)
+        self.assertIn(
+            "uses: ./.github/workflows/generic-cdc-e2e.yml", validate
+        )
+        self.assertIn("needs: source", validate)
+        self.assertIn("workflow_call:", generic)
+        self.assertNotIn("workflow_call:", validate)
         self.assertIn("name: 品質 / Validate public source", validate)
-        self.assertIn("\n  source:\n", validate)
-        self.assertIn("'standalone' }}-", validate)
-        self.assertIn("needs: source-quality", generic)
-        self.assertIn("needs: [source-quality, synthetic]", generic)
+        self.assertIn("inputs.source-quality == 'success'", generic)
+        self.assertIn("needs: synthetic", generic)
         self.assertIn("contents: read", generic)
         self.assertIn("persist-credentials: false", generic)
         self.assertNotIn("continue-on-error:", generic)

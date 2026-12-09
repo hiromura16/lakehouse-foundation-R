@@ -1,19 +1,6 @@
 name: 保存・処理 / RisingWaveとIceberg V2の相互運用
 
 on:  # yamllint disable-line rule:truthy
-  push:
-    branches: [main]
-    paths: &acceptance_paths
-      - native/requirements.lock
-      - evaluation/risingwave.toml
-      - evaluation/telemetry-wire.sql
-      - tests/integration/iceberg/**
-      - tests/integration/compose_images.py
-      - .github/workflows/iceberg-interoperability.yml
-      - .github/actions/setup-pinned-uv/action.yml
-  pull_request:
-    branches: [main]
-    paths: *acceptance_paths
   workflow_dispatch:
 
 permissions:

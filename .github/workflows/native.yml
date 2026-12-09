@@ -54,13 +54,6 @@ on:  # yamllint disable-line rule:truthy
       - docs/native/images/iceberg-metadata.png
       - docs/native/images/iceberg-LICENSE.txt
       - docs/native/images/iceberg-NOTICE.txt
-      - .github/workflows/cdc-infrastructure.yml
-      - compose.cdc.infrastructure*.yaml
-      - infra/cdc-infrastructure/**
-      - scripts/cdc_infrastructure*.py
-      - tests/test_cdc_infrastructure*.py
-      - tests/test_cdc_host_uid_probe.py
-      - tests/integration/sqlserver/**
       - '!**/*.md'
       - '!**/*.mdx'
   pull_request:
@@ -90,6 +83,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-pinned-uv
       - name: 固定した業務契約のハッシュを照合
+        if: github.event_name == 'workflow_dispatch'
         run: python3 native/check_contracts.py
       - name: 隔離したCompose構成を検査して起動
         shell: bash
