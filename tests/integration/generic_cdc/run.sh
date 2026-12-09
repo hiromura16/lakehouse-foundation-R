@@ -524,75 +524,82 @@ SQL
     iceberg_identity |
         python3 "$suite/iceberg_identity.py" compare "$failed_iceberg" "recover-$boundary"
 done
-check_outage_before() {
-    boundary_rows "$1" outage
-    baseline_iceberg=$(iceberg_identity)
-}
-check_outage_failed() {
-    boundary_rows "$1" outage
-    failed_iceberg=$(iceberg_identity)
-    printf '%s\n' "$failed_iceberg" |
-        python3 "$suite/iceberg_identity.py" compare "$baseline_iceberg" outage
-}
-check_outage_recovered() {
-    boundary_rows "$1" restored
-    iceberg_identity |
-        python3 "$suite/iceberg_identity.py" compare "$failed_iceberg" recover-outage
-}
-for dependency in catalog storage; do
-    phase="outage-$dependency"
-    "${compose[@]}" stop native-cdc >/dev/null
-    offset=$(control_read 0 initial)
-    [[ "$offset" =~ ^[0-9]+$ ]]
-    case "$dependency" in catalog) key=197 ;; storage) key=198 ;; esac
-    check_outage_before "$offset"
-    "${compose[@]}" stop "$dependency" >/dev/null
-    sql <<SQL >/dev/null 2>&1
+run_dependency_outage_diagnostics() {
+    check_outage_before() {
+        boundary_rows "$1" outage
+        baseline_iceberg=$(iceberg_identity)
+    }
+    check_outage_failed() {
+        boundary_rows "$1" outage
+        failed_iceberg=$(iceberg_identity)
+        printf '%s\n' "$failed_iceberg" |
+            python3 "$suite/iceberg_identity.py" compare "$baseline_iceberg" outage
+    }
+    check_outage_recovered() {
+        boundary_rows "$1" restored
+        iceberg_identity |
+            python3 "$suite/iceberg_identity.py" compare "$failed_iceberg" recover-outage
+    }
+    for dependency in catalog storage; do
+        phase="outage-$dependency"
+        "${compose[@]}" stop native-cdc >/dev/null
+        offset=$(control_read 0 initial)
+        [[ "$offset" =~ ^[0-9]+$ ]]
+        case "$dependency" in catalog) key=197 ;; storage) key=198 ;; esac
+        check_outage_before "$offset"
+        "${compose[@]}" stop "$dependency" >/dev/null
+        sql <<SQL >/dev/null 2>&1
 USE [cdc_generic_fixture];
 INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
 VALUES ($key,N'Unavailable dependency',2.625);
 GO
 SQL
-    control_read "$offset" new
-    result=0
-    run_pinned base native-cdc 240 --         > "$stage/outage.log" 2>&1 || result=$?
-    [[ "$result" -eq 1 ]]
-    # 実際のプロセス失敗後にKafkaとPostgreSQLを独立して読む。
-    control_read "$offset" outage
-    "${compose[@]}" up --no-build --pull never -d --wait --wait-timeout 120 "$dependency"         > "$stage/dependency-restart.log" 2>&1
-    verify_running_roles base "$dependency"
-    check_outage_failed "$offset"
-    "${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/outage-restart.log" 2>&1
-    verify_running_roles base native-cdc
-    control_read "$offset" restored
-    check_outage_recovered "$offset"
-    printf 'GENERIC_CDC_DEPENDENCY_RECOVERED=%s\n' "$dependency"
-done
-phase=postgres-outage
-"${compose[@]}" stop native-cdc >/dev/null
-offset=$(control_read 0 initial)
-[[ "$offset" =~ ^[0-9]+$ ]]
-check_outage_before "$offset"
-"${compose[@]}" stop catalog-db >/dev/null
-sql <<'SQL' >/dev/null 2>&1
+        control_read "$offset" new
+        result=0
+        run_pinned base native-cdc 240 --         > "$stage/outage.log" 2>&1 || result=$?
+        [[ "$result" -eq 1 ]]
+        # 実際のプロセス失敗後にKafkaとPostgreSQLを独立して読む。
+        control_read "$offset" outage
+        "${compose[@]}" up --no-build --pull never -d --wait --wait-timeout 120 "$dependency"         > "$stage/dependency-restart.log" 2>&1
+        verify_running_roles base "$dependency"
+        check_outage_failed "$offset"
+        "${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/outage-restart.log" 2>&1
+        verify_running_roles base native-cdc
+        control_read "$offset" restored
+        check_outage_recovered "$offset"
+        printf 'GENERIC_CDC_DEPENDENCY_RECOVERED=%s\n' "$dependency"
+    done
+    phase=postgres-outage
+    "${compose[@]}" stop native-cdc >/dev/null
+    offset=$(control_read 0 initial)
+    [[ "$offset" =~ ^[0-9]+$ ]]
+    check_outage_before "$offset"
+    "${compose[@]}" stop catalog-db >/dev/null
+    sql <<'SQL' >/dev/null 2>&1
 USE [cdc_generic_fixture];
 INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
 VALUES (203,N'Control DB unavailable',2.625);
 GO
 SQL
-result=0
-run_pinned base native-cdc 150 --     > "$stage/pg-outage.log" 2>&1 || result=$?
-[[ "$result" -eq 1 ]]
-"${compose[@]}" up --no-build --pull never -d --wait --wait-timeout 120 catalog-db     > "$stage/pg-start.log" 2>&1
-verify_running_roles base catalog-db
-# PostgreSQLへの接続が復帰してもConsumer再起動前は両方の位置が動かない。
-control_read "$offset" outage
-check_outage_failed "$offset"
-"${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/pg-recover.log" 2>&1
-verify_running_roles base native-cdc
-control_read "$offset" restored
-check_outage_recovered "$offset"
-printf 'GENERIC_CDC_DEPENDENCY_RECOVERED=%s\n' catalog-db
+    result=0
+    run_pinned base native-cdc 150 --     > "$stage/pg-outage.log" 2>&1 || result=$?
+    [[ "$result" -eq 1 ]]
+    "${compose[@]}" up --no-build --pull never -d --wait --wait-timeout 120 catalog-db     > "$stage/pg-start.log" 2>&1
+    verify_running_roles base catalog-db
+    # PostgreSQLへの接続が復帰してもConsumer再起動前は両方の位置が動かない。
+    control_read "$offset" outage
+    check_outage_failed "$offset"
+    "${compose[@]}" up --no-build --pull never -d native-cdc > "$stage/pg-recover.log" 2>&1
+    verify_running_roles base native-cdc
+    control_read "$offset" restored
+    check_outage_recovered "$offset"
+    printf 'GENERIC_CDC_DEPENDENCY_RECOVERED=%s\n' catalog-db
+}
+if ((diagnostics_requested)); then
+    run_dependency_outage_diagnostics
+else
+    echo 'GENERIC_CDC_DEPENDENCY_OUTAGES=NOT_RUN_ONSITE_REQUIRED'
+fi
 phase=edge-outbox
 edge_pid=''
 edge_python="${GENERIC_CDC_EDGE_PYTHON:?locked Edge fixture environment required}"
@@ -882,8 +889,8 @@ SQL
 else
     echo 'GENERIC_CDC_PGADMIN_RUNTIME=NOT_RUN_ONSITE_REQUIRED'
 fi
-# 復元/pgAdminに依存せず、既定経路で合成offsetリセットを準備する。
-phase=isolated-offset-reset-stop-consumer
+# 保持切れ等の隔離検査に先立ちConsumerを止める。
+phase=isolated-stop-consumer
 "${compose[@]}" stop native-cdc >/dev/null
 # 以降は本ランナーで作った合成groupとtopic以外を指定しない。
 only_table() {
@@ -919,37 +926,44 @@ expect_blocked() {
     fi
     echo 'GENERIC_CDC_EXPECT_BLOCKED=CONTROL_ROW_VERIFIED'
 }
-phase=isolated-offset-reset-baseline
-initial=$(control_read 0 initial meters)
-[[ "$initial" =~ ^[0-9]+$ && "$initial" -gt 1 ]]
-reset_topic="$prefix.cdc_generic_fixture.fresh.meters"
-reset_group="$prefix-generic-consumer"
-phase=isolated-offset-reset-group-empty
-reset_group_empty() {
-    # --state is read-only. An active group can make --reset-offsets return
-    # zero without applying anything; never retry the mutation.
-    timeout 8 "${compose[@]}" exec -T generic-broker \
-        /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server generic-broker:9092 \
-        --group "$reset_group" --describe --state </dev/null \
-        > "$stage/reset-state.log" 2> "$stage/reset-state.err" || return 1
-    python3 "$suite/initial_status.py" empty-group --group "$reset_group" \
-        < "$stage/reset-state.log"
+run_forced_offset_reset_diagnostics() {
+    phase=isolated-offset-reset-baseline
+    initial=$(control_read 0 initial meters)
+    [[ "$initial" =~ ^[0-9]+$ && "$initial" -gt 1 ]]
+    reset_topic="$prefix.cdc_generic_fixture.fresh.meters"
+    reset_group="$prefix-generic-consumer"
+    phase=isolated-offset-reset-group-empty
+    reset_group_empty() {
+        # --state is read-only. An active group can make --reset-offsets return
+        # zero without applying anything; never retry the mutation.
+        timeout 8 "${compose[@]}" exec -T generic-broker \
+            /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server generic-broker:9092 \
+            --group "$reset_group" --describe --state </dev/null \
+            > "$stage/reset-state.log" 2> "$stage/reset-state.err" || return 1
+        python3 "$suite/initial_status.py" empty-group --group "$reset_group" \
+            < "$stage/reset-state.log"
+    }
+    retry_for 45 reset_group_empty
+    echo 'GENERIC_CDC_KAFKA_RESET_GROUP_EMPTY_VERIFIED'
+    phase=isolated-offset-reset-write
+    "${compose[@]}" exec -T generic-broker     /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server generic-broker:9092     --group "$reset_group" --topic "$reset_topic:0"     --reset-offsets --to-offset "$((initial-1))" --execute </dev/null     > "$stage/reset.log" 2>&1
+    phase=isolated-offset-reset-readback
+    if ! control_read "$initial" reset meters; then
+        echo 'GENERIC_CDC_KAFKA_RESET_NOT_PROVEN' >&2
+        exit 1
+    fi
+    phase=isolated-offset-reset-config
+    only_table meters
+    phase=isolated-offset-reset-native
+    expect_blocked KAFKA_CHECKPOINT_DIVERGED meters
+    phase=isolated-offset-reset-preserved
+    control_read "$initial" reset meters
 }
-retry_for 45 reset_group_empty
-echo 'GENERIC_CDC_KAFKA_RESET_GROUP_EMPTY_VERIFIED'
-phase=isolated-offset-reset-write
-"${compose[@]}" exec -T generic-broker     /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server generic-broker:9092     --group "$reset_group" --topic "$reset_topic:0"     --reset-offsets --to-offset "$((initial-1))" --execute </dev/null     > "$stage/reset.log" 2>&1
-phase=isolated-offset-reset-readback
-if ! control_read "$initial" reset meters; then
-    echo 'GENERIC_CDC_KAFKA_RESET_NOT_PROVEN' >&2
-    exit 1
+if ((diagnostics_requested)); then
+    run_forced_offset_reset_diagnostics
+else
+    echo 'GENERIC_CDC_FORCED_OFFSET_RESET=NOT_RUN_ONSITE_REQUIRED'
 fi
-phase=isolated-offset-reset-config
-only_table meters
-phase=isolated-offset-reset-native
-expect_blocked KAFKA_CHECKPOINT_DIVERGED meters
-phase=isolated-offset-reset-preserved
-control_read "$initial" reset meters
 phase=isolated-retention-gap
 initial=$(control_read 0 initial segments)
 [[ "$initial" =~ ^[0-9]+$ && "$initial" -gt 0 ]]

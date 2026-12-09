@@ -229,13 +229,66 @@ class HostedWiringTest(unittest.TestCase):
         )
         self.assertEqual(explicit.returncode, 19)
         self.assertEqual(explicit.stdout.strip(), "RESTORE_INVOKED")
-        stop = runner.index("phase=isolated-offset-reset-stop-consumer")
+        stop = runner.index("phase=isolated-stop-consumer")
         reset = runner.index("phase=isolated-offset-reset-baseline")
         self.assertIn('"${compose[@]}" stop native-cdc', runner[stop:reset])
         self.assertNotIn("backup_offset", runner[stop:])
         self.assertIn(
             "expect_blocked KAFKA_CHECKPOINT_DIVERGED meters", runner[reset:]
         )
+
+    def test_dependency_outages_and_forced_reset_require_explicit_diagnostics(
+        self,
+    ):
+        runner = (ROOT / "tests/integration/generic_cdc/run.sh").read_text()
+        for fn, marker, action, next_phase in (
+            (
+                "run_dependency_outage_diagnostics",
+                "DEPENDENCY_OUTAGES",
+                'stop "$dependency"',
+                "phase=edge-outbox",
+            ),
+            (
+                "run_forced_offset_reset_diagnostics",
+                "FORCED_OFFSET_RESET",
+                "--reset-offsets --to-offset",
+                "phase=isolated-retention-gap",
+            ),
+        ):
+            start = runner.index(f"{fn}() {{")
+            branch = runner.index(
+                f"if ((diagnostics_requested)); then\n    {fn}", start
+            )
+            end = runner.index(next_phase, branch)
+            with self.subTest(function=fn):
+                self.assertIn(action, runner[start:branch])
+                self.assertNotIn(action, runner[:start] + runner[branch:])
+                dispatch = runner[branch:end]
+                script = (
+                    "set -e; diagnostics_requested=$1; "
+                    f"{fn}() {{ echo DIAGNOSTIC_INVOKED; return 23; }}\n"
+                    + dispatch
+                )
+                default = subprocess.run(
+                    ["bash", "-c", script, "test", "0"],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(
+                    default.stdout.strip(),
+                    f"GENERIC_CDC_{marker}=NOT_RUN_ONSITE_REQUIRED",
+                )
+                explicit = subprocess.run(
+                    ["bash", "-c", script, "test", "1"],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(explicit.returncode, 23)
+                self.assertEqual(explicit.stdout.strip(), "DIAGNOSTIC_INVOKED")
+        self.assertIn("GENERIC_CDC_CONSUMER_RESTART_PROGRESS_PASS", runner)
+        self.assertIn("for boundary in raw bronze before after", runner)
 
     def test_initial_snapshot_and_live_checkpoint_precede_streaming(self):
         runner = (ROOT / "tests/integration/generic_cdc/run.sh").read_text()
