@@ -96,7 +96,9 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertEqual(document["on"]["push"], {"branches": ["main"]})
         self.assertFalse(document["on"]["pull_request"])
         self.assertNotIn("workflow_call", document["on"])
-        self.assertEqual(set(document["jobs"]), {"source", "cdc"})
+        self.assertEqual(
+            set(document["jobs"]), {"source", "cdc", "pg-trino-proof"}
+        )
         source = document["jobs"]["source"]
         self.assertIn(
             "github.event.pull_request.head.repo.full_name", source["if"]
@@ -302,6 +304,13 @@ class TriggerBoundaryTest(unittest.TestCase):
                     )
                 self.assertNotIn("pull_request_target", doc["on"])
                 for job_name, job in doc["jobs"].items():
+                    if name == STATIC and job_name == "pg-trino-proof":
+                        self.assertEqual(job["needs"], "source")
+                        self.assertIn(
+                            "github.actor == 'hiromura16'", job["if"]
+                        )
+                        self.assertIn("workflow_dispatch", job["if"])
+                        continue
                     if (
                         name == "cdc-infrastructure"
                         and job_name != "transport-ready"

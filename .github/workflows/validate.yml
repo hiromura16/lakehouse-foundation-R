@@ -11,6 +11,10 @@ on:  # yamllint disable-line rule:truthy
         description: ソース品質検査後にSQL ServerからTrinoまで検証する
         type: boolean
         default: false
+      pg-trino-proof:
+        description: 専用ブランチでPostgreSQLとTrinoを一度だけ検証する
+        type: boolean
+        default: false
 
 # 検査には読取権限だけを使い、デプロイトークンや会社の秘密情報は使わない。
 permissions:
@@ -232,3 +236,59 @@ jobs:
     uses: ./.github/workflows/generic-cdc-e2e.yml
     with:
       source-quality: ${{ needs.source.result }}
+
+  pg-trino-proof:
+    name: PostgreSQL・Trino一回限りの隔離検証
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'hiromura16/lakehouse-foundation-R' &&
+      github.ref == 'refs/heads/codex/poc-image-proof' &&
+      github.actor == 'hiromura16' && github.triggering_actor == 'hiromura16' &&
+      github.run_attempt == '1' && inputs.pg-trino-proof == true &&
+      inputs.cdc == false
+    needs: source
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    concurrency:
+      group: foundation-r-pg-trino-proof
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: 固定イメージと最小の合成ライフサイクルを確認
+        timeout-minutes: 40
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          [[ "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 && "$(uname -m)" == x86_64 ]]
+          [[ "$GITHUB_REPOSITORY" == hiromura16/lakehouse-foundation-R ]]
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$GITHUB_REF" == refs/heads/codex/poc-image-proof ]]
+          [[ -z "${DOCKER_HOST+x}" && -z "${DOCKER_CONTEXT+x}" ]]
+          result=$(mktemp "$RUNNER_TEMP/pg-trino-proof.XXXXXXXX")
+          trap 'rm -f -- "$result"' EXIT
+          status=0
+          env -i "PATH=$PATH" "RUNNER_TEMP=$RUNNER_TEMP" \
+            "GITHUB_ACTIONS=$GITHUB_ACTIONS" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" \
+            "RUNNER_OS=$RUNNER_OS" "RUNNER_ARCH=$RUNNER_ARCH" \
+            "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "GITHUB_EVENT_NAME=$GITHUB_EVENT_NAME" \
+            "GITHUB_SHA=$GITHUB_SHA" CDC_ONE_TIME_VALIDATE=approved \
+            python3 -B -m tests.integration.sqlserver.validate_pg_trino_once \
+            > "$result" 2>&1 || status=$?
+          summary='PROOF_STAGE=(GRYPE_PROVIDER|POSTGRES|TRINO)'
+          summary+='|PROOF_POSTGRES=SCANNED_STARTED_RESTARTED'
+          summary+='|PROOF_TRINO=HUMMINGBIRD_RPM_SCANNED'
+          summary+='|PROOF_RESULT=(PASS|FAILED)'
+          grep -Ex "$summary" "$result" || :
+          test "$status" -eq 0
+          test "$(grep -cx PROOF_RESULT=PASS "$result")" -eq 1
+          test "$(grep -c '^PROOF_RESULT=' "$result")" -eq 1
+          test "$(grep -cx PROOF_POSTGRES=SCANNED_STARTED_RESTARTED "$result")" -eq 1
+          test "$(grep -cx PROOF_TRINO=HUMMINGBIRD_RPM_SCANNED "$result")" -eq 1
