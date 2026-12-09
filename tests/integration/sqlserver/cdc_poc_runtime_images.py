@@ -890,6 +890,8 @@ def scan(runner, archive, sha, mode):
                 "scope": mode,
                 "images": rows,
                 "trino_os": trino_os,
+                # Scanner ImageID is the config, not the Engine manifest ID.
+                "trino_scan_config": remotes["trino"][1],
             },
             fd,
             sort_keys=True,
@@ -923,7 +925,7 @@ def receipt(archive, sha):
                 trino_os == "NOT_ASSESSED"
                 and mode == "base"
                 and trino_poc_os_context()
-                and rows["trino"].get("manifest") == TRINO_484_POC_CONFIG
+                and document.get("trino_scan_config") == TRINO_484_POC_CONFIG
             )
         ),
         "POC_RUNTIME_RECEIPT_SCOPE",

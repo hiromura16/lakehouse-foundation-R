@@ -195,6 +195,40 @@ class RuntimeContractTest(unittest.TestCase):
         with patch.object(poc, "trino_poc_os_context", return_value=False):
             self.assertFalse(covered())
 
+    def test_trino_os_gap_receipt_keeps_leaf_and_config_distinct(self):
+        leaf = self.ident
+        config = poc.TRINO_484_POC_CONFIG
+        self.assertNotEqual(leaf, config)
+        rows = {
+            slot: {**row}
+            for slot, row in self.rows.items()
+            if slot != "pgadmin"
+        }
+        rows["native"]["reference"] = poc.NATIVE_TAG
+        sha = "c" * 40
+        receipt = {
+            "checkout": sha,
+            "scope": "base",
+            "images": rows,
+            "trino_os": "NOT_ASSESSED",
+            "trino_scan_config": config,
+        }
+        pair = {slot: rows[slot] for slot in ("kafka", "connect")}
+        with (
+            patch.object(poc, "private_receipt", return_value=receipt),
+            patch.object(poc, "verified_pair", return_value=pair),
+            patch.object(poc, "engine_image", return_value=leaf),
+            patch.object(poc, "trino_poc_os_context", return_value=True),
+        ):
+            self.assertEqual(poc.receipt(Path("."), sha), rows)
+            rows["trino"]["manifest"] = config
+            with self.assertRaisesRegex(ValueError, "RECEIPT_REF"):
+                poc.receipt(Path("."), sha)
+            rows["trino"]["manifest"] = leaf
+            receipt["trino_scan_config"] = leaf
+            with self.assertRaisesRegex(ValueError, "RECEIPT_SCOPE"):
+                poc.receipt(Path("."), sha)
+
     def test_base_catalog_language_unknown_is_not_complete_coverage(self):
         """An OS-only scan may report unknown language only in Base PoC."""
         counts = {
