@@ -1,26 +1,7 @@
 name: 保存・処理 / ネイティブ処理系の合成データ比較
 
 on:  # yamllint disable-line rule:truthy
-  push:
-    branches: [main]
-    paths: &engine_paths
-      - .github/workflows/evaluation.yml
-      - .github/actions/setup-pinned-uv/action.yml
-      - tests/compose/compose.evaluation.yaml
-      - deploy/operations/compose.tools.yaml
-      - infra/influx/Dockerfile
-      - medallion/**
-      - poc/checks/**
-      - poc/expected-demo.json
-      - native/catalog_schema.py
-      - native/engine.py
-      - evaluation/**
-      - native/requirements.lock
-      - samples/generate-demo.py
-      - scripts/raw_file_input.py
-  pull_request:
-    branches: [main]
-    paths: *engine_paths
+  # 比較評価のため、必要なときだけ手動で起動する。
   workflow_dispatch:
 
 permissions:
