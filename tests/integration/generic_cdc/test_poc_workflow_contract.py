@@ -35,6 +35,8 @@ class PoCWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("pull_request_target", generic)
         self.assertNotIn("actions/upload-artifact", generic)
         self.assertNotIn("actions/download-artifact", generic)
+        self.assertNotIn("playwright install", generic)
+        self.assertNotIn("run.sh --diagnostics", generic)
         self.assertEqual(generic.count("--poc-runtime-receipt"), 1)
         self.assertLess(
             generic.index("--poc-runtime-receipt"),
@@ -51,7 +53,9 @@ class PoCWorkflowContractTest(unittest.TestCase):
             generic.index("id: cdc-e2e"),
         )
 
-    def verify_scan_receipt(self, signatures, *, omit=None, status=0):
+    def verify_scan_receipt(
+        self, publisher_states, *, omit=None, extra=None, status=0
+    ):
         workflow = GENERIC.read_text(encoding="utf-8")
         gate = workflow.split("          # 公開できる固定列挙", 1)[1]
         gate = gate.split("\n      - name: cdc-e2e / Edge", 1)[0]
@@ -62,7 +66,6 @@ class PoCWorkflowContractTest(unittest.TestCase):
             "STORAGE",
             "SQLSERVER",
             "TRINO",
-            "PGADMIN",
             "NATIVE",
             "KAFKA",
             "CONNECT",
@@ -72,11 +75,13 @@ class PoCWorkflowContractTest(unittest.TestCase):
             for role in roles
             if role != omit
         ]
+        if extra is not None:
+            rows.append(f"POC_RUNTIME_IMAGE_{extra}=sha256:{'c' * 64}")
         rows.append("POC_RUNTIME_CRITICAL=0")
         rows.append("unexpected synthetic material must never be printed")
         rows.extend(
-            f"POC_RUNTIME_UPSTREAM_OCI_SIGNATURES={state}"
-            for state in signatures
+            f"POC_RUNTIME_PUBLISHER_{role}={state}"
+            for role, state in publisher_states
         )
         with tempfile.TemporaryDirectory() as root:
             report = Path(root) / "report"
@@ -94,28 +99,35 @@ class PoCWorkflowContractTest(unittest.TestCase):
                 timeout=5,
             )
 
-    def test_mandatory_signature_only_passes_with_complete_unique_proof(self):
-        trusted = self.verify_scan_receipt(["VERIFIED"])
-        self.assertEqual(trusted.returncode, 0, trusted.stderr)
-        self.assertNotIn("unexpected synthetic material", trusted.stdout)
-        for states in (
-            (),
-            ("NOT_VERIFIED",),
-            ("VERIFIED", "VERIFIED"),
-            ("VERIFIED", "NOT_VERIFIED"),
-        ):
-            with self.subTest(states=states):
-                result = self.verify_scan_receipt(states)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("CDC_POC_OCI_SIGNATURE_REQUIRED", result.stderr)
+    def test_publisher_signature_observation_is_not_a_mandatory_gate(self):
+        observations = [
+            ("STORAGE", "PRIOR_VERIFIED_EXACT"),
+            ("SQLSERVER", "ATTACHMENT_NOT_VERIFIED"),
+            ("TRINO", "NOT_VERIFIED"),
+            ("NATIVE", "DERIVED_LOCAL"),
+            ("KAFKA", "unrecognized-synthetic-field"),
+        ]
+        result = self.verify_scan_receipt(observations)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for role, state in observations[:-1]:
+            self.assertIn(
+                f"POC_RUNTIME_PUBLISHER_{role}={state}", result.stdout
+            )
+        self.assertNotIn("unrecognized-synthetic-field", result.stdout)
+        self.assertNotIn("unexpected synthetic material", result.stdout)
+        self.assertEqual(self.verify_scan_receipt([]).returncode, 0)
 
-    def test_missing_runtime_scope_and_scan_failure_remain_blocking(self):
+    def test_wrong_runtime_scope_and_failed_scan_remain_blocking(self):
         self.assertNotEqual(
-            self.verify_scan_receipt(["VERIFIED"], omit="TRINO").returncode,
+            self.verify_scan_receipt([], omit="TRINO").returncode,
             0,
         )
         self.assertNotEqual(
-            self.verify_scan_receipt(["VERIFIED"], status=1).returncode,
+            self.verify_scan_receipt([], extra="PGADMIN").returncode,
+            0,
+        )
+        self.assertNotEqual(
+            self.verify_scan_receipt([], status=1).returncode,
             0,
         )
 

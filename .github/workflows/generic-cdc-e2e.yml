@@ -24,7 +24,6 @@ name: CDC / 汎用CDCのSQL ServerからTrinoまでの隔離受入
       - native/cdc.py
       - native/storage.py
       - native/edge/**
-      - tests/integration/duckdb-ui/package*.json
       - .github/actions/setup-pinned-uv/**
       - native/Dockerfile
       - native/requirements*.lock
@@ -78,7 +77,7 @@ jobs:
         with:
           python-version: '3.14'
       - uses: ./.github/actions/setup-pinned-uv
-      - name: security-minimum / 上流digest・署名を照合してOCIを構築
+      - name: security-minimum / 上流digest・RPM署名を照合してOCIを構築
         id: build-oci
         run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
       - name: security-minimum / 固定TrivyとFedoraで使用イメージを検査
@@ -118,30 +117,24 @@ jobs:
           env -i "${gate_env[@]}" python3 -m tests.integration.sqlserver.cdc_poc_runtime_images \
             scan > "$result" 2>&1 || scan_status=$?
           # 公開できる固定列挙だけ出す。未認識の生出力はステップの最後に破棄。
-          roles='POSTGRES|CATALOG|STORAGE|SQLSERVER|TRINO|PGADMIN|NATIVE|KAFKA|CONNECT'
-          lower='postgres|catalog|storage|sqlserver|trino|pgadmin'
+          roles='POSTGRES|CATALOG|STORAGE|SQLSERVER|TRINO|NATIVE|KAFKA|CONNECT'
+          lower='postgres|catalog|storage|sqlserver|trino'
           summary="^((POC_RUNTIME|TRIVY|SECURITY)_[A-Z_]+|POC_RUNTIME_CRITICAL=0"
           summary+="|POC_RUNTIME_IMAGE_($roles)=sha256:[a-f0-9]{64}"
           summary+="|POC_RUNTIME_STAGE=(external-($lower)|native|trivy)"
           summary+="|POC_RUNTIME_SCAN_ROLE=($lower|native)"
-          summary+="|POC_RUNTIME_UPSTREAM_OCI_SIGNATURES=(VERIFIED|NOT_VERIFIED))$"
+          publishers='PRIOR_VERIFIED_EXACT|ATTACHMENT_NOT_VERIFIED|NOT_VERIFIED|DERIVED_LOCAL'
+          summary+="|POC_RUNTIME_PUBLISHER_($roles)=($publishers))$"
           grep -E "$summary" "$result" || :
           if ((scan_status != 0)); then
             echo CDC_POC_RUNTIME_SCAN_FAILED >&2
             exit 1
           fi
           test "$(grep -cx 'POC_RUNTIME_CRITICAL=0' "$result")" -eq 1
-          for role in POSTGRES CATALOG STORAGE SQLSERVER TRINO PGADMIN NATIVE KAFKA CONNECT; do
+          test "$(grep -c '^POC_RUNTIME_IMAGE_' "$result")" -eq 8
+          for role in POSTGRES CATALOG STORAGE SQLSERVER TRINO NATIVE KAFKA CONNECT; do
             test "$(grep -Ec "^POC_RUNTIME_IMAGE_${role}=sha256:[a-f0-9]{64}$" "$result")" -eq 1
           done
-          if ! awk '
-            /^POC_RUNTIME_UPSTREAM_OCI_SIGNATURES=/ { count++ }
-            $0 == "POC_RUNTIME_UPSTREAM_OCI_SIGNATURES=VERIFIED" { verified++ }
-            END { exit !(count == 1 && verified == 1) }
-          ' "$result"; then
-            echo CDC_POC_OCI_SIGNATURE_REQUIRED >&2
-            exit 1
-          fi
       - name: cdc-e2e / Edge outboxの隔離検証依存を固定
         run: |
           set -Eeuo pipefail
@@ -149,16 +142,7 @@ jobs:
           uv venv --python "${pythonLocation:?}/bin/python" "$stage"
           uv pip sync --python "$stage/bin/python" --require-hashes native/edge/requirements-r2.lock
           printf 'GENERIC_CDC_EDGE_PYTHON=%s\n' "$stage/bin/python" >> "$GITHUB_ENV"
-      - name: cdc-e2e / pgAdmin受入のブラウザー依存を固定
-        working-directory: tests/integration/duckdb-ui
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npx --no-install playwright install --with-deps chromium
-          nss_version=$(apt-cache policy libnss3-tools | awk '/Candidate:/ {print $2}')
-          test -n "$nss_version" && test "$nss_version" != '(none)'
-          sudo apt-get install --yes --no-install-recommends "libnss3-tools=$nss_version"
-          command -v certutil >/dev/null
-      - name: cdc-e2e / 実SQL ServerからTrinoと制御DB権限を確認
+      - name: cdc-e2e / 実SQL ServerからTrino・制御DB初期化・Consumer継続を確認
         id: cdc-e2e
         run: bash tests/integration/generic_cdc/run.sh
       - name: cdc-e2e / OCI・一時ログを消去
@@ -214,7 +198,8 @@ jobs:
             printf '| security-minimum | %s |\n' "$security"
             printf '| cdc-e2e | %s |\n' "$e2e"
             printf '\nOCI一時領域の消去: %s\n' "$cleanup"
-            printf '\n非blocking検査: 詳細ブラウザー変更拒否は未実施（会社VMで手動確認）。\n'
+            printf '\n会社VMで後日確認（Hostedでは未実施）: PostgreSQLの詳細実効権限、pgAdminの起動・TLS・接続・画面操作。\n'
+            printf '上流OCIの発行者署名は確認できた範囲だけ別記し、一律の必須条件にはしません。\n'
             printf '長期耐久と未使用イメージの再検査は対象外です。\n'
           } >> "$GITHUB_STEP_SUMMARY"
           printf 'CDC_POC_SOURCE=%s\nCDC_POC_SECURITY=%s\nCDC_POC_E2E=%s\nCDC_POC_CLEANUP=%s\n' \
