@@ -17,6 +17,7 @@ STATIC = "validate"
 CORE = ("native", "cdc-infrastructure")
 PR_ONLY = ("influx-local",)
 HOSTED_ACCEPTANCE = ("generic-cdc-e2e",)
+MANUAL_ONLY = ("evaluation",)
 STACKED_PR = ("archive-multipart", "recovery", "telemetry")
 FOCUSED = (
     "alerting",
@@ -24,7 +25,6 @@ FOCUSED = (
     "cdc-ui",
     "duckdb-ui",
     "edge",
-    "evaluation",
     "iceberg-interoperability",
     "observability",
     "postgresql",
@@ -165,6 +165,9 @@ class TriggerBoundaryTest(unittest.TestCase):
             "docs/presentation/index.html",
             "docs/native/images/runtime-demo.png",
             ".github/workflows/native.yml",
+            "infra/cdc/Dockerfile",
+            "tests/integration/compose_images.py",
+            "native/Dockerfile",
             ".github/actions/setup-pinned-uv/action.yml",
         ):
             with self.subTest(path=path):
@@ -183,9 +186,11 @@ class TriggerBoundaryTest(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertTrue(path_match(cdc, path))
-                self.assertTrue(path_match(native, path))
+                if path != ".github/actions/setup-pinned-uv/action.yml":
+                    self.assertFalse(path_match(native, path))
         self.assertFalse(path_match(cdc, "deploy/operations/compose.gui.yaml"))
-        self.assertTrue(path_match(native, "compose.cdc.infrastructure.yaml"))
+        self.assertTrue(path_match(cdc, "compose.cdc.infrastructure.yaml"))
+        self.assertFalse(path_match(native, "compose.cdc.infrastructure.yaml"))
         for unrelated in (
             "native/edge/application.py",
             "evaluation/config.toml",
@@ -275,9 +280,71 @@ class TriggerBoundaryTest(unittest.TestCase):
             self.assertNotIn("secrets.", repr(candidate))
             self.assertNotIn("permissions", candidate)
 
+    def test_native_contract_hash_runs_only_when_dispatched(self):
+        """自動分はソース品質に一本化し、手動分の契約照合は残す。"""
+        native_steps = definition("native")["jobs"]["compose"]["steps"]
+        native_hash = next(
+            step
+            for step in native_steps
+            if step.get("run") == "python3 native/check_contracts.py"
+        )
+        self.assertEqual(
+            native_hash["if"], "github.event_name == 'workflow_dispatch'"
+        )
+        validate = definition(STATIC)
+        self.assertEqual(validate["on"]["push"], {"branches": ["main"]})
+        self.assertFalse(validate["on"]["pull_request"])
+        validate_steps = validate["jobs"]["source"]["steps"]
+        self.assertTrue(
+            any(
+                "python native/check_contracts.py" in step.get("run", "")
+                and "if" not in step
+                for step in validate_steps
+            )
+        )
+
+    def test_archive_default_does_not_watch_manual_only_rustfs_overlay(self):
+        """既定SeaweedFSとRustFS手動・専用検証を引き続き使える。"""
+        archive = definition("archive-multipart")
+        scope = archive["on"]["workflow_dispatch"]["inputs"]["scope"]
+        self.assertEqual(scope["default"], "seaweedfs")
+        self.assertEqual(scope["options"], ["seaweedfs", "rustfs", "all"])
+        overlay = "tests/compose/compose.storage.rustfs.yaml"
+        for event in ("push", "pull_request"):
+            paths = archive["on"][event]["paths"]
+            self.assertFalse(path_match(paths, overlay))
+            self.assertTrue(
+                path_match(
+                    definition("rustfs")["on"][event]["paths"],
+                    overlay,
+                )
+            )
+            for path in (
+                "compose.yaml",
+                "native/archive.py",
+                "tests/integration/native/rustfs_archive.py",
+            ):
+                self.assertTrue(path_match(paths, path))
+
+    def test_comparative_evaluation_retains_three_manual_jobs(self):
+        """標準受入とは別に、三つの比較評価を手動で実行できる。"""
+        workflow = definition("evaluation")
+        self.assertEqual(set(workflow["on"]), {"workflow_dispatch"})
+        self.assertEqual(
+            set(workflow["jobs"]),
+            {"engines", "business-sql", "factory-timeseries"},
+        )
+
     def test_workflow_catalog_covers_every_file(self):
         """Actionsの表示名から分類と試験の目的を一意に辿れる。"""
-        names = (STATIC, *CORE, *PR_ONLY, *HOSTED_ACCEPTANCE, *FOCUSED)
+        names = (
+            STATIC,
+            *CORE,
+            *PR_ONLY,
+            *HOSTED_ACCEPTANCE,
+            *MANUAL_ONLY,
+            *FOCUSED,
+        )
         self.assertCountEqual(
             names, [path.stem for path in WORKFLOWS.glob("*.yml")]
         )
@@ -299,7 +366,14 @@ class TriggerBoundaryTest(unittest.TestCase):
 
     def test_concurrency_permissions_and_trusted_pr(self):
         """ワークフローごとの取消、同一repoの通常PR、読取り権限だけ。"""
-        for name in (STATIC, *CORE, *PR_ONLY, *HOSTED_ACCEPTANCE, *FOCUSED):
+        for name in (
+            STATIC,
+            *CORE,
+            *PR_ONLY,
+            *HOSTED_ACCEPTANCE,
+            *MANUAL_ONLY,
+            *FOCUSED,
+        ):
             with self.subTest(workflow=name):
                 doc = definition(name)
                 self.assertEqual(doc["permissions"], {"contents": "read"})
