@@ -9,7 +9,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -100,6 +100,26 @@ COVERAGE = {
     "pgadmin": ("alpine", {"python-pkg"}),
     "native": ("debian", {"python-pkg"}),
 }
+PG_EXCEPTION_INDEX = (
+    "docker.io/library/postgres:18.7-alpine3.24@sha256:"
+    "0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"
+)
+PG_EXCEPTION_LEAF = (
+    "docker.io/library/postgres@sha256:"
+    "68e33adb18d9962952f00d5e3b8644305e10e375f98dd652bf6ee6a1836314ba"
+)
+PG_EXCEPTION_CONFIG = (
+    "sha256:4ea77c7055dec6a632156aa2cd9f1abaaedeba5f812f104f4e9e1ac37363469b"
+)
+PG_EXCEPTION_CVE = "CVE-2025-68121"
+PG_EXCEPTION_EXPIRES = datetime(2026, 12, 30, 6, 2, tzinfo=UTC)
+# CISA mirror baseline 6ab8ccf5e6c78616731a61ebe931c5f8bb7d238b was
+# 2026.12.08 (1815 entries); recheck the current official catalog per run.
+CISA_KEV = (
+    "https://www.cisa.gov/sites/default/files/feeds/"
+    "known_exploited_vulnerabilities.json"
+)
+
 NATIVE_TAG = "foundation-r-generic-cdc-native:isolated-verified"
 NATIVE_PYTHON = (
     "docker.io/library/python:3.14-slim@sha256:"
@@ -315,7 +335,86 @@ def native(runner):
             hidden(*DOCKER, "buildx", "rm", builder)
 
 
-def require_report(slot, record, ident, raw):
+def kev_allows(now, fetch=images.request):
+    """Fail closed on missing, malformed, stale, or matching official KEV."""
+    try:
+        catalog = images.decode(fetch(CISA_KEV))
+        released = datetime.fromisoformat(catalog["dateReleased"])
+        entries = catalog["vulnerabilities"]
+        require_count = catalog["count"]
+        ids = [entry["cveID"] for entry in entries]
+        return (
+            released.tzinfo is not None
+            and date(2026, 12, 8) <= released.date() <= now.date()
+            and type(require_count) is int
+            and require_count >= 1815
+            and require_count == len(ids) == len(set(ids))
+            and all(re.fullmatch(r"CVE-[0-9]{4}-[0-9]{4,}", v) for v in ids)
+            and PG_EXCEPTION_CVE not in ids
+        )
+    except (KeyError, OSError, TypeError, ValueError, RecursionError):
+        return False
+
+
+def pg_poc_exception(slot, ident, remote, mode, now):
+    """Ask no exception for any image other than the exact PoC pin."""
+    return (
+        slot == "postgres"
+        and mode == "base"
+        and EXTERNAL.get(slot) == PG_EXCEPTION_INDEX
+        and ident == PG_EXCEPTION_CONFIG
+        and remote is not None
+        and remote[:2] == (PG_EXCEPTION_LEAF, PG_EXCEPTION_CONFIG)
+        and now < PG_EXCEPTION_EXPIRES
+    )
+
+
+def enforce_runtime_counts(raw, counts, raw_types, exception, now):
+    """Allow one approved occurrence, without mutating measured counts."""
+    if not exception:
+        gate.require_counts(counts, raw_types)
+        return 0, 0
+    findings = []
+    target_keys = ("Target", "Class", "Type")
+    vuln_keys = (
+        "VulnerabilityID", "PkgName", "InstalledVersion", "FixedVersion",
+        "SeveritySource",
+    )
+    for result in raw["Results"]:
+        for finding in result.get("Vulnerabilities") or ():
+            if finding["Severity"] == "CRITICAL":
+                findings.append((
+                    tuple(result[k] for k in target_keys),
+                    tuple(finding.get(k) for k in vuln_keys),
+                ))
+    approved = (
+        ("usr/local/bin/gosu", "lang-pkgs", "gobinary"),
+        (PG_EXCEPTION_CVE, "stdlib", "v1.24.6",
+         "1.24.13, 1.25.7, 1.26.0-rc.3", "nvd"),
+    )
+    if findings != [approved]:
+        gate.require_counts(counts, raw_types)
+        return 0, 0
+    required(kev_allows(now), "POC_RUNTIME_EXCEPTION_KEV_BLOCKED")
+    critical = counts["gobinary"]["CRITICAL"]
+    required(
+        critical == {"fix_available": 1, "no_fix_listed": 0}
+        and type(critical["fix_available"]) is int
+        and type(critical["no_fix_listed"]) is int,
+        "POC_RUNTIME_EXCEPTION_COUNT",
+    )
+    remaining = {
+        **counts,
+        "gobinary": {
+            **counts["gobinary"],
+            "CRITICAL": {"fix_available": 0, "no_fix_listed": 0},
+        },
+    }
+    gate.require_counts(remaining, raw_types)
+    return 1, 1
+
+
+def require_report(slot, record, ident, raw, exception=False, now=None):
     """Require the fixed role inventory in the underlying report."""
     expected_os, libraries = COVERAGE[slot]
     family = record.get("os")
@@ -364,7 +463,9 @@ def require_report(slot, record, ident, raw):
         and set(record["counts"]) == raw_types,
         "POC_RUNTIME_SCAN_COVERAGE",
     )
-    gate.require_counts(record["counts"], raw_types)
+    return enforce_runtime_counts(
+        raw, record["counts"], raw_types, exception, now
+    )
 
 
 def derived(archive, slot):
@@ -514,7 +615,9 @@ def route_scan(invoke, remote_by_config):
     return wrapped
 
 
-def validate_scan_record(slot, ident, report, path, parse, remote=None):
+def validate_scan_record(
+    slot, ident, report, path, parse, remote=None, mode=None
+):
     """Distinguish scanner failure boundaries without exposing its output."""
     if "error" in report:
         reasons = {
@@ -584,7 +687,12 @@ def validate_scan_record(slot, ident, report, path, parse, remote=None):
                 and images.layer_diff_ids(metadata["ImageConfig"]) == diffs,
                 "POC_RUNTIME_SCAN_REMOTE_LAYERS",
             )
-        require_report(slot, report, ident, raw)
+        now = datetime.now(UTC)
+        return require_report(
+            slot, report, ident, raw,
+            exception=pg_poc_exception(slot, ident, remote, mode, now),
+            now=now,
+        )
     except KeyError as err:
         raise ValueError("POC_RUNTIME_SCAN_RESULT_FIELD") from err
     except TypeError as err:
@@ -651,6 +759,7 @@ def scan(runner, archive, sha, mode):
         len(set(scans.values())) == len(scans),
         "POC_RUNTIME_SCAN_DUPLICATE_IDENTITY",
     )
+    detected = accepted = 0
     print("POC_RUNTIME_STAGE=trivy", flush=True)
     with tempfile.TemporaryDirectory(dir=runner, prefix="cdc-poc-scan-") as d:
         output = Path(d)
@@ -670,14 +779,17 @@ def scan(runner, archive, sha, mode):
         ):
             print(f"POC_RUNTIME_SCAN_ROLE={slot}", flush=True)
             path = output / f"image-{index:02d}.json"
-            validate_scan_record(
+            observed, waived = validate_scan_record(
                 slot,
                 ident,
                 report,
                 path,
                 scanner["scan_report"],
                 remote=remotes.get(slot),
+                mode=mode,
             )
+            detected += observed
+            accepted += waived
     rows.update(pair)
     with (archive / "poc-runtime.json").open("x", encoding="utf-8") as fd:
         json.dump(
@@ -687,7 +799,13 @@ def scan(runner, archive, sha, mode):
         )
     for slot, row in rows.items():
         print(f"POC_RUNTIME_IMAGE_{slot.upper()}={row['manifest']}")
-    print("POC_RUNTIME_CRITICAL=0")
+    print(f"POC_RUNTIME_CRITICAL_DETECTED={detected}")
+    print(f"POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION={accepted}")
+    print("POC_RUNTIME_CRITICAL_UNACCEPTED=0")
+    if accepted:
+        print(f"POC_RUNTIME_CRITICAL_EXCEPTION={PG_EXCEPTION_CVE}")
+    else:
+        print("POC_RUNTIME_CRITICAL=0")
 
 
 def receipt(archive, sha):

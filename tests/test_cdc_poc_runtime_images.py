@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -321,6 +322,125 @@ class RuntimeContractTest(unittest.TestCase):
                             Mock(return_value={}),
                             remote=proof,
                         )
+
+    def test_narrow_poc_exception_proof_and_expiry(self):
+        """Existing runtime equivalence is necessary but not sufficient."""
+        now = datetime(2026, 12, 9, tzinfo=UTC)
+        config = poc.PG_EXCEPTION_CONFIG
+        proof = (poc.PG_EXCEPTION_LEAF, config, [self.ident])
+        self.assertTrue(
+            poc.pg_poc_exception("postgres", config, proof, "base", now)
+        )
+        for slot, image, remote, mode, clock in (
+            ("catalog", config, proof, "base", now),
+            ("postgres", self.ident, proof, "base", now),
+            ("postgres", config, None, "base", now),
+            ("postgres", config, ("no", config, []), "base", now),
+            ("postgres", config, proof, "diagnostics", now),
+            ("postgres", config, proof, "base", poc.PG_EXCEPTION_EXPIRES),
+        ):
+            self.assertFalse(
+                poc.pg_poc_exception(slot, image, remote, mode, clock)
+            )
+        with patch.dict(poc.EXTERNAL, postgres="replacement pinned image"):
+            self.assertFalse(
+                poc.pg_poc_exception("postgres", config, proof, "base", now)
+            )
+
+    def test_exception_only_one_exact_critical_and_keeps_measured_count(self):
+        """Do not allow a second CVE, match in another binary, or drift."""
+        now = datetime(2026, 12, 9, tzinfo=UTC)
+        finding = {
+            "Severity": "CRITICAL",
+            "VulnerabilityID": poc.PG_EXCEPTION_CVE,
+            "PkgName": "stdlib",
+            "InstalledVersion": "v1.24.6",
+            "FixedVersion": "1.24.13, 1.25.7, 1.26.0-rc.3",
+            "SeveritySource": "nvd",
+        }
+        result = {
+            "Target": "usr/local/bin/gosu",
+            "Class": "lang-pkgs",
+            "Type": "gobinary",
+            "Vulnerabilities": [finding],
+        }
+        counts = {
+            "gobinary": {
+                "CRITICAL": {"fix_available": 1, "no_fix_listed": 0},
+                "HIGH": {"fix_available": 3, "no_fix_listed": 0},
+            },
+        }
+        types = {"gobinary"}
+        with patch.object(poc, "kev_allows", return_value=True):
+            self.assertEqual(
+                poc.enforce_runtime_counts(
+                    {"Results": [result]}, counts, types, True, now
+                ),
+                (1, 1),
+            )
+            critical = counts["gobinary"]["CRITICAL"]
+            self.assertEqual(critical["fix_available"], 1)
+            denials = [
+                [result, result],
+                [{**result, "Target": "bin/unrelated"}],
+                [{**result, "Class": "os-pkgs"}],
+                [{**result, "Type": "alpine"}],
+            ]
+            for key, value in finding.items():
+                if key != "Severity":
+                    denials.append([{
+                        **result,
+                        "Vulnerabilities": [{**finding, key: value + "X"}],
+                    }])
+            for rows in denials:
+                with self.assertRaisesRegex(ValueError, "TRIVY_CRITICAL"):
+                    poc.enforce_runtime_counts(
+                        {"Results": rows}, counts, types, True, now
+                    )
+            with self.assertRaisesRegex(ValueError, "TRIVY_CRITICAL"):
+                poc.enforce_runtime_counts(
+                    {"Results": [result]}, counts, types, False, now
+                )
+            counts["gobinary"]["CRITICAL"]["fix_available"] = 2
+            with self.assertRaisesRegex(ValueError, "EXCEPTION_COUNT"):
+                poc.enforce_runtime_counts(
+                    {"Results": [result]}, counts, types, True, now
+                )
+            counts["gobinary"]["CRITICAL"]["fix_available"] = 1
+        with patch.object(poc, "kev_allows", return_value=False):
+            with self.assertRaisesRegex(ValueError, "EXCEPTION_KEV_BLOCKED"):
+                poc.enforce_runtime_counts(
+                    {"Results": [result]}, counts, types, True, now
+                )
+
+    def test_kev_catalog_missing_or_matching_fails_closed(self):
+        """CISA listing, stale/missing data, and duplicate IDs all block."""
+        now = datetime(2026, 12, 9, tzinfo=UTC)
+        entries = [{"cveID": f"CVE-2024-{n}"} for n in range(1000, 2815)]
+        catalog = {
+            "dateReleased": "2026-12-08T12:00:00Z",
+            "count": len(entries),
+            "vulnerabilities": entries,
+        }
+
+        def valid(data):
+            def fetch(url):
+                self.assertEqual(url, poc.CISA_KEV)
+                return json.dumps(data).encode()
+
+            return poc.kev_allows(now, fetch)
+
+        self.assertTrue(valid(catalog))
+        for change in (
+            {"dateReleased": "2026-12-01T12:00:00Z"},
+            {"count": 1},
+            {"vulnerabilities": entries[:-1] + [entries[0]]},
+            {"vulnerabilities": [
+                *entries[:-1], {"cveID": poc.PG_EXCEPTION_CVE}
+            ]},
+            {"vulnerabilities": None},
+        ):
+            self.assertFalse(valid({**catalog, **change}))
 
     def test_container_labels_bind_exact_service_and_project(self):
         """An arbitrary same-image container cannot satisfy acceptance."""

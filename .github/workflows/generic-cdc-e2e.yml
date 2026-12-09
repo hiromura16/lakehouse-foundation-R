@@ -120,6 +120,9 @@ jobs:
           roles='POSTGRES|CATALOG|STORAGE|SQLSERVER|TRINO|NATIVE|KAFKA|CONNECT'
           lower='postgres|catalog|storage|sqlserver|trino'
           summary="^((POC_RUNTIME|TRIVY|SECURITY)_[A-Z_]+|POC_RUNTIME_CRITICAL=0"
+          summary+="|POC_RUNTIME_CRITICAL_(DETECTED|ACCEPTED_EXCEPTION)=[01]"
+          summary+="|POC_RUNTIME_CRITICAL_UNACCEPTED=0"
+          summary+="|POC_RUNTIME_CRITICAL_EXCEPTION=CVE-2025-68121"
           summary+="|POC_RUNTIME_IMAGE_($roles)=sha256:[a-f0-9]{64}"
           summary+="|POC_RUNTIME_STAGE=(external-($lower)|native|trivy)"
           summary+="|POC_RUNTIME_SCAN_ROLE=($lower|native)"
@@ -130,7 +133,23 @@ jobs:
             echo CDC_POC_RUNTIME_SCAN_FAILED >&2
             exit 1
           fi
-          test "$(grep -cx 'POC_RUNTIME_CRITICAL=0' "$result")" -eq 1
+          test "$(grep -Ec '^POC_RUNTIME_CRITICAL_DETECTED=[01]$' "$result")" -eq 1
+          test "$(grep -Ec '^POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=[01]$' "$result")" -eq 1
+          detected="$(grep -Ex 'POC_RUNTIME_CRITICAL_DETECTED=[01]' "$result")"
+          accepted="$(grep -Ex 'POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=[01]' "$result")"
+          test "${detected##*=}" = "${accepted##*=}"
+          test "$(grep -cx 'POC_RUNTIME_CRITICAL_UNACCEPTED=0' "$result")" -eq 1
+          case "$accepted" in
+            POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=1)
+              test "$(grep -cx 'POC_RUNTIME_CRITICAL_EXCEPTION=CVE-2025-68121' "$result")" -eq 1
+              test "$(grep -cx 'POC_RUNTIME_CRITICAL=0' "$result")" -eq 0
+              ;;
+            POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=0)
+              test "$(grep -c '^POC_RUNTIME_CRITICAL_EXCEPTION=' "$result")" -eq 0
+              test "$(grep -cx 'POC_RUNTIME_CRITICAL=0' "$result")" -eq 1
+              ;;
+            *) exit 1 ;;
+          esac
           test "$(grep -c '^POC_RUNTIME_IMAGE_' "$result")" -eq 8
           for role in POSTGRES CATALOG STORAGE SQLSERVER TRINO NATIVE KAFKA CONNECT; do
             test "$(grep -Ec "^POC_RUNTIME_IMAGE_${role}=sha256:[a-f0-9]{64}$" "$result")" -eq 1
