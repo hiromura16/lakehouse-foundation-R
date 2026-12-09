@@ -131,9 +131,14 @@ def source_lock():
         raise ImageError("INVALID_SOURCE_LOCK")
     for key, (host, name, tag) in SOURCES.items():
         row = lock[key]
-        fields = {"registry", "repository", "tag"}
-        if key != "connect":
-            fields.update(("index", "manifest", "config"))
+        fields = {
+            "registry",
+            "repository",
+            "tag",
+            "index",
+            "manifest",
+            "config",
+        }
         if set(row) != fields or (
             row["registry"],
             row["repository"],
@@ -141,8 +146,7 @@ def source_lock():
         ) != (host, name, tag):
             raise ImageError("INVALID_SOURCE_LOCK")
         if (
-            key != "connect"
-            and len(
+            len(
                 {
                     checked_digest(row[k])
                     for k in ("index", "manifest", "config")
@@ -158,8 +162,7 @@ def source_lock():
         for key in (jre, name):
             row = lock[key]
             tag = f"FROM {docker_name(row)}:{row['tag']}"
-            if "manifest" in row:
-                tag += f"@{row['manifest']}"
+            tag += f"@{row['manifest']}"
             tags.append(tag)
         actual = [
             line for line in lines if re.match(r"^\s*FROM\s+", line, re.I)
@@ -273,13 +276,13 @@ def java_release(config, tag):
 
 
 def verify_source(name, row, fetch=request):
-    """タグからindex・子manifest・configを照合し、観測した識別子を返す。"""
+    """公式配布先の固定index・子manifest・configをバイト照合する。"""
     host, repo, tag = SOURCES[name]
-    if (
-        name in {"jre_alpine", "jre_ubi"}
-        and not {"index", "manifest", "config"} <= row.keys()
-    ):
+    if not {"index", "manifest", "config"} <= row.keys():
         raise ImageError("INVALID_SOURCE_LOCK")
+    index_id, expected_manifest, expected_config = (
+        checked_digest(row[k]) for k in ("index", "manifest", "config")
+    )
     token = None
     if host == "registry-1.docker.io":
         scope = urlencode(
@@ -294,16 +297,11 @@ def verify_source(name, row, fetch=request):
         if not isinstance(token, str) or not token or not token.isascii():
             raise ImageError("INVALID_REGISTRY_RESPONSE")
     root = f"https://{host}/v2/{repo}"
-    by_tag = fetch(f"{root}/manifests/{tag}", token)
-    tag_data = registry_metadata(by_tag)
-    check_index(tag_data)
-    index_id = digest(by_tag)
-    if "index" in row and index_id != row["index"]:
-        raise ImageError("UPSTREAM_CHANGED_INDEX")
     raw = fetch(f"{root}/manifests/{index_id}", token)
     index = registry_blob(raw, index_id, "INDEX_DIGEST_MISMATCH")
+    check_index(index)
     selected, size = amd64_descriptor(index)
-    if "manifest" in row and selected != row["manifest"]:
+    if selected != expected_manifest:
         raise ImageError("AMD64_MANIFEST_MISMATCH")
     raw = fetch(f"{root}/manifests/{selected}", token)
     image = registry_blob(raw, selected, "AMD64_MANIFEST_MISMATCH", size)
@@ -315,7 +313,7 @@ def verify_source(name, row, fetch=request):
     if not isinstance(image.get("config"), dict):
         raise ImageError("INVALID_REGISTRY_RESPONSE")
     config, size = descriptor(image["config"])
-    if "config" in row and config != row["config"]:
+    if config != expected_config:
         raise ImageError("CONFIG_MISMATCH")
     raw = fetch(f"{root}/blobs/{config}", token)
     config_data = registry_blob(raw, config, "CONFIG_MISMATCH", size)
@@ -323,7 +321,7 @@ def verify_source(name, row, fetch=request):
     if name in {"jre_alpine", "jre_ubi"}:
         java_release(config_data, tag)
     evidence = {"index": index_id, "manifest": selected, "config": config}
-    if "index" not in row:
+    if name == "connect":
         env = config_data["config"]["Env"]
         versions = [
             item for item in env if item.startswith("DEBEZIUM_VERSION=")
@@ -614,7 +612,7 @@ def main(argv=None):
                 if evidence != verify_source(
                     "connect", source_lock()["connect"]
                 ):
-                    raise ImageError("CONNECT_TAG_CHANGED_DURING_BUILD")
+                    raise ImageError("CONNECT_LOCKED_SOURCE_RECEIPT_MISMATCH")
             archive, manifest, config = verify_archive(
                 args.path,
                 args.sha256,

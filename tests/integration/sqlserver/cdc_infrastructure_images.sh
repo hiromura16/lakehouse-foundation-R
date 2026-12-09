@@ -61,7 +61,7 @@ for kind in kafka connect; do
   hash=$(sha256sum -- "$archive")
   verify_options=()
   if [[ "$kind" == connect ]]; then
-    # タグの照合からビルドまでに別のレイヤーへ切り替わった場合は停止する。
+    # 固定配布物のレイヤーと、生成したOCIの元レイヤーを照合する。
     verify_options+=(--source-receipt "$out/connect-source.json")
   fi
   python3 scripts/cdc_infrastructure_images.py archive-info "$archive" --sha256 "${hash%% *}" \

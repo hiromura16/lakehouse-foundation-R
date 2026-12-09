@@ -4,7 +4,7 @@ import runpy
 import unittest
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tests.integration.sqlserver import cdc_infrastructure_fedora as fedora
 from tests.integration.sqlserver import cdc_infrastructure_image_gate as gate
@@ -262,3 +262,64 @@ class CdcImageGateTest(unittest.TestCase):
             ValueError, "NO_MATCHING_FEDORA_ADVISORIES"
         ):
             fedora.advisories_for_installed(rows, inventory)
+
+
+class FedoraCurrentMetadataTest(unittest.TestCase):
+    """一次勧告元が示す最新ハッシュだけを許可する。"""
+
+    def file(self, listing=None):
+        """合成Metalinkの配布先欄を組み立てる。"""
+        node = ET.Element("file")
+        urls = ET.SubElement(node, "resources")
+        if listing is not None:
+            ET.SubElement(urls, "url", protocol="https").text = listing
+        return node
+
+    def test_main_current_uses_only_default(self):
+        """既定の配送元が最新なら他は取得しない。"""
+        payload = b"current"
+        with patch.object(fedora, "request", return_value=payload) as fetch:
+            self.assertEqual(
+                fedora.current_repomd(self.file(), fedora.sha(payload)),
+                (fedora.MIRROR, payload),
+            )
+        fetch.assert_called_once_with(
+            fedora.MIRROR + fedora.REPOMD_PATH, 1024**2
+        )
+
+    def test_fallback_rechecks_current_hash_and_keeps_origin(self):
+        """公式目録にある固定配送元でも最新の完全一致を求める。"""
+        fallback = fedora.FALLBACK_MIRROR + fedora.REPOMD_PATH
+        node = self.file(fallback)
+        with patch.object(
+            fedora, "request", side_effect=[b"old", b"new"]
+        ) as fetch:
+            self.assertEqual(
+                fedora.current_repomd(node, fedora.sha(b"new")),
+                (fedora.FALLBACK_MIRROR, b"new"),
+            )
+        self.assertEqual(
+            [request.args[0] for request in fetch.call_args_list],
+            [fedora.MIRROR + fedora.REPOMD_PATH, fallback],
+        )
+        with patch.object(fedora, "request", side_effect=[b"old", b"old"]):
+            with self.assertRaisesRegex(
+                ValueError, "^FEDORA_REPOMD_NOT_CURRENT$"
+            ):
+                fedora.current_repomd(node, fedora.sha(b"new"))
+
+    def test_metalink_cannot_select_unapproved_origin(self):
+        """未知の配布先や類似表記について任意のURL通信をしない。"""
+        for listed in (
+            None,
+            "https://example.invalid/repodata/repomd.xml",
+            fedora.FALLBACK_MIRROR + fedora.REPOMD_PATH + "?other=1",
+        ):
+            with patch.object(fedora, "request", return_value=b"old") as fetch:
+                with self.assertRaisesRegex(
+                    ValueError, "^FEDORA_REPOMD_NOT_CURRENT$"
+                ):
+                    fedora.current_repomd(
+                        self.file(listed), fedora.sha(b"new")
+                    )
+                self.assertEqual(fetch.call_count, 1)

@@ -8,6 +8,9 @@
     "repository": "apache/kafka"
   },
   "connect": {
+    "index": "sha256:51f290d1ef591b3ef71fe5202d5065a7903cc54c4b4e0006b7b0d3dc906c1ddd",
+    "manifest": "sha256:173455039f602662247f73a5e20b57e1d597494153d1941be7b3c2405f46c58c",
+    "config": "sha256:f2320b818ce9ee1127c50c5484fbcce492955c58577950791ac8f47bd159a86b",
     "tag": "3.7.1.Final",
     "registry": "quay.io",
     "repository": "debezium/connect"

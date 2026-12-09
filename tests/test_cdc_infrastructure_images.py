@@ -115,14 +115,14 @@ def pack(path, files, additional=()):
 
 
 class RegistryTest(unittest.TestCase):
-    """タグの観測と固定コンテンツの確認を分けて要求する。"""
+    """配布元の固定コンテンツだけを許可する。"""
 
     def test_expected_sources_and_dockerfiles(self):
-        """Connectは版タグ、Kafkaと補助イメージはダイジェストを要求する。"""
+        """Connect、Kafka、補助イメージの固定ダイジェストを要求する。"""
         lock = images.source_lock()
         self.assertEqual(lock.keys(), images.SOURCES.keys())
-        self.assertNotIn("manifest", lock["connect"])
-        self.assertIn("manifest", lock["kafka"])
+        for row in lock.values():
+            self.assertTrue({"index", "manifest", "config"} <= row.keys())
 
     def test_connect_requires_only_exact_scratch_middle_stage(self):
         """別stage・追加FROM・外部ベース変更は従来どおり拒否する。"""
@@ -152,32 +152,31 @@ class RegistryTest(unittest.TestCase):
                 ):
                     images.source_lock()
 
-    def test_connect_resolves_version_tag_to_current_layers(self):
-        """Connectは現行tagのバイトを検証し、アーカイブ照合用に記録する。"""
+    def test_connect_validates_locked_source_layers(self):
+        """Connectは固定バイトを検証し、アーカイブ照合用に記録する。"""
         lock, files, manifest, config = fixture(connect_version="3.7.1.Final")
         transport = Mock(
             side_effect=[
-                files["index.json"],
                 files["index.json"],
                 manifest,
                 config,
             ]
         )
-        row = images.source_lock()["connect"]
+        row = {**images.source_lock()["connect"], **lock}
         self.assertEqual(
             images.verify_source("connect", row, transport),
             {**lock, "layers": [images.digest(b"synthetic layer bytes")]},
         )
         urls = [call.args[0] for call in transport.call_args_list]
-        self.assertTrue(urls[0].endswith("/manifests/3.7.1.Final"))
-        self.assertTrue(urls[1].endswith("/manifests/" + lock["index"]))
+        self.assertTrue(urls[0].endswith("/manifests/" + lock["index"]))
+        self.assertTrue(urls[1].endswith("/manifests/" + lock["manifest"]))
+        self.assertTrue(urls[2].endswith("/blobs/" + lock["config"]))
 
     def test_connect_rejects_another_version(self):
-        """公式タグの応答であってもConnect自身の版が異なれば停止する。"""
-        _, files, manifest, config = fixture(connect_version="3.7.2.Final")
+        """固定応答であってもConnect自身の版が異なれば停止する。"""
+        lock, files, manifest, config = fixture(connect_version="3.7.2.Final")
         transport = Mock(
             side_effect=[
-                files["index.json"],
                 files["index.json"],
                 manifest,
                 config,
@@ -186,39 +185,36 @@ class RegistryTest(unittest.TestCase):
         with self.assertRaisesRegex(
             images.ImageError, "DEBEZIUM_VERSION_MISMATCH"
         ):
-            images.verify_source(
-                "connect", images.source_lock()["connect"], transport
-            )
+            images.verify_source("connect", lock, transport)
 
     def test_matches_all_bytes_and_platform(self):
-        """タグ、固定index、子manifest、configをそれぞれ照会する。"""
-        lock, files, manifest, config = fixture()
+        """タグを参照せず、固定index、子manifest、configを照会する。"""
+        lock, files, manifest, config = fixture(connect_version="3.7.1.Final")
         transport = Mock(
             side_effect=[
-                files["index.json"],
                 files["index.json"],
                 manifest,
                 config,
             ]
         )
         images.verify_source("connect", lock, transport)
-        self.assertEqual(transport.call_count, 4)
+        self.assertEqual(transport.call_count, 3)
 
-    def test_drift_does_not_follow_new_index(self):
-        """同じタグが変われば以降の取得や暗黙の更新をしない。"""
+    def test_digest_uri_does_not_accept_different_index(self):
+        """固定URIの応答が不一致なら以降の取得や暗黙の更新をしない。"""
         lock, files, _, _ = fixture()
         observed = json.loads(files["index.json"])
         observed["annotations"] = {"org.opencontainers.image.title": "test"}
         transport = Mock(return_value=json.dumps(observed).encode())
         with self.assertRaisesRegex(
-            images.ImageError, "UPSTREAM_CHANGED_INDEX"
+            images.ImageError, "INDEX_DIGEST_MISMATCH"
         ):
             images.verify_source("connect", lock, transport)
         self.assertEqual(transport.call_count, 1)
 
     def test_locked_jre_requires_immutable_triplet(self):
-        """JREをDebeziumと同じ同梱タグの可変運用にしない。"""
-        for name in ("jre_alpine", "jre_ubi"):
+        """ConnectもJREも固定値を必須とする。"""
+        for name in ("connect", "jre_alpine", "jre_ubi"):
             network = Mock()
             with self.assertRaisesRegex(
                 images.ImageError, "INVALID_SOURCE_LOCK"
@@ -233,22 +229,25 @@ class RegistryTest(unittest.TestCase):
         lock, files, manifest, config = fixture(java_version=version)
         index = files["index.json"]
         token = b'{"token":"synthetic"}'
-        responses = [token, index, index, manifest, config]
+        responses = [token, index, manifest, config]
         self.assertEqual(
             images.verify_source("jre_ubi", lock, Mock(side_effect=responses)),
             lock,
         )
         other = images.digest(b"different")
         cases = (
-            ("UPSTREAM_CHANGED_INDEX", {**lock, "index": other}, {}),
-            ("INDEX_DIGEST_MISMATCH", lock, {2: b"invalid"}),
+            ("INDEX_DIGEST_MISMATCH", {**lock, "index": other}, {}),
+            ("INDEX_DIGEST_MISMATCH", lock, {1: b"invalid"}),
             ("AMD64_MANIFEST_MISMATCH", {**lock, "manifest": other}, {}),
-            ("AMD64_MANIFEST_MISMATCH", lock, {3: b"invalid"}),
+            ("AMD64_MANIFEST_MISMATCH", lock, {2: b"invalid"}),
             ("CONFIG_MISMATCH", {**lock, "config": other}, {}),
-            ("CONFIG_MISMATCH", lock, {4: b"invalid"}),
+            ("CONFIG_MISMATCH", lock, {3: b"invalid"}),
             ("INVALID_REGISTRY_RESPONSE", lock, {0: b'{"token":null}'}),
-            ("INVALID_REGISTRY_RESPONSE", lock, {1: b"registry-error"}),
-            ("INVALID_INDEX", lock, {1: manifest}),
+            (
+                "INVALID_INDEX",
+                {**lock, "index": images.digest(manifest)},
+                {1: manifest},
+            ),
         )
         for reason, row, replacements in cases:
             with self.subTest(reason=reason, replacements=replacements):
@@ -279,7 +278,6 @@ class RegistryTest(unittest.TestCase):
                     side_effect=[
                         b'{"token":"synthetic"}',
                         index,
-                        index,
                         manifest,
                         config,
                     ]
@@ -298,8 +296,8 @@ class RegistryTest(unittest.TestCase):
 class ArchiveTest(unittest.TestCase):
     """コンテナをロードせず全OCIバイトと検証境界を確認する。"""
 
-    def test_archive_info_rejects_tag_changed_during_build(self):
-        """ビルド後に観測したタグが変わった場合はアーカイブを承認しない。"""
+    def test_archive_info_rejects_locked_receipt_mismatch(self):
+        """固定配布物と記録が違う場合はアーカイブを承認しない。"""
         with TemporaryDirectory() as work:
             directory = Path(work)
             source = directory / "upstream.json"
@@ -332,7 +330,7 @@ class ArchiveTest(unittest.TestCase):
                 )
             archive.assert_not_called()
             self.assertIn(
-                "CONNECT_TAG_CHANGED_DURING_BUILD", stderr.getvalue()
+                "CONNECT_LOCKED_SOURCE_RECEIPT_MISMATCH", stderr.getvalue()
             )
 
     def test_archive_contains_observed_connect_layers(self):
