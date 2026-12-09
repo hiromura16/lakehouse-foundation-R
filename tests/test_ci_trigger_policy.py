@@ -17,7 +17,7 @@ STATIC = "validate"
 CORE = ("native", "cdc-infrastructure")
 PR_ONLY = ("influx-local",)
 HOSTED_ACCEPTANCE = ("generic-cdc-e2e",)
-MANUAL_ONLY = ("evaluation",)
+MANUAL_ONLY = ("evaluation", "iceberg-interoperability", "rustfs")
 STACKED_PR = ("archive-multipart", "recovery", "telemetry")
 FOCUSED = (
     "alerting",
@@ -25,12 +25,10 @@ FOCUSED = (
     "cdc-ui",
     "duckdb-ui",
     "edge",
-    "iceberg-interoperability",
     "observability",
     "postgresql",
     "recovery",
     "renovate",
-    "rustfs",
     "sqlite",
     "sqlserver",
     "telemetry",
@@ -313,18 +311,32 @@ class TriggerBoundaryTest(unittest.TestCase):
         for event in ("push", "pull_request"):
             paths = archive["on"][event]["paths"]
             self.assertFalse(path_match(paths, overlay))
-            self.assertTrue(
-                path_match(
-                    definition("rustfs")["on"][event]["paths"],
-                    overlay,
-                )
-            )
             for path in (
                 "compose.yaml",
                 "native/archive.py",
                 "tests/integration/native/rustfs_archive.py",
             ):
                 self.assertTrue(path_match(paths, path))
+
+    def test_alternative_storage_acceptance_remains_manual(self):
+        """代替構成の自動ビルドを止め、同じ受入を手動で残す。"""
+        checks = {
+            "rustfs": {"storage"},
+            "iceberg-interoperability": {"append", "upsert"},
+        }
+        for name, jobs in checks.items():
+            with self.subTest(workflow=name):
+                workflow = definition(name)
+                self.assertEqual(set(workflow["on"]), {"workflow_dispatch"})
+                self.assertEqual(set(workflow["jobs"]), jobs)
+        storage = definition("rustfs")["jobs"]["storage"]["steps"]
+        self.assertTrue(
+            any(
+                "tests/compose/compose.storage.rustfs.yaml"
+                in step.get("run", "")
+                for step in storage
+            )
+        )
 
     def test_comparative_evaluation_retains_three_manual_jobs(self):
         """標準受入とは別に、三つの比較評価を手動で実行できる。"""
