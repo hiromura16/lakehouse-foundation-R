@@ -64,9 +64,13 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-26.04
     timeout-minutes: 120
+    env:
+      CDC_POC_PR_NUMBER: ${{ github.event.pull_request.number }}
+      CDC_POC_TRINO_OS_SCOPE: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 90 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' }}
     outputs:
       build-oci: ${{ steps.build-oci.outcome }}
       security-minimum: ${{ steps.security-minimum.outcome }}
+      trino-os: ${{ steps.security-minimum.outputs.trino-os }}
       cdc-e2e: ${{ steps.cdc-e2e.outcome }}
       cleanup: ${{ steps.cleanup.outcome }}
     steps:
@@ -82,8 +86,6 @@ jobs:
         run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
       - name: security-minimum / 固定TrivyとFedoraで使用イメージを検査
         id: security-minimum
-        env:
-          CDC_POC_PR_NUMBER: ${{ github.event.pull_request.number }}
         timeout-minutes: 30
         shell: bash
         run: |
@@ -112,6 +114,7 @@ jobs:
             "CDC_TRIVY=$tool/trivy"
             "GITHUB_EVENT_NAME=$GITHUB_EVENT_NAME"
             "CDC_POC_PR_NUMBER=$CDC_POC_PR_NUMBER"
+            "CDC_POC_TRINO_OS_SCOPE=$CDC_POC_TRINO_OS_SCOPE"
           )
           # 同じアーカイブのKafka/Connect検査が成功した場合だけ実使用の残りを検査。
           env -i "${gate_env[@]}" python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate \
@@ -132,6 +135,7 @@ jobs:
           summary+="|POC_RUNTIME_SCAN_ROLE=($lower|native)"
           scan_roles='POSTGRES|CATALOG|STORAGE|SQLSERVER|TRINO|NATIVE'
           language='OBSERVED|NOT_OBSERVED|NOT_APPLICABLE'
+          summary+="|POC_RUNTIME_TRINO_OS_COVERAGE=(ASSESSED|NOT_ASSESSED)"
           summary+="|POC_RUNTIME_LANGUAGE_($scan_roles)=($language)"
           publishers='PRIOR_VERIFIED_EXACT|ATTACHMENT_NOT_VERIFIED|NOT_VERIFIED|DERIVED_LOCAL'
           summary+="|POC_RUNTIME_PUBLISHER_($roles)=($publishers))$"
@@ -172,6 +176,16 @@ jobs:
           for role in POSTGRES CATALOG STORAGE SQLSERVER TRINO NATIVE KAFKA CONNECT; do
             test "$(grep -Ec "^POC_RUNTIME_IMAGE_${role}=sha256:[a-f0-9]{64}$" "$result")" -eq 1
           done
+          test "$(grep -c '^POC_RUNTIME_TRINO_OS_COVERAGE=' "$result")" -eq 1
+          coverage="$(grep -Ex 'POC_RUNTIME_TRINO_OS_COVERAGE=(ASSESSED|NOT_ASSESSED)' "$result")"
+          coverage="${coverage##*=}"
+          if [[ "$coverage" == NOT_ASSESSED ]]; then
+            test "$CDC_POC_TRINO_OS_SCOPE" = true
+            test "$GITHUB_EVENT_NAME" = pull_request
+            test "$CDC_POC_PR_NUMBER" = 90
+            test "$(grep -cx 'POC_RUNTIME_LANGUAGE_TRINO=OBSERVED' "$result")" -eq 1
+          fi
+          printf 'trino-os=%s\n' "$coverage" >> "$GITHUB_OUTPUT"
       - name: cdc-e2e / Edge outboxの隔離検証依存を固定
         run: |
           set -Eeuo pipefail
@@ -208,6 +222,8 @@ jobs:
           SOURCE_QUALITY: ${{ needs.source-quality.result }}
           OCI_BUILD: ${{ needs.synthetic.outputs.build-oci }}
           SECURITY_MINIMUM: ${{ needs.synthetic.outputs.security-minimum }}
+          TRINO_OS: ${{ needs.synthetic.outputs.trino-os }}
+          CDC_POC_TRINO_OS_SCOPE: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 90 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' }}
           CDC_E2E: ${{ needs.synthetic.outputs.cdc-e2e }}
           CLEANUP: ${{ needs.synthetic.outputs.cleanup }}
           RUNTIME_JOB: ${{ needs.synthetic.result }}
@@ -222,9 +238,22 @@ jobs:
           }
           source=$(normalize "$SOURCE_QUALITY")
           security=$(normalize "$SECURITY_MINIMUM")
+          trino_os=UNKNOWN
+          case "${TRINO_OS:-}" in
+            ASSESSED) trino_os=ASSESSED ;;
+            NOT_ASSESSED)
+              if [[ "${CDC_POC_TRINO_OS_SCOPE:-}" == true ]]; then
+                trino_os=NOT_ASSESSED
+              fi
+              ;;
+          esac
           e2e=$(normalize "$CDC_E2E")
           cleanup=$(normalize "$CLEANUP")
           case "$OCI_BUILD" in failure|cancelled) security=$OCI_BUILD ;; esac
+          security_label="$security"
+          if [[ "$security" == success && "$trino_os" == NOT_ASSESSED ]]; then
+            security_label='success（#90 PoC限定、Trino OSは未評価）'
+          fi
           if [[ "$e2e" == success && "$cleanup" != success ]]; then
             e2e=failure
           fi
@@ -232,14 +261,18 @@ jobs:
             printf '### Foundation R CDC PoC 必須検査\n\n'
             printf '| 段階 | 結果 |\n|---|---|\n'
             printf '| source-quality | %s |\n' "$source"
-            printf '| security-minimum | %s |\n' "$security"
+            printf '| security-minimum | %s |\n' "$security_label"
             printf '| cdc-e2e | %s |\n' "$e2e"
+            printf '\nTrino OS検査範囲: %s\n' "$trino_os"
+            if [[ "$trino_os" == NOT_ASSESSED ]]; then
+              printf 'Trinoは固定484のJava/Go検査結果のみ。OSの脆弱性なしを意味しません。\n'
+            fi
             printf '\nOCI一時領域の消去: %s\n' "$cleanup"
             printf '\n会社VMで後日確認（Hostedでは未実施）: PostgreSQLの詳細実効権限、pgAdminの起動・TLS・接続・画面操作。\n'
             printf '上流OCIの発行者署名は確認できた範囲だけ別記し、一律の必須条件にはしません。\n'
             printf '長期耐久と未使用イメージの再検査は対象外です。\n'
           } >> "$GITHUB_STEP_SUMMARY"
-          printf 'CDC_POC_SOURCE=%s\nCDC_POC_SECURITY=%s\nCDC_POC_E2E=%s\nCDC_POC_CLEANUP=%s\n' \
-            "$source" "$security" "$e2e" "$cleanup"
+          printf 'CDC_POC_SOURCE=%s\nCDC_POC_SECURITY=%s\nCDC_POC_E2E=%s\nCDC_POC_CLEANUP=%s\nCDC_POC_TRINO_OS=%s\n' \
+            "$source" "$security" "$e2e" "$cleanup" "$trino_os"
           [[ "$source" == success && "$OCI_BUILD" == success && "$security" == success &&
-             "$e2e" == success && "$cleanup" == success && "$RUNTIME_JOB" == success ]]
+             "$trino_os" != UNKNOWN && "$e2e" == success && "$cleanup" == success && "$RUNTIME_JOB" == success ]]

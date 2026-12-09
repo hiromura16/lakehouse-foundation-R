@@ -100,6 +100,13 @@ COVERAGE = {
     "pgadmin": ("alpine", {"python-pkg"}),
     "native": ("debian", {"python-pkg"}),
 }
+TRINO_484_POC_PIN = (
+    "docker.io/trinodb/trino:484@sha256:"
+    "0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1"
+)
+TRINO_484_POC_CONFIG = (
+    "sha256:8ea1797ec59a6a47ce2bc8f82494b77d770ba11d820a2614c71752b8a4851bbd"
+)
 PG_EXCEPTION_INDEX = (
     "docker.io/library/postgres:18.7-alpine3.24@sha256:"
     "0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"
@@ -380,6 +387,29 @@ def pg_poc_exception(slot, ident, remote, mode, now):
     )
 
 
+def trino_poc_os_context():
+    """Limit unknown OS coverage to same-repo PR #90 against main."""
+    return (
+        pg_poc_exception_context()
+        and os.environ.get("CDC_POC_TRINO_OS_SCOPE") == "true"
+        and EXTERNAL["trino"] == TRINO_484_POC_PIN
+    )
+
+
+def trino_poc_os_gap(slot, ident, remote, mode, record, raw):
+    """Allow only the observed unsupported OS on exact Trino 484 AMD64."""
+    return (
+        slot == "trino"
+        and mode == "base"
+        and trino_poc_os_context()
+        and remote is not None
+        and remote[1] == ident == TRINO_484_POC_CONFIG
+        and record.get("os") == "none"
+        and record.get("os_scanned") is False
+        and raw["Metadata"].get("OS") == {"Family": "none", "Name": ""}
+    )
+
+
 def enforce_runtime_counts(raw, counts, raw_types, exception, now):
     """Allow one approved occurrence, without mutating measured counts."""
     if not exception:
@@ -443,17 +473,24 @@ def require_report(
     exception=False,
     now=None,
     observe_language=False,
+    trino_os_gap=False,
 ):
     """Require the fixed role inventory in the underlying report."""
     expected_os, libraries = COVERAGE[slot]
     family = record.get("os")
-    required(
-        record.get("image_id") == ident
-        and "error" not in record
-        and record.get("os_scanned") is True
+    if trino_os_gap:
+        required(slot == "trino", "POC_RUNTIME_SCAN_COVERAGE")
+        libraries |= {"gobinary"}
+    assessed = (
+        record.get("os_scanned") is True
         and isinstance(family, str)
         and bool(family)
         and (expected_os is None or family == expected_os)
+    )
+    required(
+        record.get("image_id") == ident
+        and "error" not in record
+        and (assessed or trino_os_gap)
         and bool(record.get("counts")),
         "POC_RUNTIME_SCAN_COVERAGE",
     )
@@ -462,7 +499,7 @@ def require_report(
         meta["ImageID"] == ident
         and (meta["ImageConfig"]["os"], meta["ImageConfig"]["architecture"])
         == ("linux", "amd64")
-        and meta["OS"]["Family"] == family,
+        and (meta.get("OS") or {}).get("Family") == family,
         "POC_RUNTIME_SCAN_IDENTITY",
     )
     inventory = set()
@@ -470,7 +507,12 @@ def require_report(
     for entry in raw["Results"]:
         kind, kind_type = entry["Class"], entry["Type"]
         required(
-            (kind == "os-pkgs" and kind_type == family) or kind == "lang-pkgs",
+            (kind == "lang-pkgs" and kind_type in libraries)
+            if trino_os_gap
+            else (
+                (kind == "os-pkgs" and kind_type == family)
+                or kind == "lang-pkgs"
+            ),
             "POC_RUNTIME_SCAN_CLASS",
         )
         raw_types.add(kind_type)
@@ -489,8 +531,8 @@ def require_report(
             inventory.add((kind, kind_type))
     language_seen = {("lang-pkgs", kind) for kind in libraries} <= inventory
     required(
-        ("os-pkgs", family) in inventory
-        and (observe_language or language_seen)
+        (trino_os_gap or ("os-pkgs", family) in inventory)
+        and (language_seen or (observe_language and not trino_os_gap))
         and set(record["counts"]) == raw_types,
         "POC_RUNTIME_SCAN_COVERAGE",
     )
@@ -732,6 +774,9 @@ def validate_scan_record(
             exception=pg_poc_exception(slot, ident, remote, mode, now),
             now=now,
             observe_language=mode == "base",
+            trino_os_gap=trino_poc_os_gap(
+                slot, ident, remote, mode, report, raw
+            ),
         )
     except KeyError as err:
         raise ValueError("POC_RUNTIME_SCAN_RESULT_FIELD") from err
@@ -800,6 +845,7 @@ def scan(runner, archive, sha, mode):
         "POC_RUNTIME_SCAN_DUPLICATE_IDENTITY",
     )
     detected = accepted = 0
+    trino_os = "ASSESSED"
     print("POC_RUNTIME_STAGE=trivy", flush=True)
     with tempfile.TemporaryDirectory(dir=runner, prefix="cdc-poc-scan-") as d:
         output = Path(d)
@@ -828,6 +874,8 @@ def scan(runner, archive, sha, mode):
                 remote=remotes.get(slot),
                 mode=mode,
             )
+            if slot == "trino" and report.get("os_scanned") is False:
+                trino_os = "NOT_ASSESSED"
             detected += observed
             accepted += waived
             print(
@@ -837,12 +885,18 @@ def scan(runner, archive, sha, mode):
     rows.update(pair)
     with (archive / "poc-runtime.json").open("x", encoding="utf-8") as fd:
         json.dump(
-            {"checkout": sha, "scope": mode, "images": rows},
+            {
+                "checkout": sha,
+                "scope": mode,
+                "images": rows,
+                "trino_os": trino_os,
+            },
             fd,
             sort_keys=True,
         )
     for slot, row in rows.items():
         print(f"POC_RUNTIME_IMAGE_{slot.upper()}={row['manifest']}")
+    print(f"POC_RUNTIME_TRINO_OS_COVERAGE={trino_os}")
     print(f"POC_RUNTIME_CRITICAL_DETECTED={detected}")
     print(f"POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION={accepted}")
     print("POC_RUNTIME_CRITICAL_UNACCEPTED=0")
@@ -858,9 +912,20 @@ def receipt(archive, sha):
     path = archive / "poc-runtime.json"
     document = private_receipt(path, "POC_RUNTIME_RECEIPT_SCOPE")
     rows = document["images"]
+    mode = document.get("scope")
+    trino_os = document.get("trino_os")
     required(
         document.get("checkout") == sha
-        and set(rows) == expected_slots(document.get("scope")),
+        and set(rows) == expected_slots(mode)
+        and (
+            trino_os == "ASSESSED"
+            or (
+                trino_os == "NOT_ASSESSED"
+                and mode == "base"
+                and trino_poc_os_context()
+                and rows["trino"].get("manifest") == TRINO_484_POC_CONFIG
+            )
+        ),
         "POC_RUNTIME_RECEIPT_SCOPE",
     )
     for slot, row in rows.items():

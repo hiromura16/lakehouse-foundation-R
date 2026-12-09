@@ -125,6 +125,76 @@ class RuntimeContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "POC_RUNTIME_SCAN_COVERAGE"):
             poc.require_report("postgres", record, self.ident, raw)
 
+    def test_trino_484_poc_unknown_os_never_waives_findings(self):
+        ident = poc.TRINO_484_POC_CONFIG
+        remote = ("exact-immutable-leaf", ident, ["exact-diff"])
+        counts = {
+            name: {"fix_available": 0, "no_fix_listed": 0}
+            for name in ("CRITICAL", "HIGH")
+        }
+        record = {
+            "image_id": ident,
+            "os_scanned": False,
+            "os": "none",
+            "counts": {"jar": counts, "gobinary": counts},
+        }
+        os_meta = {"Family": "none", "Name": ""}
+        raw = {
+            "Metadata": {
+                "ImageID": ident,
+                "OS": os_meta,
+                "ImageConfig": {"os": "linux", "architecture": "amd64"},
+            },
+            "Results": [
+                {
+                    "Class": "lang-pkgs",
+                    "Type": kind,
+                    "Packages": [{"Name": "fixture"}],
+                }
+                for kind in ("jar", "gobinary")
+            ],
+        }
+
+        def covered(proof=remote, mode="base"):
+            return poc.trino_poc_os_gap(
+                "trino", ident, proof, mode, record, raw
+            )
+
+        def validate():
+            return poc.require_report(
+                "trino",
+                record,
+                ident,
+                raw,
+                observe_language=True,
+                trino_os_gap=covered(),
+            )
+
+        with patch.object(poc, "trino_poc_os_context", return_value=True):
+            self.assertTrue(covered())
+            self.assertFalse(covered(proof=None))
+            self.assertFalse(covered(proof=(remote[0], self.ident, remote[2])))
+            self.assertFalse(covered(mode="diagnostics"))
+            self.assertEqual(validate(), (0, 0, "OBSERVED"))
+            for malformed_os in (None, {}, {"Family": "unknown", "Name": ""}):
+                raw["Metadata"]["OS"] = malformed_os
+                self.assertFalse(covered())
+                with self.assertRaisesRegex(ValueError, "SCAN_COVERAGE"):
+                    validate()
+            raw["Metadata"]["OS"] = os_meta
+            counts["CRITICAL"]["no_fix_listed"] = 1
+            with self.assertRaisesRegex(ValueError, "TRIVY_CRITICAL"):
+                validate()
+            counts["CRITICAL"]["no_fix_listed"] = 0
+            raw["Results"][1]["Packages"] = []
+            with self.assertRaisesRegex(ValueError, "SCAN_COVERAGE"):
+                validate()
+            raw["Results"][1]["Class"] = "os-pkgs"
+            with self.assertRaisesRegex(ValueError, "SCAN_CLASS"):
+                validate()
+        with patch.object(poc, "trino_poc_os_context", return_value=False):
+            self.assertFalse(covered())
+
     def test_base_catalog_language_unknown_is_not_complete_coverage(self):
         """An OS-only scan may report unknown language only in Base PoC."""
         counts = {

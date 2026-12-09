@@ -88,6 +88,8 @@ class PoCWorkflowContractTest(unittest.TestCase):
         event="pull_request",
         pr="90",
         languages=LANGUAGE_ROWS,
+        trino_os="ASSESSED",
+        trino_scope="true",
     ):
         workflow = GENERIC.read_text(encoding="utf-8")
         gate = workflow.split("          # 公開できる固定列挙", 1)[1]
@@ -112,6 +114,8 @@ class PoCWorkflowContractTest(unittest.TestCase):
             rows.append(f"POC_RUNTIME_IMAGE_{extra}=sha256:{'c' * 64}")
         rows.extend(counts)
         rows.extend(languages)
+        if trino_os is not None:
+            rows.append(f"POC_RUNTIME_TRINO_OS_COVERAGE={trino_os}")
         rows.append("unexpected synthetic material must never be printed")
         rows.extend(details)
         rows.extend(
@@ -131,6 +135,8 @@ class PoCWorkflowContractTest(unittest.TestCase):
                     "scan_status": str(status),
                     "result": str(report),
                     "GITHUB_EVENT_NAME": event,
+                    "GITHUB_OUTPUT": str(Path(root) / "output"),
+                    "CDC_POC_TRINO_OS_SCOPE": trino_scope,
                     "CDC_POC_PR_NUMBER": pr,
                     "GITHUB_REPOSITORY": "hiromura16/lakehouse-foundation-R",
                 },
@@ -215,6 +221,20 @@ class PoCWorkflowContractTest(unittest.TestCase):
                 result = self.verify_scan_receipt([], counts=counts)
                 self.assertNotEqual(result.returncode, 0)
 
+    def test_trino_os_gap_requires_explicit_scope_and_observed_language(self):
+        for options, expected in (
+            ({"trino_os": "NOT_ASSESSED"}, 0),
+            ({"trino_os": "NOT_ASSESSED", "trino_scope": "false"}, 1),
+            ({"trino_os": "NOT_ASSESSED", "pr": "91"}, 1),
+            ({"trino_os": "UNKNOWN"}, 1),
+            ({"trino_os": None}, 1),
+        ):
+            with self.subTest(options=options):
+                self.assertEqual(
+                    self.verify_scan_receipt([], **options).returncode,
+                    expected,
+                )
+
     def test_failed_scan_exposes_bare_failure_code_only(self):
         """失敗の固定コードのみ公開し、報告本文やパスは公開しない。"""
         result = self.verify_scan_receipt(
@@ -246,6 +266,7 @@ class PoCWorkflowContractTest(unittest.TestCase):
                 "SOURCE_QUALITY": "success",
                 "OCI_BUILD": "success",
                 "SECURITY_MINIMUM": "success",
+                "TRINO_OS": "ASSESSED",
                 "CDC_E2E": "success",
                 "CLEANUP": "success",
                 "RUNTIME_JOB": "success",
@@ -267,6 +288,16 @@ class PoCWorkflowContractTest(unittest.TestCase):
         for stage in ("source-quality", "security-minimum", "cdc-e2e"):
             self.assertIn(f"| {stage} | success |", summary)
         self.assertIn("CDC_POC_CLEANUP=success\n", result.stdout)
+
+    def test_aggregate_discloses_accepted_trino_os_gap(self):
+        result, summary = self.stage_result(
+            TRINO_OS="NOT_ASSESSED", CDC_POC_TRINO_OS_SCOPE="true"
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("Trino OSは未評価", summary)
+        self.assertIn("NOT_ASSESSED", summary)
+        result, _ = self.stage_result(TRINO_OS="NOT_ASSESSED")
+        self.assertNotEqual(result.returncode, 0)
 
     def test_failed_security_and_skipped_e2e_are_distinct(self):
         result, summary = self.stage_result(
