@@ -254,7 +254,17 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertEqual(job["if"], GENERIC_OWNER)
         self.assertEqual(
             set(job["outputs"]),
-            {"build-oci", "security-minimum", "cdc-e2e", "cleanup"},
+            {
+                "build-oci",
+                "trino-os",
+                "security-minimum",
+                "cdc-e2e",
+                "cleanup",
+            },
+        )
+        self.assertEqual(
+            job["outputs"]["trino-os"],
+            "${{ steps.security-minimum.outputs.trino-os }}",
         )
         report = jobs["gate-results"]
         self.assertEqual(report["needs"], ["source-quality", "synthetic"])
