@@ -139,8 +139,11 @@ class RuntimeContractTest(unittest.TestCase):
                         ValueError, f"^POC_RUNTIME_SCAN_{reason}$"
                     ):
                         poc.validate_scan_record(
-                            "postgres", self.ident, {"error": failure},
-                            path, Mock(),
+                            "postgres",
+                            self.ident,
+                            {"error": failure},
+                            path,
+                            Mock(),
                         )
             with self.assertRaisesRegex(ValueError, "RECORD_MISSING"):
                 poc.validate_scan_record(
@@ -157,13 +160,19 @@ class RuntimeContractTest(unittest.TestCase):
                         ValueError, f"^POC_RUNTIME_SCAN_{reason}$"
                     ):
                         poc.validate_scan_record(
-                            "postgres", self.ident, {"error": "ValueError"},
-                            path, Mock(side_effect=ValueError(failure)),
+                            "postgres",
+                            self.ident,
+                            {"error": "ValueError"},
+                            path,
+                            Mock(side_effect=ValueError(failure)),
                         )
             with self.assertRaisesRegex(ValueError, "RECORD_MISMATCH"):
                 poc.validate_scan_record(
-                    "postgres", self.ident, {"error": "ValueError"},
-                    path, Mock(return_value={}),
+                    "postgres",
+                    self.ident,
+                    {"error": "ValueError"},
+                    path,
+                    Mock(return_value={}),
                 )
 
     def test_container_labels_bind_exact_service_and_project(self):
