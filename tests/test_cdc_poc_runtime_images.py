@@ -175,6 +175,120 @@ class RuntimeContractTest(unittest.TestCase):
                     Mock(return_value={}),
                 )
 
+    def test_registry_scan_requires_exact_index_leaf_and_config(self):
+        """A changed registry blob can never approve scanning."""
+        from hashlib import sha256
+
+        def blob(value):
+            raw = json.dumps(value).encode()
+            return raw, "sha256:" + sha256(raw).hexdigest()
+
+        plat = {"os": "linux", "architecture": "amd64"}
+        config, config_id = blob({
+            **plat,
+            "rootfs": {"type": "layers", "diff_ids": [self.ident]},
+        })
+        leaf, leaf_id = blob({
+            "schemaVersion": 2, "mediaType": poc.images.OCI_MANIFEST,
+            "config": {"digest": config_id, "size": len(config)},
+            "layers": [{}],
+        })
+        index, index_id = blob({
+            "schemaVersion": 2, "mediaType": poc.images.OCI_INDEX,
+            "manifests": [{
+                "digest": leaf_id, "size": len(leaf), "platform": plat,
+                "mediaType": poc.images.OCI_MANIFEST,
+            }],
+        })
+        ref = f"quay.io/lakekeeper/catalog:v0.15.1@{index_id}"
+        blobs = {index_id: index, leaf_id: leaf, config_id: config}
+
+        def fetch(url, token):
+            self.assertIsNone(token)
+            self.assertTrue(url.startswith("https://quay.io/v2/"))
+            return blobs[url.rsplit("/", 1)[-1]]
+
+        with patch.dict(poc.EXTERNAL, catalog=ref):
+            self.assertEqual(
+                poc.registry_scan_inputs(ref, leaf_id, fetch),
+                (f"quay.io/lakekeeper/catalog@{leaf_id}", config_id,
+                 [self.ident]),
+            )
+            with self.assertRaisesRegex(ValueError, "REGISTRY_LEAF"):
+                poc.registry_scan_inputs(ref, self.ident, fetch)
+            for ident, data in tuple(blobs.items()):
+                with self.subTest(ident=ident):
+                    blobs[ident] = data + b" "
+                    with self.assertRaisesRegex(
+                        ValueError, "DIGEST_MISMATCH"
+                    ):
+                        poc.registry_scan_inputs(ref, leaf_id, fetch)
+                    blobs[ident] = data
+
+    def test_registry_scanner_routes_only_external_immutable_leaf(self):
+        """DB setup and native scan remain unchanged."""
+        invoke = Mock()
+        ref = f"docker.io/library/postgres@{self.ident}"
+        dispatch = poc.route_scan(invoke, {self.ident: ref})
+        dispatch("image", "--download-db-only")
+        invoke.assert_called_once_with("image", "--download-db-only")
+        invoke.reset_mock()
+        dispatch("image", "--image-src", "docker", "--quiet", self.ident)
+        invoke.assert_called_once_with(
+            "image", "--image-src", "remote", "--quiet",
+            "--platform", "linux/amd64", ref,
+        )
+        invoke.reset_mock()
+        dispatch("image", "--image-src", "docker", "unchanged-native")
+        invoke.assert_called_once_with(
+            "image", "--image-src", "docker", "unchanged-native"
+        )
+
+    def test_remote_report_requires_exact_origin_and_ordered_diffs(self):
+        """Report source and image-diff metadata must bind to engine bytes."""
+        repo = f"docker.io/library/postgres@{self.ident}"
+        config = "sha256:" + "b" * 64
+        layers = ["sha256:" + "c" * 64, "sha256:" + "d" * 64]
+        proof = (repo, config, layers)
+        metadata = {
+            "RepoDigests": [f"postgres@{self.ident}"],
+            "DiffIDs": layers,
+            "ImageConfig": {
+                "rootfs": {"type": "layers", "diff_ids": layers},
+            },
+        }
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "scan.json"
+            path.write_text(json.dumps({"Metadata": metadata}))
+            with patch.object(poc, "require_report") as validated:
+                poc.validate_scan_record(
+                    "postgres", config, {}, path, Mock(return_value={}),
+                    remote=proof,
+                )
+                validated.assert_called_once()
+            cases = (
+                ("RepoDigests", None, "IDENTITY"),
+                ("RepoDigests", [repo, repo], "IDENTITY"),
+                ("RepoDigests", [repo.replace("docker.io", "quay.io")],
+                 "IDENTITY"),
+                ("DiffIDs", layers[::-1], "LAYERS"),
+                ("ImageConfig", {
+                    "rootfs": {"type": "layers", "diff_ids": [config]},
+                }, "LAYERS"),
+            )
+            for key, value, reason in cases:
+                with self.subTest(key=key, reason=reason):
+                    path.write_text(json.dumps({
+                        "Metadata": {**metadata, key: value}
+                    }))
+                    with self.assertRaisesRegex(
+                        ValueError, f"POC_RUNTIME_SCAN_REMOTE_{reason}"
+                    ):
+                        poc.validate_scan_record(
+                            "postgres", config, {}, path,
+                            Mock(return_value={}), remote=proof,
+                        )
+
     def test_container_labels_bind_exact_service_and_project(self):
         """An arbitrary same-image container cannot satisfy acceptance."""
         for owner, role, ident in (

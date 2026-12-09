@@ -11,6 +11,7 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlencode
 
 from scripts import cdc_infrastructure_images as images
 from tests.integration.sqlserver import cdc_infrastructure_image_gate as gate
@@ -430,7 +431,84 @@ def publisher_evidence(slot, row):
     return "NOT_VERIFIED"
 
 
-def validate_scan_record(slot, ident, report, path, parse):
+def registry_scan_inputs(reference, manifest, fetch=images.request):
+    """Bind the official index, exact leaf, and config to their bytes."""
+    canonical_ref = canonical(reference)
+    origin, pinned = canonical_ref.split("@")
+    host, repo = origin.split("/", 1)
+    required(
+        reference in EXTERNAL.values()
+        and host in {"docker.io", "quay.io", "mcr.microsoft.com"},
+        "POC_RUNTIME_SCAN_REGISTRY_ORIGIN",
+    )
+    token = None
+    if host == "docker.io":
+        options = {
+            "service": "registry.docker.io",
+            "scope": f"repository:{repo}:pull",
+        }
+        auth = images.decode(
+            fetch("https://auth.docker.io/token?" + urlencode(options))
+        )
+        token = auth.get("token")
+        required(
+            isinstance(token, str) and bool(token) and token.isascii(),
+            "POC_RUNTIME_SCAN_REGISTRY_ORIGIN",
+        )
+        host = "registry-1.docker.io"
+    base = f"https://{host}/v2/{repo}"
+    initial = images.exact_blob(
+        fetch(f"{base}/manifests/{pinned}", token), pinned
+    )
+    if initial.get("mediaType") in (images.OCI_INDEX, images.DOCKER_INDEX):
+        images.check_index(initial)
+        child, size = images.amd64_descriptor(initial)
+        required(child == manifest, "POC_RUNTIME_SCAN_REGISTRY_LEAF")
+        leaf = images.exact_blob(
+            fetch(f"{base}/manifests/{child}", token), child, size
+        )
+    else:
+        required(pinned == manifest, "POC_RUNTIME_SCAN_REGISTRY_LEAF")
+        leaf = initial
+    required(
+        leaf.get("schemaVersion") == 2
+        and leaf.get("mediaType") in (images.OCI_MANIFEST,
+                                     images.DOCKER_MANIFEST),
+        "POC_RUNTIME_SCAN_REGISTRY_LEAF",
+    )
+    config, size = images.descriptor(leaf["config"])
+    raw = images.exact_blob(
+        fetch(f"{base}/blobs/{config}", token), config, size
+    )
+    images.platform(raw)
+    diffs = images.layer_diff_ids(raw)
+    required(
+        len(leaf["layers"]) == len(diffs),
+        "POC_RUNTIME_SCAN_REGISTRY_LAYERS",
+    )
+    return (f"{origin}@{manifest}", config, diffs)
+
+
+def route_scan(invoke, remote_by_config):
+    """Select a verified leaf only instead of a Docker save of an index."""
+    def wrapped(*argv, **kwargs):
+        if argv and argv[-1] in remote_by_config:
+            source = argv.index("--image-src")
+            required(
+                argv[0] == "image" and argv[source + 1] == "docker",
+                "POC_RUNTIME_SCAN_ROUTE",
+            )
+            return invoke(
+                *argv[:source + 1], "remote", *argv[source + 2:-1],
+                "--platform", "linux/amd64", remote_by_config[argv[-1]],
+                **kwargs,
+            )
+        return invoke(*argv, **kwargs)
+
+    return wrapped
+
+
+def validate_scan_record(slot, ident, report, path, parse, remote=None):
     """Distinguish scanner failure boundaries without exposing its output."""
     if "error" in report:
         reasons = {
@@ -484,6 +562,21 @@ def validate_scan_record(slot, ident, report, path, parse):
         "POC_RUNTIME_SCAN_RECORD_MISMATCH",
     )
     try:
+        if remote is not None:
+            leaf, config, diffs = remote
+            metadata = raw["Metadata"]
+            refs = metadata.get("RepoDigests")
+            required(
+                isinstance(refs, list) and len(refs) == 1
+                and canonical(refs[0]) == leaf
+                and ident == config,
+                "POC_RUNTIME_SCAN_REMOTE_IDENTITY",
+            )
+            required(
+                metadata.get("DiffIDs") == diffs
+                and images.layer_diff_ids(metadata["ImageConfig"]) == diffs,
+                "POC_RUNTIME_SCAN_REMOTE_LAYERS",
+            )
         require_report(slot, report, ident, raw)
     except KeyError as err:
         raise ValueError("POC_RUNTIME_SCAN_RESULT_FIELD") from err
@@ -518,22 +611,55 @@ def scan(runner, archive, sha, mode):
     for slot, row in (*rows.items(), *pair.items()):
         status = publisher_evidence(slot, row)
         print(f"POC_RUNTIME_PUBLISHER_{slot.upper()}={status}", flush=True)
+    remotes = {}
+    for slot, row in rows.items():
+        if slot not in EXTERNAL:
+            continue
+        print(f"POC_RUNTIME_SCAN_ROLE={slot}", flush=True)
+        try:
+            proof = registry_scan_inputs(row["reference"], row["manifest"])
+        except (OSError, ValueError, TypeError, KeyError) as err:
+            raise ValueError("POC_RUNTIME_SCAN_REGISTRY_PROOF") from err
+        inspected = run(
+            *DOCKER, "image", "inspect", "--platform", "linux/amd64",
+            "--format", "{{json .RootFS.Layers}}", row["reference"],
+        )
+        required(
+            json.loads(inspected) == proof[2]
+            and engine_image(row["reference"]) == row["manifest"],
+            "POC_RUNTIME_SCAN_LOCAL_LAYERS",
+        )
+        remotes[slot] = proof
+    scans = {
+        slot: remotes[slot][1] if slot in remotes else row["manifest"]
+        for slot, row in rows.items()
+    }
+    required(
+        len(set(scans.values())) == len(scans),
+        "POC_RUNTIME_SCAN_DUPLICATE_IDENTITY",
+    )
     print("POC_RUNTIME_STAGE=trivy", flush=True)
     with tempfile.TemporaryDirectory(dir=runner, prefix="cdc-poc-scan-") as d:
         output = Path(d)
         scanner = runpy.run_path(str(gate.SCANNER))
         db, reports = scanner["examine"](
-            identifiers, scanner["tool_runner"](str(tool), output), output
+            tuple(scans.values()),
+            route_scan(
+                scanner["tool_runner"](str(tool), output),
+                {value[1]: value[0] for value in remotes.values()},
+            ),
+            output,
         )
         gate.check_databases(db, datetime.now(UTC))
         required(len(reports) == len(identifiers), "POC_RUNTIME_SCAN_COUNT")
-        for index, ((slot, row), report) in enumerate(
-            zip(rows.items(), reports, strict=True), start=1
+        for index, ((slot, ident), report) in enumerate(
+            zip(scans.items(), reports, strict=True), start=1
         ):
             print(f"POC_RUNTIME_SCAN_ROLE={slot}", flush=True)
             path = output / f"image-{index:02d}.json"
             validate_scan_record(
-                slot, row["manifest"], report, path, scanner["scan_report"]
+                slot, ident, report, path, scanner["scan_report"],
+                remote=remotes.get(slot),
             )
     rows.update(pair)
     with (archive / "poc-runtime.json").open("x", encoding="utf-8") as fd:
