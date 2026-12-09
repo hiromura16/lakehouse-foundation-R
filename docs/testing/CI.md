@@ -56,6 +56,10 @@
 | 原本のmultipart保存（`archive-multipart.yml`） | SeaweedFSで257 MiB（`seaweedfs`） | `rustfs` で同サイズを確認し、`all` で両方を実行 |
 | PostgreSQLの物理復元（`recovery.yml`） | 現行メジャー（`current`） | `previous` で前メジャー、`all` で両方を実行 |
 
+代替ストレージのRustFSとRisingWave–Iceberg V2の相互運用は手動で実行します。
+GitHub Actionsで該当ワークフローの **Run workflow** を選ぶと、RustFSの原本保全と再起動、RisingWaveの追記・更新試験を従来どおり実行できます。
+標準のSeaweedFS・CDCと物理復元の自動試験は変更していません。
+
 CloudflareのoutboxはCDCとは独立し、対応する `edge.yml` のチェックが走ります。
 
 CDC基盤の通常CIは `smoke` を1回、上限15分で実行します。固定イメージを照合し、PoC TLSで明示選択した合成表のデータがKafkaに着くことを確かめます。表追加とKafka名前空間は手動の `namespace` でも試験でき、同一リポジトリPRの `cdc-namespace` ラベル付き更新でも隔離ジョブを起動します。復元や再起動は **Actions → CDC / CDC基盤 KafkaとConnectの隔離受入 → Run workflow** から `full-verified` または `full-poc` を指定します。この輸送試験だけでは、Icebergへの確定や障害時の配送継続まで確認できません。
