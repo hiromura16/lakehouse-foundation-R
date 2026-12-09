@@ -471,9 +471,10 @@ def validate_scan_record(slot, ident, report, path, parse):
     except TypeError as err:
         raise ValueError("POC_RUNTIME_SCAN_RESULT_SHAPE") from err
     except ValueError as err:
+        severity_error = "POC_RUNTIME_SCAN_SEVERITY_UNEXPECTED"
         reasons = {
             "IMAGE_ID_CHANGED": "POC_RUNTIME_SCAN_IMAGE_ID_CHANGED",
-            "IMAGE_SCAN_SEVERITY_UNEXPECTED": "POC_RUNTIME_SCAN_SEVERITY_UNEXPECTED",
+            "IMAGE_SCAN_SEVERITY_UNEXPECTED": severity_error,
         }
         reason = reasons.get(str(err), "POC_RUNTIME_SCAN_RESULT_ERROR")
         raise ValueError(reason) from err
