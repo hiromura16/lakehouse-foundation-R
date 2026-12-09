@@ -199,6 +199,45 @@ function captureReaderEvidence(page, origin) {
     },
   };
 }
+// Pinned pgAdmin ConnectServerContent constructs FormData with only "password"
+// when save_password and SSH tunneling are both disabled. Save=false is absent.
+function guardReaderSubmit(endpoint, path, expectedPassword) {
+  let submitted = false;
+  let rejected = false;
+  const protect = async (route) => {
+    const request = route.request();
+    const method = request.method();
+    const url = new URL(request.url());
+    const body = request.postDataBuffer();
+    const deny = () => {
+      rejected = true;
+      return route.abort();
+    };
+    if (url.origin !== endpoint) return deny();
+    if ((method === "GET" || method === "HEAD") && body === null) {
+      return route.fallback();
+    }
+    if (method !== "POST" || url.pathname !== path || url.search ||
+        submitted || rejected || !body?.length || body.length > 4096) return deny();
+    const contentType = request.headers()["content-type"] ?? "";
+    if (!/^multipart\/form-data; boundary=[a-zA-Z0-9_-]{1,70}$/.test(contentType)) {
+      return deny();
+    }
+    let form;
+    try {
+      form = await new Response(body, { headers: { "content-type": contentType } }).formData();
+    } catch {
+      return deny();
+    }
+    const fields = [...form.entries()];
+    // Recheck after await so a concurrent duplicate can never be forwarded.
+    if (submitted || rejected || fields.length !== 1 ||
+        fields[0][0] !== "password" || fields[0][1] !== expectedPassword) return deny();
+    submitted = true;
+    return route.fallback();
+  };
+  return { protect, verified: () => submitted && !rejected };
+}
 let readerCapture;
 let startup;
 let phase = "wrong-certificate";
@@ -402,17 +441,9 @@ try {
     console.log(existingPrompt ? "GENERIC_CDC_PGADMIN_BROWSER_READER_PREOPEN_VERIFIED" :
       "GENERIC_CDC_PGADMIN_BROWSER_READER_DIALOG_VERIFIED");
     phase = "reader-password-submit";
-    let submitted = false;
-    const protect = async (route) => {
-      const request = route.request();
-      if (request.method() !== "POST") return route.fallback();
-      const url = new URL(request.url());
-      if (submitted || url.origin !== endpoint || url.pathname !== challenge.path || url.search) {
-        return route.abort();
-      }
-      submitted = true;
-      return route.fallback();
-    };
+    const password = secret("control-reader.password");
+    const submission = guardReaderSubmit(endpoint, challenge.path, password);
+    const { protect } = submission;
     await page.route("**/*", protect);
     try {
       const response = page.waitForResponse((candidate) =>
@@ -420,9 +451,9 @@ try {
         candidate.url() === endpoint + challenge.path, { timeout: 12_000 });
       // Observe rejection even if the attempted UI submission itself fails.
       response.catch(() => {});
-      await field.fill(secret("control-reader.password"), { timeout: 8_000 });
+      await field.fill(password, { timeout: 8_000 });
       await submit.click({ timeout: 8_000 });
-      if ((await response).status() !== 200 || !submitted) {
+      if ((await response).status() !== 200 || !submission.verified()) {
         throw new Error("FIXTURE_PGADMIN_READER_SUBMIT_UNVERIFIED");
       }
     } finally {
