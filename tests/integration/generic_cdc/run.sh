@@ -114,8 +114,31 @@ stop_wrong_certificate_server() {
         wrong_cert_pid=''
     fi
 }
+project_resource_ids() {
+    local kind="$1"
+    local label="label=com.docker.compose.project=$project"
+    case "$kind" in
+        container) timeout 10 docker --context default ps -aq --filter "$label" ;;
+        volume) timeout 10 docker --context default volume ls -q --filter "$label" ;;
+        network) timeout 10 docker --context default network ls -q --filter "$label" ;;
+        *) return 1 ;;
+    esac
+}
+verify_cleanup_resources() {
+    local kind ids failed=0
+    for kind in container volume network; do
+        if ! ids=$(project_resource_ids "$kind" 2>/dev/null); then
+            printf 'GENERIC_CDC_CLEANUP_QUERY_FAILED=%s\n' "$kind" >&2
+            failed=1
+        elif [[ -n "$ids" ]]; then
+            printf 'GENERIC_CDC_CLEANUP_RESIDUAL=%s\n' "$kind" >&2
+            failed=1
+        fi
+    done
+    return "$failed"
+}
 cleanup() {
-    local rc=$?
+    local rc=$? cleanup_failed=0
     trap - EXIT
     if ((rc)); then
         case "$phase" in pgadmin-*) report_pgadmin_route || : ;; esac
@@ -138,25 +161,38 @@ cleanup() {
             esac
         fi
         if [[ -v 'diagnostics[0]' ]]; then
-            "${diagnostics[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || rc=1
+            "${diagnostics[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || {
+                echo 'GENERIC_CDC_CLEANUP_COMPOSE_DOWN_FAILED' >&2
+                cleanup_failed=1
+            }
         else
-            "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || rc=1
+            "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || {
+                echo 'GENERIC_CDC_CLEANUP_COMPOSE_DOWN_FAILED' >&2
+                cleanup_failed=1
+            }
         fi
+        verify_cleanup_resources || cleanup_failed=1
     fi
     if ((rc)); then printf 'GENERIC_CDC_FAILURE phase=%s\n' "$phase" >&2; fi
-    # stageは必ずrun IDから生成したrunner一時領域であり、再利用しない。
-    rm -rf -- "$stage" || rc=1
+    # ログ・secret・bind元はランナーのこの試行専用ディレクトリだけ。
+    if ! rm -rf -- "$stage" 2>/dev/null ||
+        [[ -e "$stage" || -L "$stage" ]]; then
+        echo 'GENERIC_CDC_CLEANUP_STAGE_UNVERIFIED' >&2
+        cleanup_failed=1
+    fi
+    if ((cleanup_failed)); then
+        echo 'GENERIC_CDC_CLEANUP=FAILED' >&2
+        if ((rc == 0)); then rc=1; fi
+    elif [[ "$started" -eq 1 ]]; then
+        echo 'GENERIC_CDC_CLEANUP=VERIFIED'
+    fi
     exit "$rc"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 for kind in container volume network; do
-    case "$kind" in
-    container) ids=$(docker --context default ps -aq --filter "label=com.docker.compose.project=$project") ;;
-    volume) ids=$(docker --context default volume ls -q --filter "label=com.docker.compose.project=$project") ;;
-    network) ids=$(docker --context default network ls -q --filter "label=com.docker.compose.project=$project") ;;
-    esac
+    ids=$(project_resource_ids "$kind")
     test -z "$ids"
 done
 "${compose[@]}" config --quiet

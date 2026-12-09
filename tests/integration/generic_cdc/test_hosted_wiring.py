@@ -155,6 +155,24 @@ class HostedWiringTest(unittest.TestCase):
             after_off,
         )
 
+    def test_cleanup_requires_absence_not_just_compose_down(self):
+        runner = (ROOT / "tests/integration/generic_cdc/run.sh").read_text()
+        self.assertIn("label=com.docker.compose.project=$project", runner)
+        self.assertIn("CLEANUP_QUERY_FAILED", runner)
+        self.assertIn("CLEANUP_RESIDUAL", runner)
+        self.assertIn('[[ -e "$stage" || -L "$stage" ]]', runner)
+        start = runner.index("cleanup() {")
+        end = runner.index("trap cleanup EXIT")
+        cleanup = runner[start:end]
+        self.assertLess(
+            cleanup.index("down --volumes"),
+            cleanup.index("verify_cleanup_resources"),
+        )
+        self.assertLess(
+            cleanup.index("verify_cleanup_resources"),
+            cleanup.index("CLEANUP=VERIFIED"),
+        )
+
     def test_no_local_execution_and_no_stage_reuse(self):
         with self.assertRaises(ValueError):
             from_hosted({})
