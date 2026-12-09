@@ -1,2 +1,2 @@
 # SQL Serverの読取抽出と、隔離PoCのSQL接続で使う共通ドライバー。
-pymssql==2.4.6
+pymssql==2.4.7
