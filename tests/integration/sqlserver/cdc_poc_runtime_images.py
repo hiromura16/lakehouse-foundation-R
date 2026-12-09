@@ -442,12 +442,16 @@ def validate_scan_record(slot, ident, report, path, parse):
         }
         kind = report["error"]
         if kind != "ValueError":
-            raise ValueError(reasons.get(kind, "POC_RUNTIME_SCAN_RESULT_ERROR"))
+            raise ValueError(
+                reasons.get(kind, "POC_RUNTIME_SCAN_RESULT_ERROR")
+            )
         # Some fixed report-parser ValueErrors are retained only as a type in
         # the shared scanner. Recover those reasons from the private report.
     try:
         metadata = path.lstat()
-        required(stat.S_ISREG(metadata.st_mode), "POC_RUNTIME_SCAN_RECORD_TYPE")
+        required(
+            stat.S_ISREG(metadata.st_mode), "POC_RUNTIME_SCAN_RECORD_TYPE"
+        )
         required(
             0 < metadata.st_size <= 128 * 1024**2,
             "POC_RUNTIME_SCAN_RECORD_SIZE",
@@ -469,8 +473,7 @@ def validate_scan_record(slot, ident, report, path, parse):
     except ValueError as err:
         reasons = {
             "IMAGE_ID_CHANGED": "POC_RUNTIME_SCAN_IMAGE_ID_CHANGED",
-            "IMAGE_SCAN_SEVERITY_UNEXPECTED":
-                "POC_RUNTIME_SCAN_SEVERITY_UNEXPECTED",
+            "IMAGE_SCAN_SEVERITY_UNEXPECTED": "POC_RUNTIME_SCAN_SEVERITY_UNEXPECTED",
         }
         reason = reasons.get(str(err), "POC_RUNTIME_SCAN_RESULT_ERROR")
         raise ValueError(reason) from err
