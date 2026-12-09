@@ -59,6 +59,35 @@ EXTERNAL = {
         "3591b3d02910dcd817dec6fcaa681c278ba6966945283dd0ea0042731c330c83"
     ),
 }
+# Public evidence from exact-digest lookups, not a signature gate. The
+# storage pair was cryptographically verified with Cosign 3.1.6, GitHub OIDC
+# and seaweedfs/seaweedfs container_release_unified.yml@refs/tags/4.55.
+# SQL Server has matching Notary subject descriptors, not a verified signer.
+# Reusing either label after a digest change would misstate the evidence.
+PUBLISHER_EVIDENCE = {
+    "storage": (
+        (
+            "sha256:"
+            "7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9"
+        ),
+        (
+            "sha256:"
+            "340bc0cbb1eb0da6472bd45a7225dd9a48bae6d72771c98ead52200b5abd4352"
+        ),
+        "PRIOR_VERIFIED_EXACT",
+    ),
+    "sqlserver": (
+        (
+            "sha256:"
+            "11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd"
+        ),
+        (
+            "sha256:"
+            "11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd"
+        ),
+        "ATTACHMENT_NOT_VERIFIED",
+    ),
+}
 # OS inventory is mandatory for every role; selected application forms must
 # additionally be recognized by the exact Trivy version.
 COVERAGE = {
@@ -379,7 +408,29 @@ def verified_pair(archive, sha):
     return pair
 
 
-def scan(runner, archive, sha):
+def expected_slots(mode):
+    """The optional UI only belongs to a deliberately scanned run."""
+    required(mode in {"base", "diagnostics"}, "POC_RUNTIME_RECEIPT_SCOPE")
+    slots = set(SCOPE.values())
+    if mode == "base":
+        slots.remove("pgadmin")
+    return slots
+
+
+def publisher_evidence(slot, row):
+    """Report known exact evidence independently of mandatory scan results."""
+    if slot not in EXTERNAL:
+        return "DERIVED_LOCAL"
+    prior = PUBLISHER_EVIDENCE.get(slot)
+    if prior and (row["reference"].rpartition("@")[2], row["manifest"]) == (
+        prior[0],
+        prior[1],
+    ):
+        return prior[2]
+    return "NOT_VERIFIED"
+
+
+def scan(runner, archive, sha, mode):
     """Scan only the actual runtimes and record their exact identities."""
     tool = Path(os.environ["CDC_TRIVY"]).resolve(strict=True)
     required(
@@ -389,7 +440,10 @@ def scan(runner, archive, sha):
     )
     pair = verified_pair(archive, sha)
     rows = {}
+    slots = expected_slots(mode)
     for slot, ref in EXTERNAL.items():
+        if slot not in slots:
+            continue
         stage = f"external-{slot}"
         print(f"POC_RUNTIME_STAGE={stage}", flush=True)
         hidden(*DOCKER, "pull", "--platform", "linux/amd64", ref)
@@ -400,6 +454,9 @@ def scan(runner, archive, sha):
     required(
         len(set(identifiers)) == len(identifiers), "POC_RUNTIME_DUPLICATE_ROLE"
     )
+    for slot, row in (*rows.items(), *pair.items()):
+        status = publisher_evidence(slot, row)
+        print(f"POC_RUNTIME_PUBLISHER_{slot.upper()}={status}", flush=True)
     print("POC_RUNTIME_STAGE=trivy", flush=True)
     with tempfile.TemporaryDirectory(dir=runner, prefix="cdc-poc-scan-") as d:
         output = Path(d)
@@ -431,11 +488,14 @@ def scan(runner, archive, sha):
             require_report(slot, report, row["manifest"], raw)
     rows.update(pair)
     with (archive / "poc-runtime.json").open("x", encoding="utf-8") as fd:
-        json.dump({"checkout": sha, "images": rows}, fd, sort_keys=True)
+        json.dump(
+            {"checkout": sha, "scope": mode, "images": rows},
+            fd,
+            sort_keys=True,
+        )
     for slot, row in rows.items():
         print(f"POC_RUNTIME_IMAGE_{slot.upper()}={row['manifest']}")
     print("POC_RUNTIME_CRITICAL=0")
-    print("POC_RUNTIME_UPSTREAM_OCI_SIGNATURES=NOT_VERIFIED")
 
 
 def receipt(archive, sha):
@@ -445,7 +505,8 @@ def receipt(archive, sha):
     document = private_receipt(path, "POC_RUNTIME_RECEIPT_SCOPE")
     rows = document["images"]
     required(
-        document.get("checkout") == sha and set(rows) == set(SCOPE.values()),
+        document.get("checkout") == sha
+        and set(rows) == expected_slots(document.get("scope")),
         "POC_RUNTIME_RECEIPT_SCOPE",
     )
     for slot, row in rows.items():
@@ -481,6 +542,8 @@ def check_compose(project, mode, rows, config):
     targets = set(SCOPE)
     if mode == "base":
         targets -= DIAGNOSTIC_SERVICES
+    else:
+        required("pgadmin" in rows, "POC_RUNTIME_DIAGNOSTIC_SCOPE")
     required(targets <= services.keys(), "POC_RUNTIME_SERVICE_MISSING")
     for service in targets:
         value = services[service]
@@ -521,7 +584,8 @@ def verify_container(project, service, container, rows):
     required(len(raw) == 3, "POC_RUNTIME_CONTAINER_IMAGE")
     actual, owner, role = map(json.loads, raw)
     required(
-        (actual, owner, role)
+        SCOPE[service] in rows
+        and (actual, owner, role)
         == (rows[SCOPE[service]]["manifest"], project, service),
         "POC_RUNTIME_CONTAINER_IMAGE",
     )
@@ -531,7 +595,9 @@ def main():
     """Do not run writes outside the owner-hosted disposable runner."""
     options = argparse.ArgumentParser()
     commands = options.add_subparsers(dest="mode", required=True)
-    commands.add_parser("scan")
+    commands.add_parser("scan").add_argument(
+        "--diagnostics", action="store_true"
+    )
     commands.add_parser("bind").add_argument("project")
     compose = commands.add_parser("verify-compose")
     compose.add_argument("project")
@@ -545,7 +611,12 @@ def main():
     try:
         runner, archive, sha = hosted()
         if args.mode == "scan":
-            scan(runner, archive, sha)
+            scan(
+                runner,
+                archive,
+                sha,
+                "diagnostics" if args.diagnostics else "base",
+            )
         else:
             project = args.project
             required(PROJECT.fullmatch(project), "POC_RUNTIME_PROJECT")

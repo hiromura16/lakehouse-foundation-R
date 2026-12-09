@@ -203,3 +203,55 @@ class RuntimeContractTest(unittest.TestCase):
                 ValueError, "POC_RUNTIME_NATIVE_INPUTS"
             ):
                 poc.check_native_inputs(variant)
+
+    def test_publisher_status_is_exact_and_not_a_universal_pass(self):
+        """Neither a different pin nor attachment is confirmed evidence."""
+        expected_source, expected_id, _ = poc.PUBLISHER_EVIDENCE["storage"]
+        storage = self.rows["storage"]
+        storage["manifest"] = expected_id
+        self.assertTrue(storage["reference"].endswith("@" + expected_source))
+        self.assertEqual(
+            poc.publisher_evidence("storage", storage), "PRIOR_VERIFIED_EXACT"
+        )
+        storage["manifest"] = self.ident
+        self.assertEqual(
+            poc.publisher_evidence("storage", storage), "NOT_VERIFIED"
+        )
+        storage["manifest"] = expected_id
+        storage["reference"] = storage["reference"].split("@")[0] + (
+            "@" + self.ident
+        )
+        self.assertEqual(
+            poc.publisher_evidence("storage", storage), "NOT_VERIFIED"
+        )
+        sqlserver = self.rows["sqlserver"]
+        sqlserver["manifest"] = poc.PUBLISHER_EVIDENCE["sqlserver"][1]
+        self.assertEqual(
+            poc.publisher_evidence("sqlserver", sqlserver),
+            "ATTACHMENT_NOT_VERIFIED",
+        )
+        self.assertEqual(
+            poc.publisher_evidence("trino", self.rows["trino"]), "NOT_VERIFIED"
+        )
+        for slot in ("native", "kafka", "connect"):
+            self.assertEqual(
+                poc.publisher_evidence(slot, self.rows[slot]), "DERIVED_LOCAL"
+            )
+
+    def test_optional_diagnostics_requires_scanned_pgadmin(self):
+        """Core scan does not contain pgAdmin; diagnostics never borrow it."""
+        base = poc.expected_slots("base")
+        self.assertEqual(len(base), 8)
+        self.assertNotIn("pgadmin", base)
+        self.assertEqual(poc.expected_slots("diagnostics"), base | {"pgadmin"})
+        with self.assertRaisesRegex(ValueError, "POC_RUNTIME_RECEIPT_SCOPE"):
+            poc.expected_slots("other")
+        self.rows.pop("pgadmin")
+        with patch.object(poc, "engine_image", return_value=self.ident):
+            poc.check_compose(self.project, "base", self.rows, self.config)
+            with self.assertRaisesRegex(
+                ValueError, "POC_RUNTIME_DIAGNOSTIC_SCOPE"
+            ):
+                poc.check_compose(
+                    self.project, "diagnostics", self.rows, self.config
+                )
