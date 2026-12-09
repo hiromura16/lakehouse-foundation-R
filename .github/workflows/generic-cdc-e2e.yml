@@ -1,0 +1,278 @@
+name: CDC / 汎用CDCのSQL ServerからTrinoまでの隔離受入
+
+"on":
+  pull_request:
+    branches: [main, codex/generic-cdc-pg-iceberg]
+    paths:
+      - .github/workflows/generic-cdc-e2e.yml
+      - .github/workflows/validate.yml
+      - requirements-dev.lock
+      - tools/quality/**
+      - tests/integration/sqlserver/cdc_infrastructure_handoff.py
+      - tests/integration/sqlserver/cdc_poc_runtime_images.py
+      - tests/test_cdc_poc_runtime_images.py
+      - tests/integration/generic_cdc/**
+      - tests/integration/sqlserver/cdc_infrastructure_images.sh
+      - tests/integration/sqlserver/verify-kafka-apk.sh
+      - tests/integration/sqlserver/cdc_infrastructure_image_gate.py
+      - tests/integration/sqlserver/cdc_gate_diagnostics.py
+      - scripts/cdc_infrastructure_images.py
+      - scripts/cdc_table_config.py
+      - scripts/cdc_pgadmin_loopback.py
+      - scripts/cdc_topic_layout.py
+      - setup/initialize_platform.py
+      - native/cdc.py
+      - native/storage.py
+      - native/edge/**
+      - .github/actions/setup-pinned-uv/**
+      - native/Dockerfile
+      - native/requirements*.lock
+      - infra/cdc/**
+      - infra/cdc_control/**
+      - infra/cdc-infrastructure/**
+      - compose.yaml
+      - deploy/sources/compose.cdc.yaml
+      - deploy/operations/compose.cdc-control-pgadmin.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && (github.event.pull_request.number || github.ref) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  source-quality:
+    name: source-quality
+    if: >-
+      github.repository == 'hiromura16/lakehouse-foundation-R' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    uses: ./.github/workflows/validate.yml
+    with:
+      generic-cdc-poc: true
+
+  synthetic:
+    # security-minimumとcdc-e2eは同じ使い捨てrunnerで順番に実行する。
+    # 検査済みOCIを再ビルドせず、平文・暗号文ともartifactへ送らない。
+    needs: source-quality
+    # 偽のシークレットアクセスや共有runnerでの実行を許さない。
+    if: >-
+      github.repository == 'hiromura16/lakehouse-foundation-R' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env:
+      CDC_POC_PR_NUMBER: ${{ github.event.pull_request.number }}
+      CDC_POC_TRINO_OS_SCOPE: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 90 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' }}
+    outputs:
+      build-oci: ${{ steps.build-oci.outcome }}
+      security-minimum: ${{ steps.security-minimum.outcome }}
+      trino-os: ${{ steps.security-minimum.outputs.trino-os }}
+      cdc-e2e: ${{ steps.cdc-e2e.outcome }}
+      cleanup: ${{ steps.cleanup.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.14'
+      - uses: ./.github/actions/setup-pinned-uv
+      - name: security-minimum / 上流digest・RPM署名を照合してOCIを構築
+        id: build-oci
+        run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
+      - name: security-minimum / 固定TrivyとFedoraで使用イメージを検査
+        id: security-minimum
+        timeout-minutes: 30
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          tool=$(mktemp -d "$RUNNER_TEMP/cdc-trivy.XXXXXXXX")
+          trap 'rm -rf -- "$tool"' EXIT
+          archive="$tool/trivy.tar.gz"
+          release=https://github.com/aquasecurity/trivy/releases/download/v0.76.2
+          if ! env -i "PATH=$PATH" curl --fail --location --retry 3 --silent \
+            --output "$archive" "$release/trivy_0.76.2_Linux-64bit.tar.gz"; then
+            echo 'CDC_TRIVY_DOWNLOAD_FAILED' >&2
+            exit 1
+          fi
+          printf '%s  %s\n' \
+            bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf "$archive" \
+            | sha256sum --check --status
+          tar -xzf "$archive" -C "$tool" trivy
+          mkdir -m 700 "$tool/home"
+          gate_env=(
+            "PATH=$PATH" "HOME=$tool/home" "TMPDIR=$tool"
+            "RUNNER_TEMP=$RUNNER_TEMP" "GITHUB_ACTIONS=$GITHUB_ACTIONS"
+            "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "RUNNER_OS=$RUNNER_OS"
+            "RUNNER_ARCH=$RUNNER_ARCH" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY"
+            "GITHUB_SHA=$GITHUB_SHA" "CDC_INFRA_ARCHIVES_DIR=$CDC_INFRA_ARCHIVES_DIR"
+            "CDC_TRIVY=$tool/trivy"
+            "GITHUB_EVENT_NAME=$GITHUB_EVENT_NAME"
+            "CDC_POC_PR_NUMBER=$CDC_POC_PR_NUMBER"
+            "CDC_POC_TRINO_OS_SCOPE=$CDC_POC_TRINO_OS_SCOPE"
+          )
+          # 同じアーカイブのKafka/Connect検査が成功した場合だけ実使用の残りを検査。
+          env -i "${gate_env[@]}" python3 -m tests.integration.sqlserver.cdc_infrastructure_image_gate \
+            --poc-runtime-receipt
+          result="$tool/runtime-summary"
+          scan_status=0
+          env -i "${gate_env[@]}" python3 -m tests.integration.sqlserver.cdc_poc_runtime_images \
+            scan > "$result" 2>&1 || scan_status=$?
+          # 公開できる固定列挙だけ出す。未認識の生出力はステップの最後に破棄。
+          roles='POSTGRES|CATALOG|STORAGE|SQLSERVER|TRINO|NATIVE|KAFKA|CONNECT'
+          lower='postgres|catalog|storage|sqlserver|trino'
+          summary="^((POC_RUNTIME|TRIVY|SECURITY)_[A-Z_]+|POC_RUNTIME_CRITICAL=0"
+          summary+="|POC_RUNTIME_CRITICAL_(DETECTED|ACCEPTED_EXCEPTION)=[01]"
+          summary+="|POC_RUNTIME_CRITICAL_UNACCEPTED=0"
+          summary+="|POC_RUNTIME_CRITICAL_EXCEPTION=CVE-2025-68121"
+          summary+="|POC_RUNTIME_IMAGE_($roles)=sha256:[a-f0-9]{64}"
+          summary+="|POC_RUNTIME_STAGE=(external-($lower)|native|trivy)"
+          summary+="|POC_RUNTIME_SCAN_ROLE=($lower|native)"
+          scan_roles='POSTGRES|CATALOG|STORAGE|SQLSERVER|TRINO|NATIVE'
+          language='OBSERVED|NOT_OBSERVED|NOT_APPLICABLE'
+          summary+="|POC_RUNTIME_TRINO_OS_COVERAGE=(ASSESSED|NOT_ASSESSED)"
+          summary+="|POC_RUNTIME_LANGUAGE_($scan_roles)=($language)"
+          publishers='PRIOR_VERIFIED_EXACT|ATTACHMENT_NOT_VERIFIED|NOT_VERIFIED|DERIVED_LOCAL'
+          summary+="|POC_RUNTIME_PUBLISHER_($roles)=($publishers))$"
+          grep -E "$summary" "$result" || :
+          if ((scan_status != 0)); then
+            echo CDC_POC_RUNTIME_SCAN_FAILED >&2
+            exit 1
+          fi
+          test "$(grep -c '^POC_RUNTIME_CRITICAL_UNACCEPTED=' "$result")" -eq 1
+          test "$(grep -c '^POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=' "$result")" -eq 1
+          test "$(grep -c '^POC_RUNTIME_CRITICAL_DETECTED=' "$result")" -eq 1
+          test "$(grep -Ec '^POC_RUNTIME_CRITICAL_DETECTED=[01]$' "$result")" -eq 1
+          test "$(grep -Ec '^POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=[01]$' "$result")" -eq 1
+          detected="$(grep -Ex 'POC_RUNTIME_CRITICAL_DETECTED=[01]' "$result")"
+          accepted="$(grep -Ex 'POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=[01]' "$result")"
+          test "${detected##*=}" = "${accepted##*=}"
+          test "$(grep -cx 'POC_RUNTIME_CRITICAL_UNACCEPTED=0' "$result")" -eq 1
+          case "$accepted" in
+            POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=1)
+              test "$(grep -c '^POC_RUNTIME_CRITICAL_EXCEPTION=' "$result")" -eq 1
+              test "$GITHUB_EVENT_NAME" = pull_request
+              test "$CDC_POC_PR_NUMBER" = 90
+              test "$GITHUB_REPOSITORY" = hiromura16/lakehouse-foundation-R
+              test "$(grep -cx 'POC_RUNTIME_CRITICAL_EXCEPTION=CVE-2025-68121' "$result")" -eq 1
+              test "$(grep -cx 'POC_RUNTIME_CRITICAL=0' "$result")" -eq 0
+              ;;
+            POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=0)
+              test "$(grep -c '^POC_RUNTIME_CRITICAL_EXCEPTION=' "$result")" -eq 0
+              test "$(grep -cx 'POC_RUNTIME_CRITICAL=0' "$result")" -eq 1
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$(grep -c '^POC_RUNTIME_LANGUAGE_' "$result")" -eq 6
+          for role in POSTGRES CATALOG STORAGE SQLSERVER TRINO NATIVE; do
+            test "$(grep -Ec "^POC_RUNTIME_LANGUAGE_${role}=($language)$" "$result")" -eq 1
+          done
+          test "$(grep -c '^POC_RUNTIME_IMAGE_' "$result")" -eq 8
+          for role in POSTGRES CATALOG STORAGE SQLSERVER TRINO NATIVE KAFKA CONNECT; do
+            test "$(grep -Ec "^POC_RUNTIME_IMAGE_${role}=sha256:[a-f0-9]{64}$" "$result")" -eq 1
+          done
+          test "$(grep -c '^POC_RUNTIME_TRINO_OS_COVERAGE=' "$result")" -eq 1
+          coverage="$(grep -Ex 'POC_RUNTIME_TRINO_OS_COVERAGE=(ASSESSED|NOT_ASSESSED)' "$result")"
+          coverage="${coverage##*=}"
+          if [[ "$coverage" == NOT_ASSESSED ]]; then
+            test "$CDC_POC_TRINO_OS_SCOPE" = true
+            test "$GITHUB_EVENT_NAME" = pull_request
+            test "$CDC_POC_PR_NUMBER" = 90
+            test "$(grep -cx 'POC_RUNTIME_LANGUAGE_TRINO=OBSERVED' "$result")" -eq 1
+          fi
+          printf 'trino-os=%s\n' "$coverage" >> "$GITHUB_OUTPUT"
+      - name: cdc-e2e / Edge outboxの隔離検証依存を固定
+        run: |
+          set -Eeuo pipefail
+          stage="$RUNNER_TEMP/generic-cdc-edge-venv"
+          uv venv --python "${pythonLocation:?}/bin/python" "$stage"
+          uv pip sync --python "$stage/bin/python" --require-hashes native/edge/requirements-r2.lock
+          printf 'GENERIC_CDC_EDGE_PYTHON=%s\n' "$stage/bin/python" >> "$GITHUB_ENV"
+      - name: cdc-e2e / 実SQL ServerからTrino・制御DB初期化・Consumer継続を確認
+        id: cdc-e2e
+        run: bash tests/integration/generic_cdc/run.sh
+      - name: cdc-e2e / OCI・一時ログを消去
+        id: cleanup
+        if: always() && env.CDC_INFRA_ARCHIVES_DIR != ''
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 -m tests.integration.sqlserver.cdc_infrastructure_handoff cleanup
+          test ! -e "$CDC_INFRA_ARCHIVES_DIR"
+          test ! -L "$CDC_INFRA_ARCHIVES_DIR"
+
+  gate-results:
+    name: PoC必須検査の集約
+    if: >-
+      always() && github.repository == 'hiromura16/lakehouse-foundation-R' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [source-quality, synthetic]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    steps:
+      - name: 3段階の結果を報告し、未実施・失敗でマージ条件を満たさない
+        shell: bash
+        env:
+          SOURCE_QUALITY: ${{ needs.source-quality.result }}
+          OCI_BUILD: ${{ needs.synthetic.outputs.build-oci }}
+          SECURITY_MINIMUM: ${{ needs.synthetic.outputs.security-minimum }}
+          TRINO_OS: ${{ needs.synthetic.outputs.trino-os }}
+          CDC_POC_TRINO_OS_SCOPE: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 90 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' }}
+          CDC_E2E: ${{ needs.synthetic.outputs.cdc-e2e }}
+          CLEANUP: ${{ needs.synthetic.outputs.cleanup }}
+          RUNTIME_JOB: ${{ needs.synthetic.result }}
+        run: |
+          set -Eeuo pipefail
+          normalize() {
+            case "$1" in
+              success|failure|cancelled) printf '%s' "$1" ;;
+              skipped|'') printf 'not-run' ;;
+              *) printf 'unknown' ;;
+            esac
+          }
+          source=$(normalize "$SOURCE_QUALITY")
+          security=$(normalize "$SECURITY_MINIMUM")
+          trino_os=UNKNOWN
+          case "${TRINO_OS:-}" in
+            ASSESSED) trino_os=ASSESSED ;;
+            NOT_ASSESSED)
+              if [[ "${CDC_POC_TRINO_OS_SCOPE:-}" == true ]]; then
+                trino_os=NOT_ASSESSED
+              fi
+              ;;
+          esac
+          e2e=$(normalize "$CDC_E2E")
+          cleanup=$(normalize "$CLEANUP")
+          case "$OCI_BUILD" in failure|cancelled) security=$OCI_BUILD ;; esac
+          security_label="$security"
+          if [[ "$security" == success && "$trino_os" == NOT_ASSESSED ]]; then
+            security_label='success（#90 PoC限定、Trino OSは未評価）'
+          fi
+          if [[ "$e2e" == success && "$cleanup" != success ]]; then
+            e2e=failure
+          fi
+          {
+            printf '### Foundation R CDC PoC 必須検査\n\n'
+            printf '| 段階 | 結果 |\n|---|---|\n'
+            printf '| source-quality | %s |\n' "$source"
+            printf '| security-minimum | %s |\n' "$security_label"
+            printf '| cdc-e2e | %s |\n' "$e2e"
+            printf '\nTrino OS検査範囲: %s\n' "$trino_os"
+            if [[ "$trino_os" == NOT_ASSESSED ]]; then
+              printf 'Trinoは固定484のJava/Go検査結果のみ。OSの脆弱性なしを意味しません。\n'
+            fi
+            printf '\nOCI一時領域の消去: %s\n' "$cleanup"
+            printf '\n会社VMで後日確認（Hostedでは未実施）: PostgreSQLの詳細実効権限、pgAdminの起動・TLS・接続・画面操作。\n'
+            printf '上流OCIの発行者署名は確認できた範囲だけ別記し、一律の必須条件にはしません。\n'
+            printf '長期耐久と未使用イメージの再検査は対象外です。\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'CDC_POC_SOURCE=%s\nCDC_POC_SECURITY=%s\nCDC_POC_E2E=%s\nCDC_POC_CLEANUP=%s\nCDC_POC_TRINO_OS=%s\n' \
+            "$source" "$security" "$e2e" "$cleanup" "$trino_os"
+          [[ "$source" == success && "$OCI_BUILD" == success && "$security" == success &&
+             "$trino_os" != UNKNOWN && "$e2e" == success && "$cleanup" == success && "$RUNTIME_JOB" == success ]]

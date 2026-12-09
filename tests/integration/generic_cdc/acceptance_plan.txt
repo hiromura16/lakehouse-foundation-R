@@ -1,0 +1,146 @@
+# 汎用CDCの合成E2E・障害受入（実行前計画）
+
+<!-- doc-purpose:start -->
+> **役割:** 固定表を使わないCDCで、収集・状態確定・復旧を確認する。
+>
+> **対象読者:** 開発・設計担当 / 基盤構築担当 / 運用担当
+>
+> **読むタイミング:** 隔離E2Eを組む前と、結果をレビューするとき。
+>
+> **前提となる資料:** [CDCの基礎構成](../../../docs/architecture/ARCHITECTURE.md)
+>
+> **次に読む資料:** [運用](../../../docs/operations/OPERATIONS.md)
+>
+> **文書一覧:** [文書マニフェスト](../../../docs/DOCUMENTATION-MANIFEST.md)
+<!-- doc-purpose:end -->
+
+本ファイルは実行前の設計記録として残しています。実行済みの結果と
+現行の判断基準は docs/operations/GENERIC-CDC.md を参照してください。
+
+本書は作成時点で未実行の受入計画です。SQLスクリプトを会社VM、手持ちの
+SQL Server、共有Docker上で実行しません。DDLは使い捨ての
+SQL Serverで合成表を用意するためのものです。運用環境の
+DBA作業を自動化しません。
+
+## スナップショットと変更履歴
+
+`10-create.sql` で単一主キーの meters、複合主キーの channels、
+主キーなしの alerts を作ります。明示的な v2 選択設定で
+SQL Server → Debezium → Kafka → Consumerを接続し、先に
+スナップショットを確認します。実行前にDockerプロジェクトが
+実行ID・試行番号で一意であり、ネットワーク・ボリュームに衝突が
+ないことを確かめます。資格情報は実行ごとに生成し、内容は証跡に
+含めません。秘密を含むコンテナログを無条件に出力しません。
+
+`20-stream.sql` は更新・追加・削除を1トランザクションで行います。
+`trino_readback.py` は指定の合成名前空間に限定し、TrinoのSELECTで
+スナップショット、r/c/u/d/tombstone、キーの有無、更新前後、
+複合キーごとの最新状態を照合します。削除は操作dで判断し、
+Kafkaのtombstoneを業務データの削除とは数えません。
+Rawに配送原本が残ることはKafkaとのバイト一致で別途確認します。
+
+`30-expand.sql` で追加表を作った後は、明示的な設定更新で
+対象を広げ、追加分だけをキャプチャします。既存のトピックIDと
+チェックポイントを変えません。Debeziumの履歴設定によっては新規表の
+追加前にschemaの収集手順が必要です。既存トピックの初期化やoffsetの
+書換で試験を成立させません。`40-expand-stream.sql` では追加表の
+nullable列について値あり・NULLを確かめます。既存表へのnullable追加は
+`25-nullable-column.sql` で実際にSQL Serverに `ALTER TABLE` を行い、
+物理表に列がある一方、既存capture instanceでは列が追加されないことを
+システム表で確認します。普通の追加行はCDCに届きますが、新列は含みません。
+
+Silver Typed Historyは明示した業務列を型付けします。CDC選択設定へ
+全列の列挙を加えるものではありません。現在の合成ビューは
+JSONスカラーの型変換を対象とし、精度付きDecimalのbase64表現、
+日付やタイムゾーンの論理型を変換できたとはみなしません。
+キー付きでCurrent Stateを許可した表のみビューを作ります。
+同一のキーが複数クラスタ／Topic ID／partitionに属する場合は
+分岐キーだけをCurrent Stateから除外し、集計SQLで診断できます。
+ビュー作成後に分岐を増やす合成例でも判定を再実行します。
+
+## 障害時に比較する実測値
+
+障害ケースは毎回、新規の合成名前空間または前提を証明できる初期状態で
+開始します。失敗位置の直前・直後・復旧後で、Kafkaの次回offset、
+PostgreSQLのlast applied offset／batch段階、Icebergのtable UUIDと
+snapshot ID、対象event IDの保存数を取り、対応する証跡を比較します。
+
+| ケース | 合格に必要な観測 |
+| --- | --- |
+| Raw書き込み失敗 | KafkaとDB checkpointは進まず、復旧後Raw/Bronze各1件。 |
+| Bronze書き込み失敗 | Rawは1件、KafkaとDB checkpointは未進行。復旧後Bronzeが1件。 |
+| Kafkaコミット失敗 | 先にDBと各Icebergが確定、Kafka未進行。再開後の保存数は各1件。 |
+| カタログ停止 | 再試行か停止理由を確認。原本を無視してoffsetを進めない。 |
+| オブジェクトストレージ停止 | 実データ書込みを失敗させ、committed offsetを維持。復旧後に重複なし。 |
+| Poisonイベント | Rawに原本を置き、Quarantineに固定理由コードと原本を1件保存。 |
+| 再起動・再処理・重複配送 | 同じ配送座標なら同じevent ID。余分なRaw/Bronze行がない。 |
+| Offset reset・retention gap | 根拠不足なら固定理由で停止し、次のoffsetを勝手に選ばない。 |
+| PostgreSQL停止・復帰 | 制御状態を保存できない間はKafkaを進めず、復旧後に照合する。 |
+| CDC専用DBだけ復元 | 別空DBに復元し、論理単位と権限を再確認。Iceberg/Kafkaと不一致なら停止。 |
+| pgAdmin | UI認証とreaderのSELECT成功・更新/DDL拒否。停止してもCDCは動く。 |
+
+## 未検証
+
+Trino 484のレジストリ索引digestだけは確認済みです。Trinoと
+LakekeeperのRESTビュー互換性、SeaweedFSの読取、SQL Server起動、
+Debezium登録、障害注入、PostgreSQL権限・復旧は合成実行で確認する
+必要があります。このブランチの静的検査・純粋なunit testだけでは、
+上記のケースを合格とは報告しません。
+
+## 実行と証跡の読み方
+
+対象はリポジトリ内からのPRまたは明示的なworkflow dispatchで起動する
+GitHubの使い捨てrunnerのみです。`run.sh` は同一リポジトリ、
+Linux AMD64、GitHub hostedの条件に合わなければDockerに進みません。
+runner IDと試行番号から新しいComposeプロジェクトを割り当て、
+同じラベルの既存サービス・ネットワーク・volumeがあれば中断します。
+Trinoにホストポートは公開せず、専用の内部ネットワーク上の短命な
+probeから固定DNSだけを読みます。
+作成した資源だけを終了時に削除します。秘密の値・原本・診断生ログは
+公開artifactへ出さず、固定結果と位相名を確認に使います。
+
+- 互換nullableとpoisonは隔離Kafkaへ注入してからRaw／Bronze／Quarantineを
+  照合します。実SQLの旧capture確認とは切り離した互換性検査です。
+  マーカー欠落／変更時は対象のRawとQuarantineに各1件、Bronzeは0件、
+  Kafkaと制御DBは未進行であることを確認します。
+  DBAが実際に新capture instanceへ切り替えた検証は、この試験にはありません。
+- Postgresは製品の制御DB専用バックアップAPIを使い、復旧専用の空DBへ
+  別ロールで復元します。復元中と読取照合中は専用DBを1接続に限定します。
+  app/migratorはNOLOGINを保ち、サーバー時刻で最長15分のreaderで照合します。
+  全5区画が一致した場合と、
+  元のCDCを1件進めて不一致になる場合の両方で実コマンドを動かします。
+  両ケースとも元DBと復元DBの全管理表・checkpoint世代、実Kafka範囲と
+  consumer group位置、Raw/Bronze/QuarantineのUUIDとsnapshotが不変か
+  別の読取りで照合します。合成テストの
+  一時的な照合時だけ、同じ専用DBに2接続（排他ロックと処理用）を許し、
+  古い位置で実Consumerを起動します。整合しない場合は
+  元のグループも元の制御DBも進みません。
+- Catalog／SeaweedFSは一方ずつ実際に停止し、位置の不変、復旧、Raw原本の
+  Bronzeの同一オフセットの件数、Raw/Bronzeのtable UUIDとsnapshot IDを
+  停止前、依存先再開直後（Consumer停止中）、Consumer再開後に照合します。
+  PostgreSQLの停止も同様です。Kafkaコミットの前後はConsumerだけを停止します。
+  Raw/Bronzeの書込み前、Kafka同期commitの直前／受理直後でも、前・故障・復帰
+  の同一配送を3回読みます。まだ保存していない層はsnapshot不変、保存を
+  行った層は同じtable UUIDの直系の子snapshotが1回だけ増えることを確かめます。
+  Kafka側だけが確定していた場合の再開で、新たなIceberg appendは認めません。
+- Kafka／Connectは合成ジョブ内で構築したOCIを既存Trivy/Fedoraゲートに通し、
+  同じmanifestとconfigに一致したローカルイメージだけを起動します。
+  合成ネットワークだけのPLAINTEXT疎通であり、既存TLS受入を置換しません。
+- Rawの一部を別Iceberg名前空間へ二度再構築し、参照した確定済みRawと
+  稼働中checkpointを変えません。resetとretentionは合成topic/groupだけに
+  最後に適用し、それぞれの停止理由を確認します。
+- Edgeの送信先は合成fixtureですが、Outboxを実装どおり保留・再送し、
+  その各時点で別系統の実SQL ServerからCDCが確定することを照合します。
+- pgAdminはホストへDockerのportを公開せず、製品と同じIPv4 loopback限定の
+  短命TLS中継から匿名拒否とReaderのQuery Tool操作を確かめます。
+  コンテナーの起動済み状態だけでは準備完了としません。同一内部IPv4で
+  証明書を固定したTLSが成立することと、ホスト側の中継が独立に到達する
+  ことを確認します。待機するのは内部サービスのTCP接続拒否だけです。
+  Chromiumの使い捨てNSS DBには合成の自己署名leaf1枚だけを登録し、
+  同じSANを持つ無関係な証明書を拒否することを認証入力前に検査します。
+  別の診断網コンテナからも実PostgreSQLのreader接続とLakekeeperへの
+  拒否を確かめ、UIを止めた後にCDCが進むことを検査します。
+
+これらは実行前計画と検査コードです。合格の判断には、同じコミットでの
+Hostedジョブ成功と各位相の証跡が必要です。外部システムや実データの
+負荷・容量・復旧時間を確かめた結果ではありません。

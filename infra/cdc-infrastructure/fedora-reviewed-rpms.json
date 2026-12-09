@@ -85,11 +85,20 @@
       }
     },
     {
-      "id": "FEDORA-2026-cbf92635f9",
+      "id": "FEDORA-2026-a275b9fb03",
       "cves": [
-        "CVE-2026-92392"
+        "CVE-2026-86409",
+        "CVE-2026-86412",
+        "CVE-2026-87862",
+        "CVE-2026-87863",
+        "CVE-2026-87864",
+        "CVE-2026-92386",
+        "CVE-2026-92387",
+        "CVE-2026-92388",
+        "CVE-2026-92389",
+        "CVE-2026-92391"
       ],
-      "reference": "https://bodhi.fedoraproject.org/updates/FEDORA-2026-cbf92635f9",
+      "reference": "https://bodhi.fedoraproject.org/updates/FEDORA-2026-a275b9fb03",
       "source": {
         "name": "curl",
         "version": [
@@ -98,7 +107,7 @@
           "0"
         ],
         "release": [
-          "15",
+          "16",
           "fc44"
         ]
       }
@@ -307,7 +316,7 @@
           "0"
         ],
         "release": [
-          "14",
+          "15",
           "fc44"
         ]
       },
@@ -318,13 +327,13 @@
           "0"
         ],
         "release": [
-          "15",
+          "16",
           "fc44"
         ]
       },
       "arch": "x86_64",
-      "sha256": "47ee3e452fed8e950ae94238449f637dfe1d75e87f74a4d08652dc4a6573054d",
-      "advisory_id": "FEDORA-2026-cbf92635f9"
+      "sha256": "1d0177c83a4d0e59ca479050b57a459564db51f021b5d1a3c113921341a08d7e",
+      "advisory_id": "FEDORA-2026-a275b9fb03"
     },
     {
       "name": "libcurl",
@@ -336,7 +345,7 @@
           "0"
         ],
         "release": [
-          "14",
+          "15",
           "fc44"
         ]
       },
@@ -347,13 +356,13 @@
           "0"
         ],
         "release": [
-          "15",
+          "16",
           "fc44"
         ]
       },
       "arch": "x86_64",
-      "sha256": "7d4b26631fbab5fb3e24d1ebce4ba2634e2ec60aeb28c7ea40c484208538e73a",
-      "advisory_id": "FEDORA-2026-cbf92635f9"
+      "sha256": "789f817c59ddd078a68dd3d2bbbc53a45602fc883fd057023d5b3277a1246bf8",
+      "advisory_id": "FEDORA-2026-a275b9fb03"
     }
   ]
 }

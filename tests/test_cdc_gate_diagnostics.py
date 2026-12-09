@@ -51,6 +51,17 @@ class FedoraReviewedLockTest(unittest.TestCase):
         """Check all known update rows without contacting the network."""
         self.assertEqual(lock.verify(), {"rpm_count": 8, "advisory_count": 4})
 
+    def test_curl_pair_has_one_exact_predecessor_and_target(self):
+        """公式curl更新は二つのRPMを同じ有限の版境界で扱う。"""
+        rows = (lock.BASE / "fedora-rpms.lock").read_text().splitlines()
+        self.assertEqual(
+            [row for row in rows if row.split("|")[0] in {"curl", "libcurl"}],
+            [
+                "curl|0|8.18.0-15.fc44|8.18.0-16.fc44",
+                "libcurl|0|8.18.0-15.fc44|8.18.0-16.fc44",
+            ],
+        )
+
     def test_typed_version_segments_preserve_exact_provenance(self):
         """Compare numeric-looking version and release text, not integers."""
         for field, value, expected in (
@@ -140,7 +151,7 @@ class FedoraReviewedLockTest(unittest.TestCase):
             ),
             (
                 fixtures[0],
-                lambda x: x.replace("CVE-2026-92392", "unverified"),
+                lambda x: x.replace("CVE-2026-92391", "unverified"),
                 "SCHEMA",
             ),
             (

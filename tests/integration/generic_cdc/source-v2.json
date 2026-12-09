@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "database": "cdc_generic_fixture",
+  "tables": [
+    {
+      "schema": "fresh",
+      "table": "alerts",
+      "enabled": true,
+      "primary_key": [],
+      "current_state": false,
+      "capture_generation": "capture-44799022895b0f903d45b7cc67ff00e6f6022340e55f4cc122cb7357d2f0b911"
+    },
+    {
+      "schema": "fresh",
+      "table": "channels",
+      "enabled": true,
+      "primary_key": [
+        "meter_id",
+        "channel_id"
+      ],
+      "current_state": true,
+      "capture_generation": "capture-4ce789c0c04491c81634e8a713f64c829c11a1ad742b4693a82aa1645630fd08"
+    },
+    {
+      "schema": "fresh",
+      "table": "meters",
+      "enabled": true,
+      "primary_key": [
+        "meter_id"
+      ],
+      "current_state": true,
+      "capture_generation": "capture-160b48838dcdcb17e39589f064ee07ef7a403a450f594de8cc185e5d68a97258"
+    }
+  ]
+}

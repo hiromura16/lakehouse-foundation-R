@@ -13,6 +13,11 @@ MIRROR = (
     "https://dl.fedoraproject.org/pub/fedora/linux/updates/44/"
     "Everything/x86_64/"
 )
+FALLBACK_MIRROR = (
+    "https://ftp.yz.yamagata-u.ac.jp/pub/linux/fedora-projects/"
+    "fedora/linux/updates/44/Everything/x86_64/"
+)
+REPOMD_PATH = "repodata/repomd.xml"
 METALINK = (
     "https://mirrors.fedoraproject.org/metalink?"
     "repo=updates-released-f44&arch=x86_64"
@@ -28,7 +33,7 @@ def sha(data):
 
 
 class FedoraRedirect(urllib.request.HTTPRedirectHandler):
-    """Allow redirects only on the fixed public Fedora hostname."""
+    """Allow only same-origin HTTPS redirects on the fixed delivery hosts."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         original = urllib.parse.urlsplit(req.full_url)
@@ -52,6 +57,23 @@ def request(url, limit):
     return payload
 
 
+def current_repomd(metadata_file, expected):
+    """Choose only the primary Metalink SHA, never a stale alternate."""
+    base = MIRROR
+    repomd = request(base + REPOMD_PATH, 1024**2)
+    if sha(repomd) == expected:
+        return base, repomd
+    fallback = FALLBACK_MIRROR + REPOMD_PATH
+    if any(
+        url.text == fallback and url.get("protocol") == "https"
+        for url in metadata_file.findall("./{*}resources/{*}url")
+    ):
+        repomd = request(fallback, 1024**2)
+        if sha(repomd) == expected:
+            return FALLBACK_MIRROR, repomd
+    raise ValueError("FEDORA_REPOMD_NOT_CURRENT")
+
+
 def vendor_metadata(run):
     """Accept only current official stable repomd and its updateinfo bytes."""
     metal_root = ET.fromstring(request(METALINK, 1024**2))
@@ -61,9 +83,7 @@ def vendor_metadata(run):
     official = metadata_file.find("./{*}verification/{*}hash[@type='sha256']")
     if official is None or not HEX.fullmatch(official.text or ""):
         raise ValueError("CURRENT_METADATA_CHECKSUM_REQUIRED")
-    repomd = request(MIRROR + "repodata/repomd.xml", 1024**2)
-    if sha(repomd) != official.text:
-        raise ValueError("FEDORA_REPOMD_NOT_CURRENT")
+    mirror, repomd = current_repomd(metadata_file, official.text)
     root = ET.fromstring(repomd)
     items = root.findall("./{*}data[@type='updateinfo']")
     if len(items) != 1:
@@ -80,7 +100,7 @@ def vendor_metadata(run):
         0 < compressed_size <= 32 * 1024**2 and 0 < open_size <= 128 * 1024**2
     ):
         raise ValueError("UPDATEINFO_SIZE_LIMIT")
-    payload = request(MIRROR + href, compressed_size)
+    payload = request(mirror + href, compressed_size)
     if len(payload) != compressed_size or sha(payload) != checksum:
         raise ValueError("UPDATEINFO_COMPRESSED_MISMATCH")
     raw = run(["zstd", "-dcq", "--memory=128MB"], payload)

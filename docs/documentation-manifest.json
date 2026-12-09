@@ -859,6 +859,27 @@
         "docs/operations/OPERATIONS.md"
       ],
       "status": "reference"
+    },
+    {
+      "path": "docs/operations/GENERIC-CDC.md",
+      "title": "汎用CDCの構成・運用・隔離受入",
+      "purpose": "汎用CDCのデータ経路、導入・保全・診断の境界と隔離Hostedの実測結果を確認する。",
+      "audience": [
+        "基盤構築担当",
+        "開発・設計担当",
+        "運用担当",
+        "評価・報告担当"
+      ],
+      "when_to_use": "汎用CDCの導入・障害対応を計画するとき、または合成受入と本運用の差をレビューするとき。",
+      "category": "05 運用・検証",
+      "prerequisites": [
+        "docs/setup/CDC-CONFIGURATION.md"
+      ],
+      "next": [
+        "infra/cdc_control/README.md",
+        "docs/testing/CDC-SHADOW.md"
+      ],
+      "status": "active"
     }
   ]
 }

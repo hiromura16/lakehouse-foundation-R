@@ -1,0 +1,26 @@
+services:
+  cdc-control-pgadmin:
+    environment:
+      # この合成ログインにパスワード再発行は使わない。
+      PGADMIN_DISABLE_POSTFIX: '1'
+    volumes:
+      - type: bind
+        source: ${GENERIC_CDC_STAGE:?}/pgadmin-servers.json
+        target: /pgadmin4/servers.json
+        read_only: true
+        bind:
+          create_host_path: false
+  generic-pgadmin-probe:
+    image: ${COMPOSE_PROJECT_NAME:?}-lakehouse
+    profiles: [cdc-control-diagnostics]
+    pull_policy: never
+    user: "${LANDING_UID:?}:${LANDING_GID:?}"
+    networks: [cdc_control_admin]
+    entrypoint: [python]
+    volumes:
+      - type: bind
+        source: ${GENERIC_CDC_STAGE:?}
+        target: /run/generic-cdc-bootstrap
+        read_only: true
+        bind:
+          create_host_path: false

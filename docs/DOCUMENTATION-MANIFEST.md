@@ -75,6 +75,7 @@
 
 | 文書 | 何のために読むか | 読むタイミング | 区分 |
 | --- | --- | --- | --- |
+| [汎用CDCの構成・運用・隔離受入](<operations/GENERIC-CDC.md>) | 汎用CDCのデータ経路、導入・保全・診断の境界と隔離Hostedの実測結果を確認する。 | 汎用CDCの導入・障害対応を計画するとき、または合成受入と本運用の差をレビューするとき。 | active |
 | [運用ポータルと追加ツール](<operations/TOOLS.md>) | OpenObserve、InfluxDBの設置と初回操作を確認します。 | 監視調査、設備時系列を追加するとき。 | active |
 | [CDC基盤CI：OCIビルド、セキュリティ、機能受入の分離](<testing/CDC-CI.md>) | 同一OCIの暗号化受け渡し、独立した検査、集約チェックの条件を整理する。 | 隔離CIを設定するときや、セキュリティと機能受入の結果を区別するとき。 | active |
 | [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを、元環境から分離して照合する。 | 固定したRawスナップショットからの復元を、稼働中の保存先に影響を与えず検証するとき。 | active |
@@ -156,6 +157,7 @@
 | [リポジトリのソフトウェア・スクリプト資産台帳](<architecture/REPOSITORY-SOFTWARE-CATALOG.md>) | 責務・由来・配備境界・未確認箇所を静的証跡からたどる。 |
 | [Grafanaの稼働監視を設定ファイルで管理する](<monitoring/MONITORING.md>) | PrometheusとGrafanaの監視対象・パネルを変更します。 |
 | [基盤リソース監視とObservability比較PoC](<monitoring/OBSERVABILITY.md>) | 社内Linux VMをGrafanaとOpenObserveで監視し、隔離cgroupの指標と収集方式を比較する。 |
+| [汎用CDCの構成・運用・隔離受入](<operations/GENERIC-CDC.md>) | 汎用CDCのデータ経路、導入・保全・診断の境界と隔離Hostedの実測結果を確認する。 |
 | [データ閲覧と管理画面を追加する](<operations/GUI.md>) | 運用者がGoldと公開世代を確認する画面を用意します。 |
 | [運用、バックアップ、受入試験](<operations/OPERATIONS.md>) | 障害対応、状態の保全と合成データでの受入を行います。 |
 | [工場テレメトリの接続と受入](<operations/TELEMETRY.md>) | 設備のMQTTを集め、Kafka経由の再送とGreptimeDBの時系列検索を検証します。 |
@@ -196,6 +198,7 @@
 | [目的・読者から探す文書マニフェスト](<DOCUMENTATION-MANIFEST.md>) | 公開Markdown全件の固有の目的・読者・読む時点を、目的別と読者別に引く。 |
 | [構想と実装の対応](<architecture/ROADMAP.md>) | 設計上の目的と稼働する機能、評価候補を確認します。 |
 | [基盤リソース監視とObservability比較PoC](<monitoring/OBSERVABILITY.md>) | 社内Linux VMをGrafanaとOpenObserveで監視し、隔離cgroupの指標と収集方式を比較する。 |
+| [汎用CDCの構成・運用・隔離受入](<operations/GENERIC-CDC.md>) | 汎用CDCのデータ経路、導入・保全・診断の境界と隔離Hostedの実測結果を確認する。 |
 | [説明スライド](<presentation/PRESENTATION.md>) | 概要、データの流れ、構成と配備を説明する資料です。 |
 | [ネイティブ処理系の比較試験](<testing/EVALUATION.md>) | Sail、RisingWave、GreptimeDB、DataFusion、Ballista、Cometを合成データで起動・検証します。 |
 
@@ -207,6 +210,7 @@
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<architecture/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |
 | [リポジトリのソフトウェア・スクリプト資産台帳](<architecture/REPOSITORY-SOFTWARE-CATALOG.md>) | 責務・由来・配備境界・未確認箇所を静的証跡からたどる。 |
 | [基盤リソース監視とObservability比較PoC](<monitoring/OBSERVABILITY.md>) | 社内Linux VMをGrafanaとOpenObserveで監視し、隔離cgroupの指標と収集方式を比較する。 |
+| [汎用CDCの構成・運用・隔離受入](<operations/GENERIC-CDC.md>) | 汎用CDCのデータ経路、導入・保全・診断の境界と隔離Hostedの実測結果を確認する。 |
 | [工場のシフト暦で公開結果を照合する](<operations/SHIFT-REPORT.md>) | 公開世代のSilverを工場の現地シフト暦と照合し、実績・停止報告の根拠を保存します。 |
 | [工場テレメトリの接続と受入](<operations/TELEMETRY.md>) | 設備のMQTTを集め、Kafka経由の再送とGreptimeDBの時系列検索を検証します。 |
 | [運用ポータルと追加ツール](<operations/TOOLS.md>) | OpenObserve、InfluxDBの設置と初回操作を確認します。 |
@@ -238,6 +242,7 @@
 | [承認済みGoldの送信待ち台帳（オフライン試作）](<architecture/GOLD-OUTBOX.md>) | 承認済み成果物のローカル保存、リモート確定とローカルACKの分離を確認する。 |
 | [リポジトリのソフトウェア・スクリプト資産台帳](<architecture/REPOSITORY-SOFTWARE-CATALOG.md>) | 責務・由来・配備境界・未確認箇所を静的証跡からたどる。 |
 | [構想と実装の対応](<architecture/ROADMAP.md>) | 設計上の目的と稼働する機能、評価候補を確認します。 |
+| [汎用CDCの構成・運用・隔離受入](<operations/GENERIC-CDC.md>) | 汎用CDCのデータ経路、導入・保全・診断の境界と隔離Hostedの実測結果を確認する。 |
 | [Foundation R CDC Infrastructure](<reviews/cdc-infrastructure.md>) | Kafka、Connect、実行イメージの検証と復旧の境界を整理する。 |
 | [内包CDCの受入と配布物の復旧](<reviews/cdc-self-contained-acceptance.md>) | 連結試験、成果物の復元、WAN断、後続PRの合格条件を定める。 |
 | [ADR: Foundation Rに閉じたCDC取り込みを追加する](<reviews/cdc-self-contained-adr.md>) | 内包CDCを任意構成として追加する理由、代案、取り消し条件を整理する。 |

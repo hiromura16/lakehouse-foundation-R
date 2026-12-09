@@ -16,6 +16,7 @@ WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 STATIC = "validate"
 CORE = ("native", "cdc-infrastructure")
 PR_ONLY = ("influx-local",)
+HOSTED_ACCEPTANCE = ("generic-cdc-e2e",)
 STACKED_PR = ("archive-multipart", "recovery", "telemetry")
 FOCUSED = (
     "alerting",
@@ -40,7 +41,17 @@ GROUP = (
     "(github.event.pull_request.number || github.ref) || "
     "format('run-{0}-{1}', github.run_id, github.run_attempt) }}"
 )
+SOURCE_GROUP = GROUP.replace(
+    "${{ github.workflow }}-",
+    "validate-public-source-${{ inputs.generic-cdc-poc && 'cdc-poc' || "
+    "'standalone' }}-",
+)
 CANCEL = "${{ github.event_name == 'pull_request' }}"
+GENERIC_OWNER = (
+    "github.repository == 'hiromura16/lakehouse-foundation-R' && "
+    "(github.event_name != 'pull_request' || "
+    "github.event.pull_request.head.repo.full_name == github.repository)"
+)
 
 
 def definition(name):
@@ -77,12 +88,19 @@ def example_key(workflow, event, ref, run, attempt=1, *, number=None):
 class TriggerBoundaryTest(unittest.TestCase):
     """作業枝で動作検証が立ち上がらず、mainの両方で維持される。"""
 
-    def test_source_runs_once_per_pr_revision(self):
-        """作業ブランチのpushとPRで同じソース検査を重ねない。"""
+    def test_source_runs_on_pr_main_push_or_explicit_reuse(self):
+        """作業枝pushは除外し、同一コミットのPoC明示呼出しを許可する。"""
         source = definition(STATIC)
         self.assertEqual(source["on"]["push"], {"branches": ["main"]})
         self.assertEqual(set(source["jobs"]), {"source"})
         self.assertFalse(source["on"]["pull_request"])
+        reusable = source["on"]["workflow_call"]
+        self.assertEqual(set(reusable), {"inputs"})
+        self.assertEqual(set(reusable["inputs"]), {"generic-cdc-poc"})
+        input_spec = reusable["inputs"]["generic-cdc-poc"]
+        self.assertEqual(input_spec["type"], "boolean")
+        self.assertEqual(input_spec["default"], "false")
+        self.assertNotIn("secrets", reusable)
         for name in CORE:
             events = definition(name)["on"]
             for event in ("push", "pull_request"):
@@ -95,6 +113,29 @@ class TriggerBoundaryTest(unittest.TestCase):
             self.assertEqual(
                 events["push"]["paths"], events["pull_request"]["paths"]
             )
+
+    def test_only_canonical_pull_90_deduplicates_public_source(self):
+        """同一の汎用CDC呼出しは継続し、他のPRやmainの検査は維持する。"""
+        source = definition(STATIC)["jobs"]["source"]
+        self.assertEqual(
+            source["if"],
+            "github.event_name != 'pull_request' || "
+            "(github.event.pull_request.head.repo.full_name == "
+            "github.repository && "
+            "(inputs.generic-cdc-poc || github.repository != "
+            "'hiromura16/lakehouse-foundation-R' || "
+            "github.event.pull_request.number != 90 || "
+            "github.event.pull_request.base.ref != 'main' || "
+            "github.event.pull_request.head.ref != "
+            "'codex/generic-cdc-acceptance'))",
+        )
+        generic = definition("generic-cdc-e2e")
+        call = generic["jobs"]["source-quality"]
+        self.assertEqual(call["uses"], "./.github/workflows/validate.yml")
+        self.assertEqual(call["with"], {"generic-cdc-poc": "true"})
+        event = generic["on"]["pull_request"]
+        self.assertIn("main", event["branches"])
+        self.assertIn(".github/workflows/validate.yml", event["paths"])
 
     def test_core_paths_match_real_inputs_not_unrelated_markdown(self):
         """無関係な文書を除外し、配布物・設定・canaryを外さない。"""
@@ -178,9 +219,65 @@ class TriggerBoundaryTest(unittest.TestCase):
         self.assertIn("workflow_dispatch", definition(STATIC)["on"])
         self.assertTrue(definition("cdc-ui")["on"]["schedule"][0]["cron"])
 
+    def test_generic_cdc_isolated_hosted_acceptance(self):
+        """汎用CDCは同一repoの指定baseか、手動実行だけに限定する。"""
+        doc = definition("generic-cdc-e2e")
+        self.assertEqual(set(doc["on"]), {"pull_request", "workflow_dispatch"})
+        pr = doc["on"]["pull_request"]
+        self.assertEqual(
+            pr["branches"], ["main", "codex/generic-cdc-pg-iceberg"]
+        )
+        paths = pr["paths"]
+        for changed in (
+            "native/cdc.py",
+            "infra/cdc/generic_runtime.py",
+            "infra/cdc_control/store.py",
+            "tests/integration/generic_cdc/run.sh",
+            "tests/integration/sqlserver/cdc_poc_runtime_images.py",
+            ".github/workflows/validate.yml",
+            "deploy/sources/compose.cdc.yaml",
+        ):
+            with self.subTest(changed=changed):
+                self.assertTrue(path_match(paths, changed))
+        self.assertFalse(path_match(paths, "README.md"))
+        jobs = doc["jobs"]
+        self.assertEqual(
+            set(jobs), {"source-quality", "synthetic", "gate-results"}
+        )
+        source = jobs["source-quality"]
+        self.assertEqual(source["if"], GENERIC_OWNER)
+        self.assertEqual(source["uses"], "./.github/workflows/validate.yml")
+        self.assertEqual(source["with"], {"generic-cdc-poc": "true"})
+        job = jobs["synthetic"]
+        self.assertEqual(job["needs"], "source-quality")
+        self.assertEqual(job["runs-on"], "ubuntu-26.04")
+        self.assertEqual(job["if"], GENERIC_OWNER)
+        self.assertEqual(
+            set(job["outputs"]),
+            {
+                "build-oci",
+                "trino-os",
+                "security-minimum",
+                "cdc-e2e",
+                "cleanup",
+            },
+        )
+        self.assertEqual(
+            job["outputs"]["trino-os"],
+            "${{ steps.security-minimum.outputs.trino-os }}",
+        )
+        report = jobs["gate-results"]
+        self.assertEqual(report["needs"], ["source-quality", "synthetic"])
+        self.assertEqual(report["runs-on"], "ubuntu-26.04")
+        self.assertEqual(report["if"], "always() && " + GENERIC_OWNER)
+        for candidate in jobs.values():
+            self.assertNotIn("secrets", candidate)
+            self.assertNotIn("secrets.", repr(candidate))
+            self.assertNotIn("permissions", candidate)
+
     def test_workflow_catalog_covers_every_file(self):
         """Actionsの表示名から分類と試験の目的を一意に辿れる。"""
-        names = (STATIC, *CORE, *PR_ONLY, *FOCUSED)
+        names = (STATIC, *CORE, *PR_ONLY, *HOSTED_ACCEPTANCE, *FOCUSED)
         self.assertCountEqual(
             names, [path.stem for path in WORKFLOWS.glob("*.yml")]
         )
@@ -202,13 +299,16 @@ class TriggerBoundaryTest(unittest.TestCase):
 
     def test_concurrency_permissions_and_trusted_pr(self):
         """ワークフローごとの取消、同一repoの通常PR、読取り権限だけ。"""
-        for name in (STATIC, *CORE, *PR_ONLY, *FOCUSED):
+        for name in (STATIC, *CORE, *PR_ONLY, *HOSTED_ACCEPTANCE, *FOCUSED):
             with self.subTest(workflow=name):
                 doc = definition(name)
                 self.assertEqual(doc["permissions"], {"contents": "read"})
                 self.assertEqual(
                     doc["concurrency"],
-                    {"group": GROUP, "cancel-in-progress": CANCEL},
+                    {
+                        "group": SOURCE_GROUP if name == STATIC else GROUP,
+                        "cancel-in-progress": CANCEL,
+                    },
                 )
                 self.assertNotIn("pull_request_target", doc["on"])
                 for job_name, job in doc["jobs"].items():
