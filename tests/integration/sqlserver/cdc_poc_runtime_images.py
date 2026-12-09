@@ -388,20 +388,30 @@ def enforce_runtime_counts(raw, counts, raw_types, exception, now):
     findings = []
     target_keys = ("Target", "Class", "Type")
     vuln_keys = (
-        "VulnerabilityID", "PkgName", "InstalledVersion", "FixedVersion",
+        "VulnerabilityID",
+        "PkgName",
+        "InstalledVersion",
+        "FixedVersion",
         "SeveritySource",
     )
     for result in raw["Results"]:
         for finding in result.get("Vulnerabilities") or ():
             if finding["Severity"] == "CRITICAL":
-                findings.append((
-                    tuple(result[k] for k in target_keys),
-                    tuple(finding.get(k) for k in vuln_keys),
-                ))
+                findings.append(
+                    (
+                        tuple(result[k] for k in target_keys),
+                        tuple(finding.get(k) for k in vuln_keys),
+                    )
+                )
     approved = (
         ("usr/local/bin/gosu", "lang-pkgs", "gobinary"),
-        (PG_EXCEPTION_CVE, "stdlib", "v1.24.6",
-         "1.24.13, 1.25.7, 1.26.0-rc.3", "nvd"),
+        (
+            PG_EXCEPTION_CVE,
+            "stdlib",
+            "v1.24.6",
+            "1.24.13, 1.25.7, 1.26.0-rc.3",
+            "nvd",
+        ),
     )
     if findings != [approved]:
         gate.require_counts(counts, raw_types)
@@ -700,7 +710,10 @@ def validate_scan_record(
             )
         now = datetime.now(UTC)
         return require_report(
-            slot, report, ident, raw,
+            slot,
+            report,
+            ident,
+            raw,
             exception=pg_poc_exception(slot, ident, remote, mode, now),
             now=now,
         )

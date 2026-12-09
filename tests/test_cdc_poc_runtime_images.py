@@ -409,10 +409,16 @@ class RuntimeContractTest(unittest.TestCase):
             ]
             for key, value in finding.items():
                 if key != "Severity":
-                    denials.append([{
-                        **result,
-                        "Vulnerabilities": [{**finding, key: value + "X"}],
-                    }])
+                    denials.append(
+                        [
+                            {
+                                **result,
+                                "Vulnerabilities": [
+                                    {**finding, key: value + "X"}
+                                ],
+                            }
+                        ]
+                    )
             for rows in denials:
                 with self.assertRaisesRegex(ValueError, "TRIVY_CRITICAL"):
                     poc.enforce_runtime_counts(
@@ -456,9 +462,12 @@ class RuntimeContractTest(unittest.TestCase):
             {"dateReleased": "2026-12-01T12:00:00Z"},
             {"count": 1},
             {"vulnerabilities": entries[:-1] + [entries[0]]},
-            {"vulnerabilities": [
-                *entries[:-1], {"cveID": poc.PG_EXCEPTION_CVE}
-            ]},
+            {
+                "vulnerabilities": [
+                    *entries[:-1],
+                    {"cveID": poc.PG_EXCEPTION_CVE},
+                ]
+            },
             {"vulnerabilities": None},
         ):
             self.assertFalse(valid({**catalog, **change}))

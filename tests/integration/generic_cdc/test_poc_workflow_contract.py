@@ -69,8 +69,16 @@ class PoCWorkflowContractTest(unittest.TestCase):
         )
 
     def verify_scan_receipt(
-        self, publisher_states, *, omit=None, extra=None, status=0,
-        details=(), counts=ZERO_RECEIPT, event="pull_request", pr="90"
+        self,
+        publisher_states,
+        *,
+        omit=None,
+        extra=None,
+        status=0,
+        details=(),
+        counts=ZERO_RECEIPT,
+        event="pull_request",
+        pr="90",
     ):
         workflow = GENERIC.read_text(encoding="utf-8")
         gate = workflow.split("          # 公開できる固定列挙", 1)[1]
