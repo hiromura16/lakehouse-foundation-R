@@ -41,7 +41,17 @@ GROUP = (
     "(github.event.pull_request.number || github.ref) || "
     "format('run-{0}-{1}', github.run_id, github.run_attempt) }}"
 )
+SOURCE_GROUP = GROUP.replace(
+    "${{ github.workflow }}-",
+    "validate-public-source-${{ inputs.generic-cdc-poc && 'cdc-poc' || "
+    "'standalone' }}-",
+)
 CANCEL = "${{ github.event_name == 'pull_request' }}"
+GENERIC_OWNER = (
+    "github.repository == 'hiromura16/lakehouse-foundation-R' && "
+    "(github.event_name != 'pull_request' || "
+    "github.event.pull_request.head.repo.full_name == github.repository)"
+)
 
 
 def definition(name):
@@ -78,12 +88,19 @@ def example_key(workflow, event, ref, run, attempt=1, *, number=None):
 class TriggerBoundaryTest(unittest.TestCase):
     """作業枝で動作検証が立ち上がらず、mainの両方で維持される。"""
 
-    def test_source_runs_once_per_pr_revision(self):
-        """作業ブランチのpushとPRで同じソース検査を重ねない。"""
+    def test_source_runs_on_pr_main_push_or_explicit_reuse(self):
+        """作業枝pushは除外し、同一コミットのPoC明示呼出しを許可する。"""
         source = definition(STATIC)
         self.assertEqual(source["on"]["push"], {"branches": ["main"]})
         self.assertEqual(set(source["jobs"]), {"source"})
         self.assertFalse(source["on"]["pull_request"])
+        reusable = source["on"]["workflow_call"]
+        self.assertEqual(set(reusable), {"inputs"})
+        self.assertEqual(set(reusable["inputs"]), {"generic-cdc-poc"})
+        input_spec = reusable["inputs"]["generic-cdc-poc"]
+        self.assertEqual(input_spec["type"], "boolean")
+        self.assertEqual(input_spec["default"], "false")
+        self.assertNotIn("secrets", reusable)
         for name in CORE:
             events = definition(name)["on"]
             for event in ("push", "pull_request"):
@@ -193,16 +210,37 @@ class TriggerBoundaryTest(unittest.TestCase):
             "infra/cdc/generic_runtime.py",
             "infra/cdc_control/store.py",
             "tests/integration/generic_cdc/run.sh",
+            "tests/integration/sqlserver/cdc_poc_runtime_images.py",
+            ".github/workflows/validate.yml",
             "deploy/sources/compose.cdc.yaml",
         ):
             with self.subTest(changed=changed):
                 self.assertTrue(path_match(paths, changed))
         self.assertFalse(path_match(paths, "README.md"))
-        self.assertEqual(set(doc["jobs"]), {"synthetic"})
-        job = doc["jobs"]["synthetic"]
+        jobs = doc["jobs"]
+        self.assertEqual(
+            set(jobs), {"source-quality", "synthetic", "gate-results"}
+        )
+        source = jobs["source-quality"]
+        self.assertEqual(source["if"], GENERIC_OWNER)
+        self.assertEqual(source["uses"], "./.github/workflows/validate.yml")
+        self.assertEqual(source["with"], {"generic-cdc-poc": "true"})
+        job = jobs["synthetic"]
+        self.assertEqual(job["needs"], "source-quality")
         self.assertEqual(job["runs-on"], "ubuntu-26.04")
-        self.assertIn("hiromura16/lakehouse-foundation-R", job["if"])
-        self.assertNotIn("secrets.", repr(job))
+        self.assertEqual(job["if"], GENERIC_OWNER)
+        self.assertEqual(
+            set(job["outputs"]),
+            {"build-oci", "security-minimum", "cdc-e2e", "cleanup"},
+        )
+        report = jobs["gate-results"]
+        self.assertEqual(report["needs"], ["source-quality", "synthetic"])
+        self.assertEqual(report["runs-on"], "ubuntu-26.04")
+        self.assertEqual(report["if"], "always() && " + GENERIC_OWNER)
+        for candidate in jobs.values():
+            self.assertNotIn("secrets", candidate)
+            self.assertNotIn("secrets.", repr(candidate))
+            self.assertNotIn("permissions", candidate)
 
     def test_workflow_catalog_covers_every_file(self):
         """Actionsの表示名から分類と試験の目的を一意に辿れる。"""
@@ -234,7 +272,10 @@ class TriggerBoundaryTest(unittest.TestCase):
                 self.assertEqual(doc["permissions"], {"contents": "read"})
                 self.assertEqual(
                     doc["concurrency"],
-                    {"group": GROUP, "cancel-in-progress": CANCEL},
+                    {
+                        "group": SOURCE_GROUP if name == STATIC else GROUP,
+                        "cancel-in-progress": CANCEL,
+                    },
                 )
                 self.assertNotIn("pull_request_target", doc["on"])
                 for job_name, job in doc["jobs"].items():
