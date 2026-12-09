@@ -122,6 +122,84 @@ function classifyPendingDialog(nodes, titlesAllowlist) {
   if (titles.length !== 1) return titles.length ? "AMBIGUOUS" : "NO_TITLE";
   return new Map(titlesAllowlist).get(titles[0].textContent.trim()) ?? "UNRECOGNIZED";
 }
+const readerName = "Synthetic CDC Reader";
+const readerRole = "foundation_r_cdc_control_reader";
+const readerDatabase = "foundation_r_cdc_control";
+function readerEvidence(responseUrl, origin, method, status, body) {
+  const url = new URL(responseUrl);
+  if (url.origin !== origin || url.search) return null;
+  const node = /^\/browser\/server_group\/children\/([1-9]\d*)\/?$/.exec(url.pathname);
+  const connect = /^\/browser\/server\/connect\/([1-9]\d*)\/([1-9]\d*)$/.exec(url.pathname);
+  if (method === "GET" && status === 200 && node && body?.success === 1 &&
+      Array.isArray(body.data) && body.data.length === 1) {
+    const row = body.data[0];
+    if (row?._type === "server" && row.label === readerName &&
+        row.host === "catalog-db-control-admin" && row.port === 5432 &&
+        row.db === readerDatabase &&
+        row.username === readerRole && row.is_password_saved === false &&
+        row.shared === false && String(row._pid) === node[1] &&
+        /^[1-9]\d*$/.test(row._id) && row.id === "server_" + row._id) {
+      return { type: "node", group: node[1], id: String(row._id) };
+    }
+  }
+  if (method === "POST" && status === 428 && connect && body?.success === 0) {
+    const prompt = body.result;
+    if (String(prompt?.sid) === connect[2] && prompt.server_label === readerName &&
+        prompt.username === readerRole && prompt.prompt_password === true &&
+        prompt.allow_save_password === false && prompt.errmsg === null &&
+        prompt.service === null && !Object.hasOwn(prompt, "prompt_tunnel_password")) {
+      return { type: "challenge", group: connect[1], id: connect[2], path: url.pathname };
+    }
+  }
+  return null;
+}
+function captureReaderEvidence(page, origin) {
+  const pending = new Set();
+  const records = [];
+  let invalid = false;
+  const onResponse = (response) => {
+    const url = new URL(response.url());
+    if (url.origin !== origin ||
+        !/^\/browser\/(server_group\/children|server\/connect)\//.test(url.pathname) ||
+        !([200, 428].includes(response.status()))) return;
+    if (response.headers()["content-type"] !== "application/json") {
+      invalid = true;
+      return;
+    }
+    if (records.length + pending.size >= 16) {
+      invalid = true;
+      return;
+    }
+    const task = response.json().then((body) => {
+      const value = readerEvidence(response.url(), origin, response.request().method(),
+        response.status(), body);
+      if (value) records.push(value);
+      else if (response.status() === 428) invalid = true;
+    }).catch(() => { invalid = true; });
+    pending.add(task);
+    task.finally(() => pending.delete(task));
+  };
+  page.on("response", onResponse);
+  return {
+    stop: () => page.off("response", onResponse),
+    async expectedChallenge() {
+      const ready = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), 3_000);
+        Promise.allSettled([...pending]).then(() => {
+          clearTimeout(timer);
+          resolve(true);
+        });
+      });
+      // Duplicate evidence for the same request is ambiguous rather than a replay cue.
+      const nodes = records.filter((item) => item.type === "node");
+      const challenges = records.filter((item) => item.type === "challenge");
+      if (!ready || invalid || pending.size || nodes.length !== 1 || challenges.length !== 1 ||
+          nodes[0].id !== challenges[0].id || nodes[0].group !== challenges[0].group) return null;
+      return challenges[0];
+    },
+  };
+}
+let readerCapture;
 let startup;
 let phase = "wrong-certificate";
 try {
@@ -151,6 +229,7 @@ try {
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="password"]').fill(secret("pgadmin.password"));
   startup = observeStartup(page, endpoint);
+  readerCapture = captureReaderEvidence(page, endpoint);
   await page.locator('button[type="submit"], input[type="submit"]').first().click();
   await page.waitForURL((url) => url.origin === endpoint && /^\/browser\/?$/.test(url.pathname));
   phase = "browser-startup-readiness";
@@ -187,10 +266,7 @@ try {
   phase = "reader-server-group";
   await expand("Synthetic CDC Sources", "Synthetic CDC Reader");
   console.log("GENERIC_CDC_PGADMIN_BROWSER_SERVER_TREE_READY");
-  await expectNoDialog();
   phase = "reader-server-connect-precheck";
-  const readerName = "Synthetic CDC Reader";
-  const readerRole = "foundation_r_cdc_control_reader";
   // pgAdmin 9.19 FileTreeX toggles a directory on one click of its chevron.
   // The label is only identity; its entire hit box need not receive events.
   const reader = explorer.locator(".file-entry.directory").filter({
@@ -206,7 +282,8 @@ try {
   );
   // An already open target has no password dialog and must never read a secret.
   const databases = treeText("Databases");
-  if (!(await opened(readerName).isVisible() && await databases.isVisible())) {
+  const existingPrompt = await page.locator(pendingDialogSelector).count() > 0;
+  if (!existingPrompt && !(await opened(readerName).isVisible() && await databases.isVisible())) {
     phase = "reader-server-connect-action";
     try {
       if (await chevron.count() !== 1) {
@@ -294,11 +371,18 @@ try {
       databases.waitFor({ state: "visible", timeout: 20_000 }),
     ]);
   }
-  if (await dialog.isVisible()) {
+  if (existingPrompt || await dialog.isVisible()) {
     phase = "reader-password-identity";
+    const kind = await page.locator(pendingDialogSelector)
+      .evaluateAll(classifyPendingDialog, dialogTitles);
+    if (kind !== "CONNECT_TO_SERVER") {
+      console.error("GENERIC_CDC_PGADMIN_BROWSER_PENDING_DIALOG_KIND=" + kind);
+      throw new Error("FIXTURE_PGADMIN_READER_DIALOG_UNVERIFIED");
+    }
     await prompt.waitFor({ state: "visible", timeout: 8_000 });
     const field = dialog.locator('input[type="password"]:visible');
-    const submit = dialog.getByRole("button", { name: "OK", exact: true });
+    const submit = dialog.getByRole("button", { name: "OK", exact: true })
+      .and(dialog.locator('button[data-test="save"]'));
     phase = "reader-password-controls";
     await field.waitFor({ state: "visible", timeout: 8_000 });
     await submit.waitFor({ state: "visible", timeout: 8_000 });
@@ -308,10 +392,42 @@ try {
         await field.count() !== 1 || await submit.count() !== 1) {
       throw new Error("FIXTURE_PGADMIN_READER_DIALOG_UNVERIFIED");
     }
-    console.log("GENERIC_CDC_PGADMIN_BROWSER_READER_DIALOG_VERIFIED");
+    const challenge = await readerCapture.expectedChallenge();
+    const submitAt = new URL(page.url());
+    if (!challenge || await dialog.count() !== 1 || await prompt.count() !== 1 ||
+        !(await prompt.isVisible()) || await field.count() !== 1 || await submit.count() !== 1 ||
+        submitAt.origin !== endpoint || !/^\/browser\/?$/.test(submitAt.pathname)) {
+      throw new Error("FIXTURE_PGADMIN_READER_IDENTITY_UNVERIFIED");
+    }
+    console.log(existingPrompt ? "GENERIC_CDC_PGADMIN_BROWSER_READER_PREOPEN_VERIFIED" :
+      "GENERIC_CDC_PGADMIN_BROWSER_READER_DIALOG_VERIFIED");
     phase = "reader-password-submit";
-    await field.fill(secret("control-reader.password"), { timeout: 8_000 });
-    await submit.click({ timeout: 8_000 });
+    let submitted = false;
+    const protect = async (route) => {
+      const request = route.request();
+      if (request.method() !== "POST") return route.fallback();
+      const url = new URL(request.url());
+      if (submitted || url.origin !== endpoint || url.pathname !== challenge.path || url.search) {
+        return route.abort();
+      }
+      submitted = true;
+      return route.fallback();
+    };
+    await page.route("**/*", protect);
+    try {
+      const response = page.waitForResponse((candidate) =>
+        candidate.request().method() === "POST" &&
+        candidate.url() === endpoint + challenge.path, { timeout: 12_000 });
+      // Observe rejection even if the attempted UI submission itself fails.
+      response.catch(() => {});
+      await field.fill(secret("control-reader.password"), { timeout: 8_000 });
+      await submit.click({ timeout: 8_000 });
+      if ((await response).status() !== 200 || !submitted) {
+        throw new Error("FIXTURE_PGADMIN_READER_SUBMIT_UNVERIFIED");
+      }
+    } finally {
+      await page.unroute("**/*", protect);
+    }
   } else {
     phase = "reader-already-connected";
     if (!(await opened(readerName).isVisible() && await databases.isVisible())) {
@@ -371,5 +487,6 @@ try {
   process.exitCode = 1;
 } finally {
   startup?.stop();
+  readerCapture?.stop();
   await browser.close();
 }
