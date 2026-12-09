@@ -381,8 +381,6 @@ phase="nullable-kafka-produce"
 "${compose[@]}" exec -T native-cdc python - "$prefix"     < "$suite/kafka_fixture.py" > "$stage/fixture-offsets.json"
 phase="nullable-poison-readback"
 read_while_native_live mutations "$stage/fixture-offsets.json" --broker-evidence -
-phase=restart
-"${compose[@]}" restart native-cdc >/dev/null
 control_read() {
     "${compose[@]}" run --rm -T --no-deps         -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python         native-cdc - "$prefix" "$@" < "$suite/commit_readback.py"
 }
@@ -392,6 +390,23 @@ boundary_rows() {
 iceberg_identity() {
     "${compose[@]}" run --rm -T --no-deps --entrypoint python         native-cdc - "$ns" < "$suite/iceberg_identity.py"
 }
+phase=restart-checkpoint-before
+restart_offset=$(control_read 0 initial meters)
+[[ "$restart_offset" =~ ^[0-9]+$ ]]
+boundary_rows "$restart_offset" raw
+phase=restart-native
+"${compose[@]}" restart native-cdc >/dev/null
+check_native_live
+phase=restart-new-sql-delivery
+sql <<'SQL' >/dev/null 2>&1
+USE [cdc_generic_fixture];
+INSERT INTO [fresh].[meters] ([meter_id],[label],[reading])
+VALUES (202,N'Post restart fixture',1.625);
+GO
+SQL
+control_read "$restart_offset" restored meters
+read_while_native_live boundary-rows /dev/null --offset "$restart_offset" --fault restored
+echo 'GENERIC_CDC_CONSUMER_RESTART_PROGRESS_PASS'
 for boundary in raw bronze before after; do
     phase="commit-$boundary"
     # SQLの新規配送だけを対象とし、従来のKafka位置には触れない。
@@ -855,6 +870,8 @@ for shape in missing wrong; do
     control_read "$offset" bad-marker "$table"
     readback bad-marker /dev/null --offset "$offset" --marker "$shape"
 done
+phase=final-event-ids
+readback unique-event-ids /dev/null
 phase=complete
 # 単独でoverall E2Eとは呼ばない。障害受入は別の必須ステップ。
 echo 'GENERIC_CDC_SQL_TO_TRINO_PHASES_PASS'

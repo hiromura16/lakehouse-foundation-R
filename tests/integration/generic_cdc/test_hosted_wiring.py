@@ -173,6 +173,28 @@ class HostedWiringTest(unittest.TestCase):
             cleanup.index("CLEANUP=VERIFIED"),
         )
 
+    def test_restart_and_final_uniqueness_are_mandatory(self):
+        suite = ROOT / "tests/integration/generic_cdc"
+        runner = (suite / "run.sh").read_text()
+        before = runner.index(
+            "restart_offset=$(control_read 0 initial meters)"
+        )
+        restart = runner.index("restart native-cdc", before)
+        after = runner.index(
+            'control_read "$restart_offset" restored', restart
+        )
+        progress = runner.index("GENERIC_CDC_CONSUMER_RESTART_PROGRESS_PASS")
+        self.assertLess(before, restart)
+        self.assertLess(after, progress)
+        self.assertIn(
+            "read_while_native_live boundary-rows", runner[after:progress]
+        )
+        unique = runner.index("readback unique-event-ids /dev/null")
+        self.assertLess(
+            unique, runner.index("GENERIC_CDC_SQL_TO_TRINO_PHASES_PASS")
+        )
+        self.assertGreater(unique, runner.index("isolated-retention-gap"))
+
     def test_no_local_execution_and_no_stage_reuse(self):
         with self.assertRaises(ValueError):
             from_hosted({})

@@ -184,6 +184,19 @@ def wait_for(
     raise ReadbackError(f"待機上限: {label} ({outcome})")
 
 
+def assert_unique_event_ids(trino: Trino, namespace: str) -> None:
+    """終了時にRaw/Bronzeを全件比較し、空・NULL・同層内重複を拒否する。"""
+    for layer, table in (
+        ("Raw", "raw_cdc.delivery_history"),
+        ("Bronze", "bronze_cdc.change_events"),
+    ):
+        result = trino.query(
+            "SELECT count(*) > 0 AND count(*) = count(DISTINCT event_id) "
+            f"FROM lake.{namespace}_{table}"
+        )
+        require(result, [[True]], f"{layer}の全イベントID一意性")
+
+
 def assert_snapshot(
     trino: Trino, prefix: str, namespace: str, deadline: float
 ) -> None:
@@ -573,6 +586,7 @@ def main() -> int:
             "bad-marker",
             "raw-parity",
             "boundary-rows",
+            "unique-event-ids",
         ),
     )
     parser.add_argument("--broker-evidence", type=argparse.FileType("r"))
@@ -599,6 +613,8 @@ def main() -> int:
             time.monotonic() + 90,
             "Trinoの独立SQL疎通",
         )
+    elif args.phase == "unique-event-ids":
+        assert_unique_event_ids(trino, args.namespace)
     elif args.phase == "snapshot":
         assert_snapshot(trino, args.logical_server, args.namespace, deadline)
     elif args.phase == "stream":
