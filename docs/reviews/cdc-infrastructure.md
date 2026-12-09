@@ -77,7 +77,12 @@ ConnectはTemurin 21で非rootとして実行します。
 [Java 25](https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394) ·
 [Kerberos](https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1) ·
 [GPGME](https://bodhi.fedoraproject.org/updates/FEDORA-2026-8c43d2932a) ·
-[curl](https://bodhi.fedoraproject.org/updates/FEDORA-2026-cbf92635f9)
+[curl・libcurl](https://bodhi.fedoraproject.org/updates/FEDORA-2026-a275b9fb03)
+
+`curl` と `libcurl` の固定適用先は Fedora 44 の `8.18.0-16.fc44` です。
+適用前の版は `-15.fc44` または同じ `-16.fc44` だけを許可します。
+上流イメージに `-14.fc44` が残っているかは未確認です。その版や、
+台帳と異なる版が見つかった場合は、自動更新や降格をせず停止します。
 
 汎用イメージ検査の判定や除外規則は変更しません。
 
