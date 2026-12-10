@@ -268,6 +268,13 @@ class PoCWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("sample-untrusted-value", result.stdout)
         self.assertNotIn("/fixture/internal/report", result.stdout)
 
+    def test_checkout_and_security_receipts_use_the_same_checked_head(self):
+        generic = GENERIC.read_text(encoding="utf-8")
+        self.assertIn("github.event.pull_request.head.sha", generic)
+        self.assertIn("ref: ${{ env.CDC_CHECKOUT_SHA }}", generic)
+        self.assertIn('"GITHUB_SHA=$CDC_CHECKOUT_SHA"', generic)
+        self.assertIn('env GITHUB_SHA="$CDC_CHECKOUT_SHA" bash', generic)
+
     def test_e2e_orders_pull_and_cleanup(self):
         generic = GENERIC.read_text(encoding="utf-8")
         self.assertLess(

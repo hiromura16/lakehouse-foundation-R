@@ -64,12 +64,13 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:
+      CDC_CHECKOUT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       CDC_POC_PR_NUMBER: ${{ github.event.pull_request.number }}
       CDC_POC_TRINO_OS_SCOPE: ${{ github.event_name == 'pull_request' && (github.event.pull_request.number == 90 || github.event.pull_request.number == 94) && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ env.CDC_CHECKOUT_SHA }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -104,7 +105,8 @@ jobs:
             "RUNNER_TEMP=$RUNNER_TEMP" "GITHUB_ACTIONS=$GITHUB_ACTIONS"
             "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "RUNNER_OS=$RUNNER_OS"
             "RUNNER_ARCH=$RUNNER_ARCH" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY"
-            "GITHUB_SHA=$GITHUB_SHA" "CDC_INFRA_ARCHIVES_DIR=$CDC_INFRA_ARCHIVES_DIR"
+            # GitHubの仮マージSHAではなく、チェックアウトした検証対象headを照合する。
+            "GITHUB_SHA=$CDC_CHECKOUT_SHA" "CDC_INFRA_ARCHIVES_DIR=$CDC_INFRA_ARCHIVES_DIR"
             "CDC_TRIVY=$tool/trivy"
             "GITHUB_EVENT_NAME=$GITHUB_EVENT_NAME"
             "CDC_POC_PR_NUMBER=$CDC_POC_PR_NUMBER"
@@ -192,7 +194,7 @@ jobs:
           printf 'GENERIC_CDC_EDGE_PYTHON=%s\n' "$stage/bin/python" >> "$GITHUB_ENV"
       - name: cdc-e2e / 実SQL ServerからTrino・制御DB初期化・Consumer継続を確認
         id: cdc-e2e
-        run: bash tests/integration/generic_cdc/run.sh
+        run: env GITHUB_SHA="$CDC_CHECKOUT_SHA" bash tests/integration/generic_cdc/run.sh
       - name: cdc-e2e / Kafka OCI一時領域を消去
         id: cleanup
         if: always() && env.CDC_INFRA_ARCHIVES_DIR != ''
