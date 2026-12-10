@@ -87,6 +87,22 @@ class PublicationChecks(unittest.TestCase):
             self.assertTrue(has_ip(approved + " # " + unrelated_ip))
             self.assertTrue(has_ip(approved, "unrelated.txt"))
 
+    def test_historical_fedora_version_is_not_allowed_in_the_tree(self):
+        """旧固定上流の版は既出のGit履歴でだけ許可する。"""
+        path = "infra/cdc-infrastructure/fedora-rpms.lock"
+        old = ".".join(("25", "0", "5", "0", "8")) + "-3.1.fc44"
+        new = ".".join(("25", "0", "5", "1", "2")) + "-1.1.fc44"
+        active = ".".join(("25", "0", "4", "1", "1")) + "-1.1.fc44"
+        historical = f"java-25-openjdk|1|{old}|{new}"
+        current = f"java-25-openjdk|1|{active}|{new}"
+        self.assertTrue(MODULE.scan_text(path, historical, (), ()))
+        self.assertFalse(
+            MODULE.scan_text(path, historical, (), (), history=True)
+        )
+        self.assertFalse(MODULE.scan_text(path, current, (), ()))
+        wrong = current.replace("-1.1.fc44|", "-9.1.fc44|")
+        self.assertTrue(MODULE.scan_text(path, wrong, (), ()))
+
     def test_cdc_infra_exact_public_jvm_token_is_not_a_global_ip_exception(
         self,
     ):

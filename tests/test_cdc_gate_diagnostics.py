@@ -57,8 +57,22 @@ class FedoraReviewedLockTest(unittest.TestCase):
         self.assertEqual(
             [row for row in rows if row.split("|")[0] in {"curl", "libcurl"}],
             [
-                "curl|0|8.18.0-15.fc44|8.18.0-16.fc44",
-                "libcurl|0|8.18.0-15.fc44|8.18.0-16.fc44",
+                "curl|0|8.18.0-14.fc44|8.18.0-16.fc44",
+                "libcurl|0|8.18.0-14.fc44|8.18.0-16.fc44",
+            ],
+        )
+
+    def test_java_triplet_has_one_exact_predecessor_and_target(self):
+        """固定Connectの実測元版と署名済み最終版を照合する。"""
+        rows = (lock.BASE / "fedora-rpms.lock").read_text().splitlines()
+        previous = ".".join(("25", "0", "4", "1", "1"))
+        fixed = ".".join(("25", "0", "5", "1", "2"))
+        self.assertEqual(
+            [row for row in rows if row.startswith("java-25-openjdk")],
+            [
+                f"java-25-openjdk{suffix}|1|"
+                f"{previous}-1.1.fc44|{fixed}-1.1.fc44"
+                for suffix in ("", "-crypto-adapter", "-headless")
             ],
         )
 

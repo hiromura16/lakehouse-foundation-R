@@ -86,9 +86,25 @@ ConnectはTemurin 21で非rootとして実行します。
 [curl・libcurl](https://bodhi.fedoraproject.org/updates/FEDORA-2026-a275b9fb03)
 
 `curl` と `libcurl` の固定適用先は Fedora 44 の `8.18.0-16.fc44` です。
-適用前の版は `-15.fc44` または同じ `-16.fc44` だけを許可します。
-上流イメージに `-14.fc44` が残っているかは未確認です。その版や、
-台帳と異なる版が見つかった場合は、自動更新や降格をせず停止します。
+適用前は固定した上流の `-14.fc44` または同じ `-16.fc44` だけを
+許可します。台帳と異なる版が見つかった場合は、自動更新や降格をせず停止します。
+
+Debezium Connect 3.6.4.Finalの公式Quayのlinux/amd64 manifest
+`sha256:cecf42220fa266a1e61352d64f21fb90f993982bd7245692c434cda7b8a4e35d`
+と圧縮全23層のSHA-256・サイズを照合し、最後にRPM DBを含むlayer
+`sha256:eb245273d3b0f57a03494bb6d3f3d6be185d2006563f59fdcab9380d240078e1`
+のSQLite DBと同層のWALを隔離して確認しました。SQLite整合性検査は合格。
+対象8パッケージの実測は次のとおりです（すべてx86_64）。
+
+| パッケージ | 上流ベースで実測したEpoch:Version-Release |
+| --- | --- |
+| java-25-openjdk / java-25-openjdk-crypto-adapter / java-25-openjdk-headless | Epoch `1`、Versionの要素 `25 / 0 / 4 / 1 / 1`、Release `1.1.fc44` |
+| krb5-libs | `0:1.22.2-4.fc44` |
+| gpgme / gpgmepp | `0:2.0.1-5.fc44` |
+| curl / libcurl | `0:8.18.0-14.fc44` |
+
+これは上流ベースのRPM台帳を確かめた証跡で、完成イメージの検査結果では
+ありません。署名検査・最終適用版・脆弱性の停止条件は変更しません。
 
 汎用イメージ検査の判定や除外規則は変更しません。
 
