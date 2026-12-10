@@ -14,13 +14,8 @@ from shutil import copyfileobj, rmtree
 
 from scripts import cdc_infrastructure_images as images
 
-SLOTS = ("kafka", "connect")
 IDENTITY = "handoff.json"
-FILES = {
-    IDENTITY,
-    "connect-source.json",
-    *(f"{slot}.{ext}" for slot in SLOTS for ext in ("tar", "json")),
-}
+FILES = {IDENTITY, "kafka.json", "kafka.tar"}
 MAX_RECEIPT = 64 * 1024
 CI_FIELDS = {
     "repository": ("GITHUB_REPOSITORY", r"hiromura16/lakehouse-foundation-R"),
@@ -125,60 +120,33 @@ def read_receipt(path):
 
 def evidence(directory):
     """OCI manifestからconfigとレイヤまで照合し、公開受け渡しを構成する。"""
-    source_raw, source = read_receipt(directory / "connect-source.json")
+    row_raw, row = read_receipt(directory / "kafka.json")
     require(
-        isinstance(source, dict)
-        and set(source) == {"index", "manifest", "config", "layers"}
-        and isinstance(source["layers"], list)
-        and bool(source["layers"]),
-        "SOURCE_RECEIPT",
+        isinstance(row, dict)
+        and set(row) == {"archive_sha256", "manifest", "config"},
+        "ARCHIVE_RECEIPT",
     )
-    for value in (
-        *source["layers"],
-        source["index"],
-        source["manifest"],
-        source["config"],
-    ):
+    archive = checked_file(directory / "kafka.tar", images.MAX_ARCHIVE)
+    for value in row.values():
         images.checked_digest(value)
-    receipts = {}
-    for slot in SLOTS:
-        row_raw, row = read_receipt(directory / f"{slot}.json")
-        require(
-            isinstance(row, dict)
-            and set(row) == {"archive_sha256", "manifest", "config"},
-            "ARCHIVE_RECEIPT",
-        )
-        archive = checked_file(directory / f"{slot}.tar", images.MAX_ARCHIVE)
-        for value in row.values():
-            images.checked_digest(value)
-        verified = images.verify_archive(
-            archive,
-            row["archive_sha256"].removeprefix("sha256:"),
-            row["manifest"],
-            row["config"],
-            source_layers=source["layers"] if slot == "connect" else None,
-        )
-        require(
-            verified
-            == (row["archive_sha256"], row["manifest"], row["config"]),
-            "ARCHIVE_IDENTITY",
-        )
-        receipts[slot] = {**row, "receipt_sha256": images.digest(row_raw)}
-    require(
-        len({row["manifest"] for row in receipts.values()}) == len(SLOTS)
-        and len({row["config"] for row in receipts.values()}) == len(SLOTS),
-        "DUPLICATE_IMAGES",
+    verified = images.verify_archive(
+        archive,
+        row["archive_sha256"].removeprefix("sha256:"),
+        row["manifest"],
+        row["config"],
     )
-    return {
-        "connect_source_receipt_sha256": images.digest(source_raw),
-        "images": receipts,
-    }
+    require(
+        verified == (row["archive_sha256"], row["manifest"], row["config"]),
+        "ARCHIVE_IDENTITY",
+    )
+    record = {**row, "receipt_sha256": images.digest(row_raw)}
+    return {"images": {"kafka": record}}
 
 
 def receipt(directory, identity):
     """公開物だけから、同じ実行・試行とGit SHAに固定した証跡を作る。"""
     return {
-        "schema": "cdc-infrastructure-ci-oci-v1",
+        "schema": "cdc-infrastructure-kafka-ci-oci-v1",
         **identity,
         **evidence(directory),
     }
@@ -202,7 +170,7 @@ def seal(directory, identity):
 def extract(directory, packed):
     """復号済み通常ファイルを厳密なファイル名とサイズで書き出す。"""
     require(not any(directory.iterdir()), "NONEMPTY_ARTIFACT_DIRECTORY")
-    checked_file(packed, len(SLOTS) * images.MAX_ARCHIVE + 1024**2)
+    checked_file(packed, images.MAX_ARCHIVE + 1024**2)
     seen = set()
     with tarfile.open(packed, mode="r|") as archive:
         for member in archive:
@@ -290,9 +258,7 @@ def cleanup(env, runner):
             / f"cdc-oci-{identity['run_id']}-{identity['attempt']}.tar.age"
         )
         if output.exists() or output.is_symlink():
-            checked_file(
-                output, len(SLOTS) * images.MAX_ARCHIVE + 32 * 1024**2
-            )
+            checked_file(output, images.MAX_ARCHIVE + 32 * 1024**2)
             output.unlink()
     print("CDC_INFRA_HANDOFF_TEMP_CLEAN")
 

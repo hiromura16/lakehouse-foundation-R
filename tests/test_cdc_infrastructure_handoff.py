@@ -16,7 +16,7 @@ class HandoffTest(unittest.TestCase):
     """GitHub・Docker非接続で証跡とロード境界を確認する。"""
 
     def setUp(self):
-        """二つの異なるlinux/amd64 OCI tarと上流の合成証跡を用意する。"""
+        """合成のlinux/amd64 Kafka OCI tarと固定証跡を用意する。"""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -28,36 +28,33 @@ class HandoffTest(unittest.TestCase):
             "attempt": "2",
             "sha": "a" * 40,
         }
-        self.rows = {}
-        for slot in handoff.SLOTS:
-            lock, files, _, raw_config = fixture(extra_layer=slot == "connect")
-            row = {
+        lock, files, _, _ = fixture()
+        self.rows = {
+            "kafka": {
                 "archive_sha256": "sha256:"
-                + pack(self.archives / f"{slot}.tar", files),
+                + pack(self.archives / "kafka.tar", files),
                 "manifest": lock["manifest"],
                 "config": lock["config"],
             }
-            self.rows[slot] = row
-            (self.archives / f"{slot}.json").write_text(json.dumps(row))
-            if slot == "connect":
-                source = {
-                    **lock,
-                    "layers": json.loads(raw_config)["rootfs"]["diff_ids"][:1],
-                }
-                (self.archives / "connect-source.json").write_text(
-                    json.dumps(source)
-                )
+        }
+        (self.archives / "kafka.json").write_text(
+            json.dumps(self.rows["kafka"])
+        )
         self.expected = handoff.seal(self.archives, self.identity)
 
     def test_sealed_receipts_and_exact_engine_ids(self):
-        """両アーカイブを同じSHAで確認し、各AliasとIDを照合する。"""
+        """Kafkaアーカイブを同じSHAで確認し、各AliasとIDを照合する。"""
         engine = Mock(side_effect=self.engine)
         with patch.object(handoff, "command", engine):
             handoff.consumer(self.archives, self.identity, self.expected)
+        self.assertEqual(
+            {path.name for path in self.archives.iterdir()},
+            {"handoff.json", "kafka.json", "kafka.tar"},
+        )
         calls = [call.args[0] for call in engine.call_args_list]
-        self.assertEqual(sum("load" in call for call in calls), 2)
-        self.assertEqual(sum("tag" in call for call in calls), 2)
-        self.assertEqual(sum("inspect" in call for call in calls), 6)
+        self.assertEqual(sum("load" in call for call in calls), 1)
+        self.assertEqual(sum("tag" in call for call in calls), 1)
+        self.assertEqual(sum("inspect" in call for call in calls), 3)
 
     def engine(self, args):
         """合成IDに一致するlinux/amd64インスペクション応答だけを返す。"""
@@ -114,7 +111,7 @@ class HandoffTest(unittest.TestCase):
                 handoff.consumer(
                     self.archives, self.identity, "sha256:" + "0" * 64
                 )
-            with (self.archives / "connect.tar").open("ab") as stream:
+            with (self.archives / "kafka.tar").open("ab") as stream:
                 stream.write(b"modified")
             with self.assertRaisesRegex(
                 handoff.images.ImageError, "ARCHIVE_SHA256_MISMATCH"
