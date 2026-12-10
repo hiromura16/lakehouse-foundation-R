@@ -181,7 +181,11 @@ class PoCWorkflowContractTest(unittest.TestCase):
         for line in EXCEPTION_RECEIPT:
             self.assertIn(line, result.stdout.splitlines())
         self.assertNotIn(f"{CRITICAL_PREFIX}=0", result.stdout.splitlines())
-        for event, pr in (("push", "90"), ("push", "94"), ("pull_request", "91")):
+        for event, pr in (
+            ("push", "90"),
+            ("push", "94"),
+            ("pull_request", "91"),
+        ):
             result = self.verify_scan_receipt(
                 [], counts=EXCEPTION_RECEIPT, event=event, pr=pr
             )

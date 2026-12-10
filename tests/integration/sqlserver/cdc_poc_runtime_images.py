@@ -417,7 +417,7 @@ def kev_allows(now, fetch=images.request):
 
 
 def pg_poc_exception_context():
-    """Accept only the Hosted pull_request context for approved PoCs #90 and #94."""
+    """Allow only Hosted pull_request PoCs #90 and #94."""
     return (
         os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
         and os.environ.get("CDC_POC_PR_NUMBER") in {"90", "94"}

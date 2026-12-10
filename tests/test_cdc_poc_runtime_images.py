@@ -291,7 +291,10 @@ class RuntimeContractTest(unittest.TestCase):
                 ),
                 patch.dict(
                     os.environ,
-                    {"CDC_POC_TRINO_OS_SCOPE": "true", "CDC_POC_PR_NUMBER": "90"},
+                    {
+                        "CDC_POC_TRINO_OS_SCOPE": "true",
+                        "CDC_POC_PR_NUMBER": "90",
+                    },
                 ),
                 patch.object(poc, "engine_image", return_value=leaf) as engine,
             ):
