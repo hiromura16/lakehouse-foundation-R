@@ -1781,8 +1781,8 @@ def verify_runtime(
         check(
             re.fullmatch(r"4\.3\.2(?: \(Commit:[a-f0-9]+\))?", broker_version)
         )
-        check(runtime.rest("/")["version"] == "4.3.1")
-        print("CDC_INFRA_VERSIONS=KAFKA_4_3_2_CONNECT_4_3_1", flush=True)
+        check(runtime.rest("/")["version"] == "4.3.0")
+        print("CDC_INFRA_VERSIONS=KAFKA_4_3_2_CONNECT_4_3_0", flush=True)
         phase = "REGISTRATION_IDEMPOTENT"
         stage(phase)
         runtime.contract("register")

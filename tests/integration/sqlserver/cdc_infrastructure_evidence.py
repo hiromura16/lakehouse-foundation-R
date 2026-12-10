@@ -25,7 +25,7 @@ FIXTURE_IDS = (
     "CdcInfrastructureCold",
 )
 
-# Connect 4.3.1の既定flush間隔・上限に短いREST観測余裕を足す。
+# Connectの既定flush間隔・上限に短いREST観測余裕を足す。
 CONNECT_OFFSET_FLUSH_SECONDS = 60
 CONNECT_OFFSET_FLUSH_TIMEOUT_SECONDS = 5
 DURABLE_LSN_SECONDS = (

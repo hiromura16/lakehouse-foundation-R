@@ -48,7 +48,7 @@ JSONで指定します。例は `infra/cdc-infrastructure/config/examples/generi
 
 Unicode文字や名前中の空白を含む対応可能なSQL Server名は、置換もUnicode
 正規化もせず、Connectorの正規表現でリテラルとして照合します。Kafka名に
-使えない文字だけは、Debezium 3.7.1の命名に従いUTF-16単位で `_` に
+使えない文字だけは、Debeziumの命名に従いUTF-16単位で `_` に
 変換します。SQL Serverの実ソース名と主キー列名は変更しません。
 変換後の衝突（Kafkaのメトリクス名も含む）や249文字を超える名前は停止します。
 区切りとの区別が証明できないドット・カンマ、曖昧な先頭／末尾の空白も拒否します。

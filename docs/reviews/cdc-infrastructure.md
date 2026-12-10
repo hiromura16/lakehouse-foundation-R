@@ -15,7 +15,7 @@
 <!-- doc-purpose:end -->
 
 この構成はApache Kafka 4.3.2のJVM版 (KRaft) とDebezium SQL Server
-3.7.1.FinalのKafka Connect workerを評価するものです。既定のCore、既設CDC、
+3.6.4.FinalのKafka Connect workerを評価するものです。既定のCore、既設CDC、
 従来のRedpanda受入、実データの取り込み先、配備設定は変更しません。
 本手順では社内サーバー、既設のComposeプロジェクト、registry、SQL Serverへ接続しません。
 
@@ -29,9 +29,11 @@
 * Kafka 4.3.2には標準イメージのJavaだけでは使えない既知の問題がある。
   brokerとConnectの**実際に起動した**JVMそれぞれでJava 21.0.13.1+2以上の
   承認済みJava 21を確認する。バージョン表示だけを攻撃の再現で代用しない。
-* Debezium 3.7はKafka Connect 4.3.1でビルドされ、上流のbroker検証も
-  4.3.1。4.3.2との互換性および限定SQLロールでのsnapshot/streamは、
-  ここで合成環境の実測が通るまで未確認。
+* 固定したQuayのamd64 configでは、Debezium 3.6.4.Finalに含まれる
+  Kafka Connectは4.3.0です（以前の3.7.1.Finalには4.3.1が含まれます）。
+  ブローカーはKafka 4.3.2のままです。4.3.2との互換性、限定SQLロールでの
+  初回読取り・変更取得、完成イメージのTrivyとFedora評価は、
+  この組合せで隔離受入が通るまで未確認です。
 * Debezium Connectは公式Quayの固定digestを取得します。Kafka、Connect、
   両JRE、BuildKitの台帳ではOCI index、linux/amd64の子manifest、configを
   固定します。タグは版の表示用であり、現在のタグの指す先で固定内容を
@@ -238,7 +240,7 @@ SQL propertiesとtruststoreはいずれも、実体ファイルの絶対パス�
 秘密の値は検査プロセス内から出さず、本番の取得もConnectのFileConfigProviderが
 読み取り専用のbindから行います。失敗時は固定ラベルだけが返ります。
 
-Debezium 3.7.1.Final のタスク開始ログ向けに、上流が秘匿する全設定キーと
+Debeziumのタスク開始ログ向けに、上流が秘匿する全設定キーと
 大文字・小文字を区別しない条件を、固定の `custom.sanitize.pattern` に明示します。
 既存コネクターの設定にこの項目がなければ再登録は差分として拒否し、CLIは自動で
 置換・再起動しません。運用者が管理手順に従い、再起動前に設定の追加と既存ログの

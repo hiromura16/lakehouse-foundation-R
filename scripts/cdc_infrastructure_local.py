@@ -13,7 +13,7 @@ from zipfile import BadZipFile, ZipFile
 
 IMAGE_KEYS = ("KAFKA_IMAGE", "CONNECT_IMAGE")
 IMAGE_ID = r"sha256:[a-f0-9]{64}"
-SQLSERVER_JAR = "debezium-connector-sqlserver-3.7.1.Final.jar"
+SQLSERVER_JAR = "debezium-connector-sqlserver-3.6.4.Final.jar"
 SQLSERVER_CLASS = "io/debezium/connector/sqlserver/SqlServerConnector.class"
 ROOTS = ("connect", "external_libs")
 FORBIDDEN = ("/io/debezium/connector/oracle/", "/io/apicurio/")

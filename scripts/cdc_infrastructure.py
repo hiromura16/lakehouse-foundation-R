@@ -69,8 +69,8 @@ HISTORY = LEGACY_NAMESPACE.history_topic
 BOOTSTRAP = LEGACY_NAMESPACE.bootstrap
 SQL_PROPERTIES = LEGACY_NAMESPACE.sql_properties
 TRUSTSTORE = LEGACY_NAMESPACE.truststore
-# Debezium 3.7.1.Finalは既定正規表現を再コンパイルする際に
-# CASE_INSENSITIVEを失う。既定の全候補を保ち、フラグを式に埋め込む。
+# 上流が既定の正規表現を再コンパイルしても大文字小文字を区別しないよう、
+# 既定の全候補を保ち、フラグを式に埋め込む。
 SQL_LOG_SANITIZE_PATTERN = (
     r"(?i).*secret$|.*password$|.*sasl\.jaas\.config$|"
     r".*basic\.auth\.user\.info|.*registry\.auth\.client-secret|"
@@ -1382,7 +1382,7 @@ def connect_ready(runtime):
     insist(
         status == 200
         and isinstance(version, dict)
-        and version.get("version") == "4.3.1"
+        and version.get("version") == "4.3.0"
         and version.get("kafka_cluster_id") == runtime.values["CLUSTER_ID"],
         "CONNECT_RUNTIME_MISMATCH",
     )
@@ -1395,7 +1395,7 @@ def connect_ready(runtime):
     ]
     insist(
         len(selected) == 1
-        and selected[0].get("version") == "3.7.1.Final"
+        and selected[0].get("version") == "3.6.4.Final"
         and selected[0].get("type") == "source",
         "SQLSERVER_PLUGIN_MISMATCH",
     )

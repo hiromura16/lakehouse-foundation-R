@@ -1380,7 +1380,7 @@
     "iceberg": "ネイティブ実行ロックでPyIceberg 0.12.0。",
     "duckdb": "ネイティブ実行ロックのDuckDB 2.0.1。",
     "kafka": "専用コンテナビルドのKafkaベース 4.3.2。",
-    "debezium": "専用コンテナビルドのConnectベース 3.7.1.Final。",
+    "debezium": "専用コンテナビルドのConnectベース 3.6.4.Final。",
     "influxdb": "コンテナビルドのInfluxDB 3.12.3 Core。",
     "duckdb-ui": "隔離Dockerfileの公式DuckDB CLI 2.0.1。",
     "rustfs": "現在の隔離Compose 1.0.7。過去の2GiB比較記録は1.0.6。"

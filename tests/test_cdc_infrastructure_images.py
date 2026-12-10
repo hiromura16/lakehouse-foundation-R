@@ -154,7 +154,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_connect_validates_locked_source_layers(self):
         """Connectは固定バイトを検証し、アーカイブ照合用に記録する。"""
-        lock, files, manifest, config = fixture(connect_version="3.7.1.Final")
+        lock, files, manifest, config = fixture(connect_version="3.6.4.Final")
         transport = Mock(
             side_effect=[
                 files["index.json"],
@@ -174,7 +174,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_connect_rejects_another_version(self):
         """固定応答であってもConnect自身の版が異なれば停止する。"""
-        lock, files, manifest, config = fixture(connect_version="3.7.2.Final")
+        lock, files, manifest, config = fixture(connect_version="3.7.1.Final")
         transport = Mock(
             side_effect=[
                 files["index.json"],
@@ -189,7 +189,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_matches_all_bytes_and_platform(self):
         """タグを参照せず、固定index、子manifest、configを照会する。"""
-        lock, files, manifest, config = fixture(connect_version="3.7.1.Final")
+        lock, files, manifest, config = fixture(connect_version="3.6.4.Final")
         transport = Mock(
             side_effect=[
                 files["index.json"],

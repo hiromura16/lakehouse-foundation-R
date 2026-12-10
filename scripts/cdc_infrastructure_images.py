@@ -32,7 +32,7 @@ DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
 ACCEPT = ", ".join((OCI_INDEX, DOCKER_INDEX, OCI_MANIFEST, DOCKER_MANIFEST))
 SOURCES = {
     "kafka": ("registry-1.docker.io", "apache/kafka", "4.3.2"),
-    "connect": ("quay.io", "debezium/connect", "3.7.1.Final"),
+    "connect": ("quay.io", "debezium/connect", "3.6.4.Final"),
     "builder": ("registry-1.docker.io", "moby/buildkit", "v0.29.0"),
     "jre_alpine": (
         "registry-1.docker.io",

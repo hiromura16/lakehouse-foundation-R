@@ -18,7 +18,7 @@
     "medallion/sources.json": "f4760de1b8757855ea79f6dfc49947009980770dc31c174e0cfce79db0d77105",
     "scripts/cdc_table_config.py": "f22fb85539d8ad18cb6aed8e7e1c2e1a924f46fe4a30fbd391102564522becbf",
     "scripts/cdc_topic_layout.py": "8cd5b59e98eebbe8b06c60619ee5dcce37e02d352da97745413100fcd4adc63d",
-    "scripts/cdc_infrastructure.py": "90f75d8132006e77aa30f029bf1153be213b028bdffec095f718e130365cac44",
+    "scripts/cdc_infrastructure.py": "6e0edecbf42a2d6766e38b2b9ae06b437aa127ae76509048ecb97a3abd46544a",
     "native/cdc.py": "a54a262fa8c0973110b6994ff5429b69575628315ca8e26a9887b7d2df04f06b",
     "infra/cdc/generic_contract.py": "d86a2333fb3d91866a94873f94901e93ebe5a3187490bde90d52e9602c2fcea4",
     "infra/cdc/generic_kafka.py": "75a3fd3f0bd35de7d2876fb8bd2c3e12d6a69c5208a43dc0d96cde41de9dfd68",
