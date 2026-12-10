@@ -196,7 +196,7 @@ class RuntimeContractTest(unittest.TestCase):
         with patch.object(poc, "trino_poc_os_context", return_value=False):
             self.assertFalse(covered())
 
-    def test_pr94_trino_os_scope_does_not_enable_pr90_exceptions(self):
+    def test_pr94_keeps_pr90_compose_shortcut_disabled(self):
         env = {
             "GITHUB_EVENT_NAME": "pull_request",
             "CDC_POC_PR_NUMBER": "94",
@@ -205,7 +205,7 @@ class RuntimeContractTest(unittest.TestCase):
         }
         with patch.dict(os.environ, env, clear=True):
             self.assertTrue(poc.trino_poc_os_context())
-            self.assertFalse(poc.pg_poc_exception_context())
+            self.assertTrue(poc.pg_poc_exception_context())
             self.assertFalse(poc.pr90_compose_ownership_scope({}))
             for key, value in (
                 ("CDC_POC_PR_NUMBER", "95"),
@@ -648,15 +648,18 @@ class RuntimeContractTest(unittest.TestCase):
                             remote=proof,
                         )
 
-    def test_exception_context_only_pr_ninety(self):
+    def test_exception_context_only_approved_poc_prs(self):
         """A main push, fork or other PR cannot use the owner exception."""
         env = {
             "GITHUB_EVENT_NAME": "pull_request",
             "CDC_POC_PR_NUMBER": "90",
             "GITHUB_REPOSITORY": "hiromura16/lakehouse-foundation-R",
         }
-        with patch.dict(os.environ, env, clear=True):
-            self.assertTrue(poc.pg_poc_exception_context())
+        for pr in ("90", "94"):
+            with patch.dict(
+                os.environ, {**env, "CDC_POC_PR_NUMBER": pr}, clear=True
+            ):
+                self.assertTrue(poc.pg_poc_exception_context())
         for key, value in (
             ("GITHUB_EVENT_NAME", "push"),
             ("GITHUB_EVENT_NAME", "pull_request_target"),

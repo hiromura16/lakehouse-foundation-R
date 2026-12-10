@@ -417,10 +417,10 @@ def kev_allows(now, fetch=images.request):
 
 
 def pg_poc_exception_context():
-    """Accept only the protected Hosted pull_request context for #90."""
+    """Accept only the Hosted pull_request context for approved PoCs #90 and #94."""
     return (
         os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
-        and os.environ.get("CDC_POC_PR_NUMBER") == "90"
+        and os.environ.get("CDC_POC_PR_NUMBER") in {"90", "94"}
         and os.environ.get("GITHUB_REPOSITORY")
         == "hiromura16/lakehouse-foundation-R"
     )

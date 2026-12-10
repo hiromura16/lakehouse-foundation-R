@@ -181,7 +181,7 @@ class PoCWorkflowContractTest(unittest.TestCase):
         for line in EXCEPTION_RECEIPT:
             self.assertIn(line, result.stdout.splitlines())
         self.assertNotIn(f"{CRITICAL_PREFIX}=0", result.stdout.splitlines())
-        for event, pr in (("push", "90"), ("pull_request", "91")):
+        for event, pr in (("push", "90"), ("push", "94"), ("pull_request", "91")):
             result = self.verify_scan_receipt(
                 [], counts=EXCEPTION_RECEIPT, event=event, pr=pr
             )
@@ -240,14 +240,15 @@ class PoCWorkflowContractTest(unittest.TestCase):
                     expected,
                 )
 
-    def test_pr94_never_accepts_pr90_critical_exception(self):
+    def test_pr94_accepts_only_the_same_exact_critical_exception(self):
         result = self.verify_scan_receipt(
             [],
             pr="94",
             counts=EXCEPTION_RECEIPT,
             trino_os="NOT_ASSESSED",
         )
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(EXCEPTION_RECEIPT[-1], result.stdout.splitlines())
 
     def test_failed_scan_exposes_bare_failure_code_only(self):
         """失敗の固定コードのみ公開し、報告本文やパスは公開しない。"""

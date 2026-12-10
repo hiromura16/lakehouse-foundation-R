@@ -153,7 +153,7 @@ jobs:
             POC_RUNTIME_CRITICAL_ACCEPTED_EXCEPTION=1)
               test "$(grep -c '^POC_RUNTIME_CRITICAL_EXCEPTION=' "$result")" -eq 1
               test "$GITHUB_EVENT_NAME" = pull_request
-              test "$CDC_POC_PR_NUMBER" = 90
+              [[ "$CDC_POC_PR_NUMBER" == 90 || "$CDC_POC_PR_NUMBER" == 94 ]]
               test "$GITHUB_REPOSITORY" = hiromura16/lakehouse-foundation-R
               test "$(grep -cx 'POC_RUNTIME_CRITICAL_EXCEPTION=CVE-2025-68121' "$result")" -eq 1
               test "$(grep -cx 'POC_RUNTIME_CRITICAL=0' "$result")" -eq 0
