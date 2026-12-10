@@ -7,7 +7,7 @@
         "operations"
       ],
       "CDC運用担当（候補）",
-      "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "設定・イメージビルド環境",
       "high",
       "docs/testing/CDC-CI.md"
@@ -645,7 +645,7 @@
       [
         "cdc"
       ],
-      "外部DBの変更取得。専用Connect構成へ固定版を組み込む。",
+      "外部DBの変更取得。公式Quayの完全版タグから起動する。",
       [
         "debezium",
         "CDC_INFRA_CONNECT_IMAGE"
@@ -1238,8 +1238,7 @@
       "infra/cdc-infrastructure/kafka.Dockerfile"
     ],
     "debezium": [
-      "compose.cdc.infrastructure.yaml",
-      "infra/cdc-infrastructure/connect.Dockerfile"
+      "compose.cdc.infrastructure.yaml"
     ],
     "duckdb": [
       "native/requirements.lock",
@@ -1380,7 +1379,7 @@
     "iceberg": "ネイティブ実行ロックでPyIceberg 0.12.0。",
     "duckdb": "ネイティブ実行ロックのDuckDB 2.0.1。",
     "kafka": "専用コンテナビルドのKafkaベース 4.3.2。",
-    "debezium": "専用コンテナビルドのConnectベース 3.6.4.Final。",
+    "debezium": "公式Quayのquay.io/debezium/connect:3.6.4.Final。",
     "influxdb": "コンテナビルドのInfluxDB 3.12.3 Core。",
     "duckdb-ui": "隔離Dockerfileの公式DuckDB CLI 2.0.1。",
     "rustfs": "現在の隔離Compose 1.0.7。過去の2GiB比較記録は1.0.6。"
@@ -1413,7 +1412,6 @@
   "provenance": "参考文書と公開構成から記録した初期候補。人手承認済みの値ではない。",
   "compose_app_refs": {
     "cdc-infrastructure-connect": [
-      "file:infra/cdc-infrastructure/connect.Dockerfile",
       "product:debezium"
     ],
     "health-relay": [
