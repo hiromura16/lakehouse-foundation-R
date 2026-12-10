@@ -173,7 +173,7 @@ CIは検証・一時アーカイブ作成まで。管理registryへの登録も�
 ## 検証入口
 
 [scripts/cdc_infrastructure.py](../../scripts/cdc_infrastructure.py)
-はv2のテーブル設定、独立した名前空間、接続実体の照合を行います。
+は汎用CDCのテーブル設定（schema_version: 1）、独立した名前空間、接続実体の照合を行います。
 DBAによる事前設定と、名前空間の検証を済ませてください。
 対応設定と失敗条件は [CDC設定](../setup/CDC-CONFIGURATION.md) を参照してください。
 事前検証済み配布物は `foundation-r-cdc-kafka:oci-<config>` と

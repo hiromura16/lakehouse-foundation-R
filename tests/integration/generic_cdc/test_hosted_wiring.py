@@ -54,6 +54,31 @@ class HostedWiringTest(unittest.TestCase):
         self.assertNotIn("pull_request_target", text)
         self.assertIn("persist-credentials: false", text)
 
+    def test_initial_and_expanded_inputs_use_the_generic_cdc_contract(self):
+        suite = ROOT / "tests/integration/generic_cdc"
+        documents = {}
+        for stage in ("initial", "expanded"):
+            with self.subTest(stage=stage):
+                path = suite / f"generic-cdc-tables-{stage}.json"
+                data = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(
+                    set(data), {"schema_version", "source", "tables"}
+                )
+                self.assertIs(type(data["schema_version"]), int)
+                self.assertEqual(data["schema_version"], 1)
+                self.assertEqual(
+                    data["source"], {"database": "cdc_generic_fixture"}
+                )
+                documents[stage] = {
+                    (row["schema"], row["table"]): row
+                    for row in data["tables"]
+                }
+        self.assertLess(
+            documents["initial"].keys(), documents["expanded"].keys()
+        )
+        for name, row in documents["initial"].items():
+            self.assertEqual(row, documents["expanded"][name])
+
     def test_trino_readback_does_not_publish_a_host_port(self):
         suite = ROOT / "tests/integration/generic_cdc"
         compose = (suite / "compose.trino.generic-cdc-e2e.yaml").read_text()

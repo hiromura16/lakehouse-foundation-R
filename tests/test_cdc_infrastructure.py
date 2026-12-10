@@ -42,7 +42,7 @@ def synthetic_value():
 def synthetic_table():
     """1つの正式な入力経路で汎用CDCの表契約を作る。"""
     return parse_table_config(
-        b'{"version":2,"database":"synthetic","tables":['
+        b'{"schema_version":1,"source":{"database":"synthetic"},"tables":['
         b'{"schema":"selection","table":"events","enabled":true,'
         b'"primary_key":["id"],"current_state":true,'
         b'"capture_generation":"capture-' + b"a" * 64 + b'"}]}'

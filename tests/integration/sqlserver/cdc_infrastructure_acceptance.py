@@ -383,8 +383,8 @@ def write_fixture_selection(path, tables):
     """許可済みの合成選定だけを新規・モード0600で記録する。"""
     check(tuple(tables) in {(FIRST,), TABLES})
     value = {
-        "version": 2,
-        "database": DATABASE,
+        "schema_version": 1,
+        "source": {"database": DATABASE},
         "tables": [
             {
                 "schema": SCHEMA,

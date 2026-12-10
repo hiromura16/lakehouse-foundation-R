@@ -72,7 +72,7 @@ Topic ID、partition、offsetで特定します。テーブル名やoffsetが同
    有効化、テーブルの追加許可、capture instanceの切替はDBAの操作です。
    Consumer／Connectorが実DBのDDLや権限を自動発行する前提ではありません。
 2. **環境を分離。** [設定と初期化](<../setup/CDC-CONFIGURATION.md>)で
-   v2 JSON、専用topic prefix／group／Iceberg名前空間、および非公開設定の
+   `schema_version: 1` の対象表設定、専用topic prefix／group／Iceberg名前空間、および非公開設定の
    読取専用マウントを突合します。既存groupやtopicを再使用しないでください。
    Kafka TLS・信頼CA・書込権限を承認済みの経路で確認します。Kafkaの
    一時的なPLAINTEXTはHosted合成網だけの条件です。
@@ -95,7 +95,7 @@ Topic ID、partition、offsetで特定します。テーブル名やoffsetが同
 
 ### 追加表・列変更
 
-対象表の追加はDBAの承認とv2許可リストの更新を経て、他の表のTopic IDや
+対象表の追加はDBAの承認と汎用CDCの許可リストの更新を経て、他の表のTopic IDや
 位置を変更せずに扱います。既存のSQL Server表へnullable列を追加しても、
 既存capture instanceの取得列は自動で増えません。物理表のDDLとKafkaに
 届くschemaを別々に確認してください。取得列を変える計画では、DBAによる

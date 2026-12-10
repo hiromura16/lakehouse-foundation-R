@@ -49,6 +49,7 @@ from cdc_namespace_config import (
 )
 from cdc_operator_config import OperatorConfigError, load_operator_config
 from cdc_table_config import (
+    SCHEMA_VERSION,
     TableConfigError,
     load_table_config,
     read_config_bytes,
@@ -2347,7 +2348,7 @@ def describe_table_selection(path, selection, namespace=LEGACY_NAMESPACE):
     """秘密設定を読まず、テーブル選択が導く期待値だけを返す。"""
     expected = configured_topic_layout(selection, namespace)
     return {
-        "table_config_version": 2,
+        "table_config_schema_version": SCHEMA_VERSION,
         "table_config_path": str(path),
         "table_config_sha256": selection.sha256,
         "database": selection.database,

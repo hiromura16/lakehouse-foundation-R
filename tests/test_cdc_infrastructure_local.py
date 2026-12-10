@@ -209,9 +209,9 @@ class LocalCliTest(unittest.TestCase):
         self.receipt = self.env.with_name("local-poc-image-lock.json")
         self.env.with_name("tables.json").write_bytes(
             (
-                '{"version":2,"database":"'
+                '{"schema_version":1,"source":{"database":"'
                 + values()["SQL_DATABASE"]
-                + '","tables":[{"schema":"selection","table":"events",'
+                + '"},"tables":[{"schema":"selection","table":"events",'
                 '"enabled":true,"primary_key":["id"],"current_state":true,'
                 '"capture_generation":"capture-' + "a" * 64 + '"}]}'
             ).encode()

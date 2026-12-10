@@ -17,7 +17,7 @@ class ObserveSelectionTest(unittest.TestCase):
 
     def setUp(self):
         self.selected = parse_table_config(
-            b'{"version":2,"database":"fixture","tables":['
+            b'{"schema_version":1,"source":{"database":"fixture"},"tables":['
             b'{"schema":"sample","table":"events","enabled":true,'
             b'"primary_key":["id"],"current_state":true,'
             b'"capture_generation":"capture-' + b"a" * 64 + b'"}]}'
@@ -32,7 +32,7 @@ class ObserveSelectionTest(unittest.TestCase):
 
     def test_dynamic_contract_changes_only_capture_selection(self):
         another = parse_table_config(
-            b'{"version":2,"database":"fixture","tables":['
+            b'{"schema_version":1,"source":{"database":"fixture"},"tables":['
             b'{"schema":"other","table":"logs","enabled":true,'
             b'"primary_key":[],"current_state":false,'
             b'"capture_generation":"capture-' + b"a" * 64 + b'"}]}'

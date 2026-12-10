@@ -114,17 +114,26 @@ GRANT SELECT ON SCHEMA::[cdc] TO [{SQL_READER}];
         + "\n",
     )
     # 同じファイルを再作成せず、対象設定変更時にはコンテナ再作成する。
-    fixture = Path(__file__).resolve().with_name("source-v2.json")
-    _create(root / "cdc-tables.json", fixture.read_text(encoding="utf-8"))
+    fixture = (
+        Path(__file__).resolve().with_name("generic-cdc-tables-initial.json")
+    )
+    _create(
+        root / "generic-cdc-tables.json", fixture.read_text(encoding="utf-8")
+    )
 
 
 def connector_request(*, expanded: bool) -> str:
     """資格情報をファイルプロバイダー参照のまま組み立てる。"""
     stage = from_hosted(os.environ)
-    file_name = "source-expanded-v2.json" if expanded else "source-v2.json"
+    file_name = (
+        "generic-cdc-tables-expanded.json"
+        if expanded
+        else "generic-cdc-tables-initial.json"
+    )
     data = json.loads(
         Path(__file__).resolve().with_name(file_name).read_text()
     )
+    database = data["source"]["database"]
     selection = ",".join(
         re.escape(row["schema"] + "." + row["table"])
         for row in data["tables"]
@@ -143,8 +152,7 @@ def connector_request(*, expanded: bool) -> str:
         label = f"capture{number}"
         names.append(label)
         topic = (
-            f"{stage.topic_prefix}.{data['database']}."
-            f"{row['schema']}.{row['table']}"
+            f"{stage.topic_prefix}.{database}.{row['schema']}.{row['table']}"
         )
         topic = re.sub(r"[^A-Za-z0-9_.-]", "_", topic)
         marking.update(

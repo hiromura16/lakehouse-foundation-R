@@ -11,7 +11,7 @@ from scripts.cdc_table_config import load_table_config, read_config_bytes
 from scripts.cdc_topic_layout import data_topic_name, topic_layout
 
 SETTINGS = Path("/run/cdc/settings.json")
-TABLES = Path("/run/cdc/cdc-tables.json")
+TABLES = Path("/run/cdc/generic-cdc-tables.json")
 REPLAY = Path("/run/cdc/replay.json")
 RESTORE_PROOF = Path("/run/cdc/restore-completed.json")
 KAFKA_KEYS = {

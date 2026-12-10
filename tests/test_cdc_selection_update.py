@@ -19,7 +19,7 @@ class SelectionUpdateTest(unittest.TestCase):
 
     def setUp(self):
         self.selected = parse_table_config(
-            b'{"version":2,"database":"fixture","tables":['
+            b'{"schema_version":1,"source":{"database":"fixture"},"tables":['
             b'{"schema":"sample","table":"a","enabled":true,'
             b'"primary_key":["id"],"current_state":true,'
             b'"capture_generation":"capture-'
@@ -151,7 +151,7 @@ class SelectionUpdateTest(unittest.TestCase):
         table_path = (
             Path.cwd()
             / "infra/cdc-infrastructure/config/examples"
-            / "cdc-tables-minimal.json"
+            / "generic-cdc-tables-minimal.json"
         )
         values = {
             **self.runtime.values,

@@ -1,21 +1,30 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Foundation R CDC 監視テーブル設定 v2",
+  "title": "Foundation R 汎用 CDC テーブル設定 v1",
   "description": "SQL Server名を保持し、Kafkaの文字制約は接続前に検査する。先頭文字・カテゴリと重複の厳密な規則は実行時にも検査する。",
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "version",
-    "database",
+    "schema_version",
+    "source",
     "tables"
   ],
   "properties": {
-    "version": {
+    "schema_version": {
       "type": "integer",
-      "const": 2
+      "const": 1
     },
-    "database": {
-      "$ref": "#/$defs/identifier"
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "database"
+      ],
+      "properties": {
+        "database": {
+          "$ref": "#/$defs/identifier"
+        }
+      }
     },
     "tables": {
       "type": "array",

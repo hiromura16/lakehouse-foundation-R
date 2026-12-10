@@ -67,7 +67,7 @@ PY
 chmod 0444 "$stage/pg-hba.conf"
 export CDC_HBA_FILE="$stage/pg-hba.conf"
 export CDC_SETTINGS_FILE="$stage/cdc-settings.json"
-export CDC_TABLE_CONFIG_FILE="$stage/cdc-tables.json"
+export CDC_TABLE_CONFIG_FILE="$stage/generic-cdc-tables.json"
 export CDC_CONTROL_PASSWORD_FILE="$stage/control-app.password"
 export CDC_ALLOW_PLAINTEXT=1
 compose=(docker --context default compose --env-file "$stage/site.env" -p "$project"
@@ -440,7 +440,7 @@ sql < "$suite/25-nullable-column.sql" >/dev/null 2>&1
 readback physical-nullable /dev/null
 phase=expanded-source
 "${compose[@]}" stop native-cdc >/dev/null
-cp -- "$suite/source-expanded-v2.json" "$stage/cdc-tables.json"
+cp -- "$suite/generic-cdc-tables-expanded.json" "$stage/generic-cdc-tables.json"
 configure expand
 "${compose[@]}" up --no-build --pull never -d --force-recreate native-cdc > "$stage/native-expand.log" 2>&1
 verify_running_roles base native-cdc
@@ -894,7 +894,7 @@ phase=isolated-stop-consumer
 "${compose[@]}" stop native-cdc >/dev/null
 # 以降は本ランナーで作った合成groupとtopic以外を指定しない。
 only_table() {
-    python3 - "$suite/source-expanded-v2.json" "$1" <<'PY_TABLE' > "$stage/one-table.json"
+    python3 - "$suite/generic-cdc-tables-expanded.json" "$1" <<'PY_TABLE' > "$stage/one-table.json"
 import json, sys
 data = json.load(open(sys.argv[1]))
 data["tables"] = [row for row in data["tables"] if row["table"] == sys.argv[2]]

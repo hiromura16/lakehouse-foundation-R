@@ -47,17 +47,17 @@ class RuntimeEntryTest(unittest.TestCase):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.root = Path(tmp)
         self.settings_path = self.root / "settings.json"
-        self.tables_path = self.root / "cdc-tables.json"
+        self.tables_path = self.root / "generic-cdc-tables.json"
         self.settings_path.touch(mode=0o600)
 
-    def test_entry_uses_same_v2_selection_without_substituting_source(self):
+    def test_entry_uses_generic_selection_without_substituting_source(self):
         """無効行を渡さず、Kafka名とSQL Server名は区別する。"""
         self.settings_path.write_text(json.dumps(runtime_settings()))
         self.tables_path.write_text(
             json.dumps(
                 {
-                    "version": 2,
-                    "database": "試験 DB",
+                    "schema_version": 1,
+                    "source": {"database": "試験 DB"},
                     "tables": [
                         {
                             "schema": "受注",

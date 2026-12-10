@@ -66,7 +66,8 @@ class OperatorConfigTest(unittest.TestCase):
 
     def test_plan_namespace_only_with_absolute_explicit_override(self):
         tables = self.root / "explicit.json"
-        tables.write_bytes((EXAMPLES / "cdc-tables-minimal.json").read_bytes())
+        example = EXAMPLES / "generic-cdc-tables-minimal.json"
+        tables.write_bytes(example.read_bytes())
         (self.root / "profiles").mkdir(mode=0o700)
         (self.root / "profiles/namespace.json").write_bytes(
             (EXAMPLES / "cdc-namespace-example.json").read_bytes()
