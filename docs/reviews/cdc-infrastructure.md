@@ -75,15 +75,16 @@ Fedoraの`updateinfo` が7日以内であることも確認します。
 非Fedora RPM、修正が未公開の問題、低い深刻度、実行時の到達性は、この補完の
 範囲外です。Fedora OS全体を評価した、脆弱性がない、とは扱いません。
 
-ConnectのFedora 44側は、Java 25、`krb5-libs`、`gpgme`、`gpgmepp`、`curl`、`libcurl` の
-公式更新を適用します。取得したRPMはSHA-256とFedoraの署名を確認し、
+ConnectのFedora 44側は、Java 25、`krb5-libs`、`gpgme`、`gpgmepp`、`curl`、
+`libcurl` とその依存 `libnghttp3` の公式更新を適用します。取得したRPMはSHA-256とFedoraの署名を確認し、
 [版台帳](../../infra/cdc-infrastructure/fedora-rpms.lock)に列挙した
 RPMだけをネットワークなしで更新します。更新後はRPM全件の一覧を照合し、
 ConnectはTemurin 21で非rootとして実行します。
 [Java 25](https://bodhi.fedoraproject.org/updates/FEDORA-2026-31641a5394) ·
 [Kerberos](https://bodhi.fedoraproject.org/updates/FEDORA-2026-24d28067b1) ·
 [GPGME](https://bodhi.fedoraproject.org/updates/FEDORA-2026-8c43d2932a) ·
-[curl・libcurl](https://bodhi.fedoraproject.org/updates/FEDORA-2026-a275b9fb03)
+[curl・libcurl](https://bodhi.fedoraproject.org/updates/FEDORA-2026-a275b9fb03) ·
+[nghttp3](<https://bodhi.fedoraproject.org/updates/FEDORA-2026-c30f84386e>)
 
 `curl` と `libcurl` の固定適用先は Fedora 44 の `8.18.0-16.fc44` です。
 適用前は固定した上流の `-14.fc44` または同じ `-16.fc44` だけを
@@ -94,7 +95,7 @@ Debezium Connect 3.6.4.Finalの公式Quayのlinux/amd64 manifest
 と圧縮全23層のSHA-256・サイズを照合し、最後にRPM DBを含むlayer
 `sha256:eb245273d3b0f57a03494bb6d3f3d6be185d2006563f59fdcab9380d240078e1`
 のSQLite DBと同層のWALを隔離して確認しました。SQLite整合性検査は合格。
-対象8パッケージの実測は次のとおりです（すべてx86_64）。
+対象9パッケージの実測は次のとおりです（すべてx86_64）。
 
 | パッケージ | 上流ベースで実測したEpoch:Version-Release |
 | --- | --- |
@@ -102,6 +103,13 @@ Debezium Connect 3.6.4.Finalの公式Quayのlinux/amd64 manifest
 | krb5-libs | `0:1.22.2-4.fc44` |
 | gpgme / gpgmepp | `0:2.0.1-5.fc44` |
 | curl / libcurl | `0:8.18.0-14.fc44` |
+| libnghttp3 | `0:1.18.0-1.fc44` |
+
+`libcurl` の固定先 `8.18.0-16.fc44` は `libnghttp3` の1.19.0以上を
+要求します。上流RPM DBのコピーに対し、他の8パッケージだけではこの依存で
+停止し、同じ署名鍵で検証した `libnghttp3-1.19.0-1.fc44` のみを加えると、
+インストールしないRPMのトランザクション試験が通りました。
+この依存の追加はFedora安定版の機能更新で、CVE修正としては数えません。
 
 これは上流ベースのRPM台帳を確かめた証跡で、完成イメージの検査結果では
 ありません。署名検査・最終適用版・脆弱性の停止条件は変更しません。

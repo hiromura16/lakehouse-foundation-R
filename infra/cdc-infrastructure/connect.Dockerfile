@@ -11,6 +11,8 @@ ADD --checksum=sha256:8b4d85b0771265f29253d38ed4fb868b24360e77fa59de34d5335ae57b
 # それ以外の版は、既存の厳密なRPM照合で停止する。
 ADD --checksum=sha256:1d0177c83a4d0e59ca479050b57a459564db51f021b5d1a3c113921341a08d7e https://kojipkgs.fedoraproject.org/packages/curl/8.18.0/16.fc44/data/signed/6d9f90a6/x86_64/curl-8.18.0-16.fc44.x86_64.rpm /rpms/
 ADD --checksum=sha256:789f817c59ddd078a68dd3d2bbbc53a45602fc883fd057023d5b3277a1246bf8 https://kojipkgs.fedoraproject.org/packages/curl/8.18.0/16.fc44/data/signed/6d9f90a6/x86_64/libcurl-8.18.0-16.fc44.x86_64.rpm /rpms/
+# -16のlibcurlが要求する依存も同じ署名・固定ハッシュで照合する。
+ADD --checksum=sha256:8bd2d56f439e93258ea923a0f2074b900acebb51eefaf63dd9d0c53897e1a75b https://kojipkgs.fedoraproject.org/packages/nghttp3/1.19.0/1.fc44/data/signed/6d9f90a6/x86_64/libnghttp3-1.19.0-1.fc44.x86_64.rpm /rpms/
 FROM quay.io/debezium/connect:3.6.4.Final@sha256:cecf42220fa266a1e61352d64f21fb90f993982bd7245692c434cda7b8a4e35d
 # JSON ConverterとSQL Server Connectorを残し、使用しない配布単位だけを除く。
 # 特定JARの差し替えは行わず、Kafka Connectの実行環境を維持する。

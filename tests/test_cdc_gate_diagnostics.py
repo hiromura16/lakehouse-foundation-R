@@ -49,7 +49,7 @@ class FedoraReviewedLockTest(unittest.TestCase):
 
     def test_main_inputs_shape_and_count(self):
         """Check all known update rows without contacting the network."""
-        self.assertEqual(lock.verify(), {"rpm_count": 8, "advisory_count": 4})
+        self.assertEqual(lock.verify(), {"rpm_count": 9, "advisory_count": 5})
 
     def test_curl_pair_has_one_exact_predecessor_and_target(self):
         """公式curl更新は二つのRPMを同じ有限の版境界で扱う。"""
@@ -60,6 +60,14 @@ class FedoraReviewedLockTest(unittest.TestCase):
                 "curl|0|8.18.0-14.fc44|8.18.0-16.fc44",
                 "libcurl|0|8.18.0-14.fc44|8.18.0-16.fc44",
             ],
+        )
+
+    def test_libcurl_dependency_has_one_exact_predecessor_and_target(self):
+        """libcurlが要求する上流依存も許可した有限の版で照合する。"""
+        rows = (lock.BASE / "fedora-rpms.lock").read_text().splitlines()
+        self.assertEqual(
+            [row for row in rows if row.startswith("libnghttp3|")],
+            ["libnghttp3|0|1.18.0-1.fc44|1.19.0-1.fc44"],
         )
 
     def test_java_triplet_has_one_exact_predecessor_and_target(self):
@@ -159,7 +167,7 @@ class FedoraReviewedLockTest(unittest.TestCase):
             (
                 fixtures[0],
                 lambda x: x.replace(
-                    '"expected_rpm_count": 8', '"expected_rpm_count": true'
+                    '"expected_rpm_count": 9', '"expected_rpm_count": true'
                 ),
                 "COUNT",
             ),

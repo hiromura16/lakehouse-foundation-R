@@ -1,7 +1,7 @@
 {
   "schema": "cdc-fedora-reviewed-rpms-v3",
   "fedora_version": 44,
-  "expected_rpm_count": 8,
+  "expected_rpm_count": 9,
   "public_signer": {
     "source": "verify-fedora-rpms.sh",
     "fingerprint_assignment": "fingerprint",
@@ -108,6 +108,23 @@
         ],
         "release": [
           "16",
+          "fc44"
+        ]
+      }
+    },
+    {
+      "id": "FEDORA-2026-c30f84386e",
+      "cves": [],
+      "reference": "https://bodhi.fedoraproject.org/updates/FEDORA-2026-c30f84386e",
+      "source": {
+        "name": "nghttp3",
+        "version": [
+          "1",
+          "19",
+          "0"
+        ],
+        "release": [
+          "1",
           "fc44"
         ]
       }
@@ -363,6 +380,35 @@
       "arch": "x86_64",
       "sha256": "789f817c59ddd078a68dd3d2bbbc53a45602fc883fd057023d5b3277a1246bf8",
       "advisory_id": "FEDORA-2026-a275b9fb03"
+    },
+    {
+      "name": "libnghttp3",
+      "epoch": 0,
+      "previous": {
+        "version": [
+          "1",
+          "18",
+          "0"
+        ],
+        "release": [
+          "1",
+          "fc44"
+        ]
+      },
+      "fixed": {
+        "version": [
+          "1",
+          "19",
+          "0"
+        ],
+        "release": [
+          "1",
+          "fc44"
+        ]
+      },
+      "arch": "x86_64",
+      "sha256": "8bd2d56f439e93258ea923a0f2074b900acebb51eefaf63dd9d0c53897e1a75b",
+      "advisory_id": "FEDORA-2026-c30f84386e"
     }
   ]
 }
