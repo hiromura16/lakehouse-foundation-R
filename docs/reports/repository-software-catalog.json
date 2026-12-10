@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_commit": "3fd056a9faeafeb82e6f22e39d07c811a0ec11d7",
+  "source_commit": "92d7b01eecff2c916f0b8ea0e387e9a791e2fe60",
   "dirty": false,
   "review_status": "needs-review",
   "summary": {
@@ -130,7 +130,7 @@
       "config-value-omitted": 23,
       "image-value-omitted": 3,
       "invalid-url": 1,
-      "non-allowlisted-host": 525,
+      "non-allowlisted-host": 528,
       "non-public-or-credential-url": 4,
       "self-repository-url": 100,
       "sensitive-path-omitted": 4,
