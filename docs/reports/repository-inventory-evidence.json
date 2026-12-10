@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "source_commit": "92d7b01eecff2c916f0b8ea0e387e9a791e2fe60",
+  "source_commit": "8ac055a036c7a5a66f6149e909a71e34dd8d979c",
   "dirty": false,
   "repository": {
-    "head": "92d7b01eecff2c916f0b8ea0e387e9a791e2fe60",
+    "head": "8ac055a036c7a5a66f6149e909a71e34dd8d979c",
     "dirty": false
   },
   "collection_policy": {
@@ -18,10 +18,10 @@
     "includes_text_excerpts": false
   },
   "redaction_summary": {
-    "config-value-omitted": 23,
-    "image-value-omitted": 3,
+    "config-value-omitted": 22,
+    "image-value-omitted": 5,
     "invalid-url": 1,
-    "non-allowlisted-host": 528,
+    "non-allowlisted-host": 502,
     "non-public-or-credential-url": 4,
     "self-repository-url": 100,
     "sensitive-path-omitted": 4,
@@ -30,19 +30,19 @@
     "url-query": 9
   },
   "summary": {
-    "tracked_files": 600,
+    "tracked_files": 594,
     "posix_executable_files": 5,
-    "python_files": 283,
-    "shell_files": 14,
+    "python_files": 281,
+    "shell_files": 13,
     "sql_files": 28,
     "browser_javascript_files": 5,
     "detected_python_entrypoints": 158,
     "compose_files": 36,
     "compose_services": 103,
     "compose_build_services": 32,
-    "workflow_jobs": 30,
-    "needs_human_review": 466,
-    "published_file_records": 600
+    "workflow_jobs": 29,
+    "needs_human_review": 460,
+    "published_file_records": 594
   },
   "assets": [
     {
@@ -181,9 +181,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 19395,
+      "bytes": 19267,
       "content_status": "parsed",
-      "line_count": 421,
+      "line_count": 418,
       "public_url_candidates": [
         "https://github.com/aquasecurity"
       ],
@@ -221,7 +221,7 @@
               "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
             ],
             "uses_omitted": 0,
-            "run_steps": 6
+            "run_steps": 7
           },
           {
             "job": "isolated",
@@ -433,9 +433,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 14441,
+      "bytes": 10514,
       "content_status": "parsed",
-      "line_count": 279,
+      "line_count": 204,
       "public_url_candidates": [
         "https://github.com/aquasecurity"
       ],
@@ -449,19 +449,13 @@
             "run_steps": 0
           },
           {
-            "job": "synthetic",
+            "job": "generic-cdc-e2e",
             "uses": [
               "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
               "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
             ],
             "uses_omitted": 0,
-            "run_steps": 5
-          },
-          {
-            "job": "gate-results",
-            "uses": [],
-            "uses_omitted": 0,
-            "run_steps": 1
+            "run_steps": 6
           }
         ]
       },
@@ -931,7 +925,7 @@
         "ci-only"
       ],
       "review_status": "auto-collected",
-      "bytes": 10616,
+      "bytes": 10648,
       "content_status": "parsed",
       "line_count": 217,
       "public_url_candidates": [
@@ -1042,7 +1036,7 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 10586,
+      "bytes": 10579,
       "content_status": "parsed",
       "line_count": 103,
       "public_url_candidates": [
@@ -1141,7 +1135,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 5152,
+      "bytes": 5108,
       "content_status": "parsed",
       "line_count": 104,
       "public_url_candidates": [],
@@ -1189,10 +1183,7 @@
           {
             "name": "cdc-infrastructure-connect",
             "image": {
-              "kind": "variable",
-              "variables": [
-                "CDC_INFRA_CONNECT_IMAGE"
-              ]
+              "kind": "review-required"
             },
             "has_build": false,
             "build": {
@@ -2767,7 +2758,7 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 39266,
+      "bytes": 39248,
       "content_status": "parsed",
       "line_count": 279,
       "public_url_candidates": [],
@@ -2899,7 +2890,7 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 31406,
+      "bytes": 31397,
       "content_status": "parsed",
       "line_count": 885,
       "public_url_candidates": [],
@@ -3183,9 +3174,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 21886,
+      "bytes": 21247,
       "content_status": "parsed",
-      "line_count": 259,
+      "line_count": 258,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -3219,9 +3210,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 42984,
+      "bytes": 41245,
       "content_status": "parsed",
-      "line_count": 571,
+      "line_count": 553,
       "public_url_candidates": [
         "https://docs.docker.com",
         "https://github.com/lakekeeper",
@@ -3413,7 +3404,7 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 7287,
+      "bytes": 7337,
       "content_status": "parsed",
       "line_count": 53,
       "public_url_candidates": [
@@ -3555,9 +3546,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 21736,
+      "bytes": 12506,
       "content_status": "parsed",
-      "line_count": 283,
+      "line_count": 174,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -3671,7 +3662,7 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 3683,
+      "bytes": 3719,
       "content_status": "parsed",
       "line_count": 34,
       "public_url_candidates": [],
@@ -3952,9 +3943,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 5678,
+      "bytes": 5931,
       "content_status": "parsed",
-      "line_count": 67,
+      "line_count": 69,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -4010,9 +4001,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 9385,
+      "bytes": 9242,
       "content_status": "parsed",
-      "line_count": 84,
+      "line_count": 83,
       "public_url_candidates": [
         "https://docs.github.com"
       ],
@@ -5703,66 +5694,6 @@
       "reviewed_calls": []
     },
     {
-      "asset_id": "file:infra/cdc-infrastructure/connect.Dockerfile",
-      "path": "infra/cdc-infrastructure/connect.Dockerfile",
-      "language_or_format": "Dockerfile",
-      "git_object_kind": "blob",
-      "posix_executable": false,
-      "auto_asset_kind": "unknown-review-required",
-      "auto_lifecycle_scope": [
-        "cdc-runtime"
-      ],
-      "review_status": "auto-collected",
-      "bytes": 3927,
-      "content_status": "parsed",
-      "line_count": 35,
-      "public_url_candidates": [],
-      "auto_called_by": [],
-      "auto_calls": [],
-      "reviewed_called_by": [],
-      "reviewed_calls": []
-    },
-    {
-      "asset_id": "file:infra/cdc-infrastructure/fedora-reviewed-rpms.json",
-      "path": "infra/cdc-infrastructure/fedora-reviewed-rpms.json",
-      "language_or_format": "JSON",
-      "git_object_kind": "blob",
-      "posix_executable": false,
-      "auto_asset_kind": "unknown-review-required",
-      "auto_lifecycle_scope": [
-        "cdc-runtime"
-      ],
-      "review_status": "auto-collected",
-      "bytes": 8167,
-      "content_status": "parsed",
-      "line_count": 414,
-      "public_url_candidates": [],
-      "auto_called_by": [],
-      "auto_calls": [],
-      "reviewed_called_by": [],
-      "reviewed_calls": []
-    },
-    {
-      "asset_id": "file:infra/cdc-infrastructure/fedora-rpms.lock",
-      "path": "infra/cdc-infrastructure/fedora-rpms.lock",
-      "language_or_format": "Other",
-      "git_object_kind": "blob",
-      "posix_executable": false,
-      "auto_asset_kind": "unknown-review-required",
-      "auto_lifecycle_scope": [
-        "cdc-runtime"
-      ],
-      "review_status": "auto-collected",
-      "bytes": 426,
-      "content_status": "parsed",
-      "line_count": 9,
-      "public_url_candidates": [],
-      "auto_called_by": [],
-      "auto_calls": [],
-      "reviewed_called_by": [],
-      "reviewed_calls": []
-    },
-    {
       "asset_id": "file:infra/cdc-infrastructure/images.lock.json",
       "path": "infra/cdc-infrastructure/images.lock.json",
       "language_or_format": "JSON",
@@ -5773,9 +5704,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 1971,
+      "bytes": 1178,
       "content_status": "parsed",
-      "line_count": 42,
+      "line_count": 26,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -5830,11 +5761,10 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 993,
+      "bytes": 968,
       "content_status": "parsed",
       "config_key_names": [
         "CDC_INFRA_CLUSTER_ID",
-        "CDC_INFRA_CONNECT_IMAGE",
         "CDC_INFRA_KAFKA_IMAGE",
         "CDC_INFRA_SQL_CERT_HOST",
         "CDC_INFRA_SQL_DATABASE",
@@ -5844,26 +5774,6 @@
         "CDC_INFRA_SQL_TRUST_SERVER_CERTIFICATE",
         "CDC_INFRA_TRUSTSTORE_FILE"
       ],
-      "auto_called_by": [],
-      "auto_calls": [],
-      "reviewed_called_by": [],
-      "reviewed_calls": []
-    },
-    {
-      "asset_id": "file:infra/cdc-infrastructure/verify-fedora-rpms.sh",
-      "path": "infra/cdc-infrastructure/verify-fedora-rpms.sh",
-      "language_or_format": "Shell",
-      "git_object_kind": "blob",
-      "posix_executable": false,
-      "auto_asset_kind": "first-party-application",
-      "auto_lifecycle_scope": [
-        "cdc-runtime"
-      ],
-      "review_status": "auto-collected",
-      "bytes": 3199,
-      "content_status": "parsed",
-      "line_count": 92,
-      "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
       "reviewed_called_by": [],
@@ -9574,9 +9484,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 106316,
+      "bytes": 105825,
       "content_status": "parsed",
-      "line_count": 2870,
+      "line_count": 2854,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -9618,9 +9528,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 25020,
+      "bytes": 22519,
       "content_status": "parsed",
-      "line_count": 656,
+      "line_count": 600,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -9650,9 +9560,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 8782,
+      "bytes": 1779,
       "content_status": "parsed",
-      "line_count": 248,
+      "line_count": 62,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -12347,7 +12257,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 3466,
+      "bytes": 3427,
       "content_status": "parsed",
       "line_count": 83,
       "public_url_candidates": [],
@@ -12454,10 +12364,7 @@
           {
             "name": "generic-connect",
             "image": {
-              "kind": "variable",
-              "variables": [
-                "GENERIC_CDC_CONNECT_IMAGE"
-              ]
+              "kind": "review-required"
             },
             "has_build": false,
             "build": {
@@ -12902,16 +12809,17 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 8308,
+      "bytes": 9956,
       "content_status": "parsed",
-      "line_count": 244,
+      "line_count": 288,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
       },
       "auto_called_by": [
         "tests/integration/generic_cdc/test_empty_group.py",
-        "tests/integration/generic_cdc/test_initial_status.py"
+        "tests/integration/generic_cdc/test_initial_status.py",
+        "tests/integration/sqlserver/cdc_infrastructure_acceptance.py"
       ],
       "auto_calls": [
         "native/cdc.py"
@@ -13189,9 +13097,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 45679,
+      "bytes": 47429,
       "content_status": "parsed",
-      "line_count": 1015,
+      "line_count": 1050,
       "public_url_candidates": [],
       "auto_called_by": [
         ".github/workflows/generic-cdc-e2e.yml"
@@ -13325,9 +13233,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 19198,
+      "bytes": 19195,
       "content_status": "parsed",
-      "line_count": 451,
+      "line_count": 450,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -13405,9 +13313,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 5685,
+      "bytes": 5565,
       "content_status": "parsed",
-      "line_count": 155,
+      "line_count": 147,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -13537,9 +13445,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 14037,
+      "bytes": 11150,
       "content_status": "parsed",
-      "line_count": 353,
+      "line_count": 282,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -15647,30 +15555,6 @@
       "reviewed_calls": []
     },
     {
-      "asset_id": "file:tests/integration/sqlserver/cdc_fedora_reviewed_lock.py",
-      "path": "tests/integration/sqlserver/cdc_fedora_reviewed_lock.py",
-      "language_or_format": "Python",
-      "git_object_kind": "blob",
-      "posix_executable": false,
-      "auto_asset_kind": "first-party-acceptance",
-      "auto_lifecycle_scope": [
-        "acceptance",
-        "cdc-runtime"
-      ],
-      "review_status": "auto-collected",
-      "bytes": 6916,
-      "content_status": "parsed",
-      "line_count": 190,
-      "public_url_candidates": [],
-      "python": {
-        "main_guard": false
-      },
-      "auto_called_by": [],
-      "auto_calls": [],
-      "reviewed_called_by": [],
-      "reviewed_calls": []
-    },
-    {
       "asset_id": "file:tests/integration/sqlserver/cdc_gate_diagnostics.py",
       "path": "tests/integration/sqlserver/cdc_gate_diagnostics.py",
       "language_or_format": "Python",
@@ -15682,9 +15566,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 5062,
+      "bytes": 3518,
       "content_status": "parsed",
-      "line_count": 170,
+      "line_count": 126,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -15706,9 +15590,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 68893,
+      "bytes": 72313,
       "content_status": "parsed",
-      "line_count": 1989,
+      "line_count": 2091,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -15723,6 +15607,7 @@
         "scripts/cdc_infrastructure_images.py",
         "scripts/cdc_infrastructure_records.py",
         "scripts/cdc_namespace_config.py",
+        "tests/integration/generic_cdc/initial_status.py",
         "tests/integration/sqlserver/cdc_contract_acceptance.py",
         "tests/integration/sqlserver/cdc_infrastructure_evidence.py",
         "tests/integration/sqlserver/cdc_infrastructure_rest_probe.py",
@@ -15782,30 +15667,6 @@
       "reviewed_calls": []
     },
     {
-      "asset_id": "file:tests/integration/sqlserver/cdc_infrastructure_fedora.py",
-      "path": "tests/integration/sqlserver/cdc_infrastructure_fedora.py",
-      "language_or_format": "Python",
-      "git_object_kind": "blob",
-      "posix_executable": false,
-      "auto_asset_kind": "first-party-acceptance",
-      "auto_lifecycle_scope": [
-        "acceptance",
-        "cdc-runtime"
-      ],
-      "review_status": "auto-collected",
-      "bytes": 13296,
-      "content_status": "parsed",
-      "line_count": 372,
-      "public_url_candidates": [],
-      "python": {
-        "main_guard": false
-      },
-      "auto_called_by": [],
-      "auto_calls": [],
-      "reviewed_called_by": [],
-      "reviewed_calls": []
-    },
-    {
       "asset_id": "file:tests/integration/sqlserver/cdc_infrastructure_handoff.py",
       "path": "tests/integration/sqlserver/cdc_infrastructure_handoff.py",
       "language_or_format": "Python",
@@ -15817,9 +15678,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 11575,
+      "bytes": 10456,
       "content_status": "parsed",
-      "line_count": 350,
+      "line_count": 316,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -15845,9 +15706,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 14055,
+      "bytes": 10923,
       "content_status": "parsed",
-      "line_count": 398,
+      "line_count": 314,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -15872,9 +15733,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 5029,
+      "bytes": 3835,
       "content_status": "parsed",
-      "line_count": 97,
+      "line_count": 74,
       "public_url_candidates": [],
       "auto_called_by": [
         ".github/workflows/cdc-infrastructure.yml",
@@ -15951,7 +15812,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 2512,
+      "bytes": 2467,
       "content_status": "parsed",
       "line_count": 63,
       "public_url_candidates": [],
@@ -16026,9 +15887,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 41039,
+      "bytes": 40850,
       "content_status": "parsed",
-      "line_count": 1176,
+      "line_count": 1166,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -16456,9 +16317,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 8592,
+      "bytes": 1634,
       "content_status": "parsed",
-      "line_count": 209,
+      "line_count": 40,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -16506,9 +16367,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 45233,
+      "bytes": 47622,
       "content_status": "parsed",
-      "line_count": 1149,
+      "line_count": 1209,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -16559,9 +16420,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 8760,
+      "bytes": 8520,
       "content_status": "parsed",
-      "line_count": 212,
+      "line_count": 209,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -16585,9 +16446,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 13364,
+      "bytes": 5229,
       "content_status": "parsed",
-      "line_count": 325,
+      "line_count": 131,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -16609,9 +16470,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 19023,
+      "bytes": 14577,
       "content_status": "parsed",
-      "line_count": 474,
+      "line_count": 365,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -16637,9 +16498,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 20345,
+      "bytes": 15590,
       "content_status": "parsed",
-      "line_count": 514,
+      "line_count": 396,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -16897,9 +16758,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 41867,
+      "bytes": 41641,
       "content_status": "parsed",
-      "line_count": 1017,
+      "line_count": 1013,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -17134,9 +16995,9 @@
         "acceptance"
       ],
       "review_status": "auto-collected",
-      "bytes": 26325,
+      "bytes": 25139,
       "content_status": "parsed",
-      "line_count": 593,
+      "line_count": 569,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -17180,9 +17041,9 @@
         "acceptance"
       ],
       "review_status": "auto-collected",
-      "bytes": 40533,
+      "bytes": 39848,
       "content_status": "parsed",
-      "line_count": 950,
+      "line_count": 932,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -18120,9 +17981,9 @@
       "auto_asset_kind": "unknown-review-required",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 42111,
+      "bytes": 41984,
       "content_status": "parsed",
-      "line_count": 1495,
+      "line_count": 1493,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -18200,9 +18061,9 @@
       "auto_asset_kind": "first-party-application",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 34224,
+      "bytes": 34341,
       "content_status": "parsed",
-      "line_count": 891,
+      "line_count": 895,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -20423,6 +20284,11 @@
     {
       "source": "tests/integration/sqlserver/cdc_infrastructure_acceptance.py",
       "target": "scripts/cdc_namespace_config.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/sqlserver/cdc_infrastructure_acceptance.py",
+      "target": "tests/integration/generic_cdc/initial_status.py",
       "mechanism": "python-import"
     },
     {

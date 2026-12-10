@@ -15,13 +15,13 @@
 <!-- doc-purpose:end -->
 
 > **静的収集に基づく初回人手レビュー用ドラフト**
-> 自動分類は確定判断ではありません。 `review_status=needs-review` を含み、人手確認待ちは776件です。
+> 自動分類は確定判断ではありません。 `review_status=needs-review` を含み、人手確認待ちは769件です。
 > 実行時の呼出関係と配備境界はどちらも未確認です。
 > 高権限候補4件と破壊的操作候補1件は人手レビュー対象です。
-> 自動呼出候補なし225件は孤立と判定していません。
+> 自動呼出候補なし220件は孤立と判定していません。
 > 厳格な台帳CIは未有効。人手レビューと厳格CIは後続変更で実施します。
 
-対象ソースコミット: `92d7b01eecff2c916f0b8ea0e387e9a791e2fe60`
+対象ソースコミット: `8ac055a036c7a5a66f6149e909a71e34dd8d979c`
 
 収集条件: クリーンな追跡済みソースのみ（dirty=false）。
 
@@ -44,50 +44,50 @@
 
 | 項目 | 件数 |
 | --- | ---: |
-| 追跡ファイル | 600 |
+| 追跡ファイル | 594 |
 | POSIX実行bit | 5 |
-| Pythonファイル | 283 |
-| Shellファイル | 14 |
+| Pythonファイル | 281 |
+| Shellファイル | 13 |
 | SQLファイル | 28 |
 | ブラウザーJavaScript | 5 |
 | Python起点候補 | 158 |
 | Composeファイル候補 | 36 |
 | 解析できたComposeサービス | 103 |
-| 解析できたワークフロージョブ | 30 |
+| 解析できたワークフロージョブ | 29 |
 | 異なるサービス名 | 62 |
 | 異なる上流イメージ参照 | 25 |
-| 変数指定のイメージを持つ定義 | 21 |
-| 台帳レコード | 776 |
-| 高変更リスク候補 | 241 |
+| 変数指定のイメージを持つ定義 | 19 |
+| 台帳レコード | 769 |
+| 高変更リスク候補 | 236 |
 | 強い権限の確認候補（明示分） | 4 |
 | 破壊性を記載した資産（明示分） | 1 |
-| 初回人手確認待ち | 776 |
+| 初回人手確認待ち | 769 |
 
 検出したサービスは解析できた定義単位の件数です。合成オーバーレイと標準サービスを合算した数は稼働コンテナ数ではありません。
 
-追跡ファイル600件はGitで追跡された物理ファイルの件数です。台帳776件は物理ファイルに加え、外部製品、Composeサービス、自作アプリケーション、比較評価コンポーネント、生成物などを扱う資産レコードの件数です。資産の種類によってはファイル自体の分類にも使うため、追跡ファイル数と用途別件数を足した値ではありません。
+追跡ファイル594件はGitで追跡された物理ファイルの件数です。台帳769件は物理ファイルに加え、外部製品、Composeサービス、自作アプリケーション、比較評価コンポーネント、生成物などを扱う資産レコードの件数です。資産の種類によってはファイル自体の分類にも使うため、追跡ファイル数と用途別件数を足した値ではありません。
 件数の内訳は以下のとおりです。
 
 | IDの区分 | 件数 |
 | --- | ---: |
 | `bundle` | 1 |
 | `compose-service` | 103 |
-| `file` | 600 |
+| `file` | 594 |
 | `product` | 42 |
-| `workflow-job` | 30 |
+| `workflow-job` | 29 |
 
-比較評価66件と隔離PoC400件は区分に重複があり、単純合計できません。
+比較評価66件と隔離PoC398件は区分に重複があり、単純合計できません。
 
 ## 静的収集時の伏字・非掲載（redaction）
 
-計738件は静的収集時に値・URL・パス等を伏せた、または証跡に採らなかった回数です。除外したファイルや台帳対象外資産の件数ではありません。同じ対象で複数の理由を数えることがあります。省いた元の値は掲載しません。
+計713件は静的収集時に値・URL・パス等を伏せた、または証跡に採らなかった回数です。除外したファイルや台帳対象外資産の件数ではありません。同じ対象で複数の理由を数えることがあります。省いた元の値は掲載しません。
 
 | 理由コード | 件数 |
 | --- | ---: |
-| `config-value-omitted` | 23 |
-| `image-value-omitted` | 3 |
+| `config-value-omitted` | 22 |
+| `image-value-omitted` | 5 |
 | `invalid-url` | 1 |
-| `non-allowlisted-host` | 528 |
+| `non-allowlisted-host` | 502 |
 | `non-public-or-credential-url` | 4 |
 | `self-repository-url` | 100 |
 | `sensitive-path-omitted` | 4 |
@@ -105,17 +105,17 @@
 
 | 区分（重複あり） | 件数 |
 | --- | ---: |
-| acceptance | 186 |
-| cdc-runtime | 50 |
-| ci-only | 345 |
+| acceptance | 184 |
+| cdc-runtime | 46 |
+| ci-only | 342 |
 | comparative-evaluation | 66 |
 | demo-only | 30 |
 | development-only | 75 |
 | generated-only | 13 |
 | initial-setup | 12 |
-| isolated-poc | 400 |
+| isolated-poc | 398 |
 | legacy-compatibility | 2 |
-| operations | 187 |
+| operations | 183 |
 | recovery | 4 |
 | standard-runtime | 89 |
 
@@ -154,7 +154,7 @@
 | [cloudflared](https://github.com/cloudflare/cloudflared) | 外部公開の任意トンネル。外部DNS／認証と区別。 | Apache-2.0・[参照](../../docs/setup/CLOUDFLARE.md) | 比較資産としては未分類。 |
 | [Apache DataFusion Comet](https://datafusion.apache.org/comet/) | Spark実行プランとComet演算子を比較。 | Apache-2.0・[参照](../../docs/testing/EVALUATION.md) | 合成Parquet合計5,050とComet演算子を確認した記録。 再評価: 業務SQLとSpark／JVMの版を固定して計画・結果・故障を検証する |
 | [Apache DataFusion](https://datafusion.apache.org/) | DuckDBと業務SQL・Parquetを比較する。 | Apache-2.0・[参照](../../docs/testing/EVALUATION.md) | 合成件数3・平均23.5、別の業務20表照合記録あり。 再評価: 同じ型付きSilverと隔離出力で性能・計算一致を再試験する |
-| [Debezium](https://debezium.io/) | 外部DBの変更取得。専用Connect構成へ固定版を組み込む。 | Apache-2.0・[参照](../../docs/testing/CDC-CI.md) | 比較資産としては未分類。 |
+| [Debezium](https://debezium.io/) | 外部DBの変更取得。公式Quayの完全版タグから起動する。 | Apache-2.0・[参照](../../docs/testing/CDC-CI.md) | 比較資産としては未分類。 |
 | [DuckDB](https://duckdb.org/) | 内蔵の分析SQL。別置きの公式UIは別資産。 | MIT・[参照](../../docs/reference/REFERENCES.md) | 比較資産としては未分類。 |
 | [公式 DuckDB UI](https://duckdb.org/docs/stable/core_extensions/ui) | 公開済みデータへの読み取り専用の公式UI。 | UI資材の同梱ライセンス確認先は隔離PoC文書・[参照](../../docs/testing/DUCKDB-OFFICIAL-UI.md) | 公式UIのSQL・EXPLAIN・Notebook復元、入口境界の合成受入記録。 再評価: 権限と配備先ネットワーク、任意のLAN公開、チャート要件を別に確認する |
 | [Gitleaks](https://gitleaks.io/) | リポジトリ差分の機微情報検査。 | MIT・[参照](../../docs/testing/CI.md) | 比較資産としては未分類。 |
@@ -204,7 +204,7 @@
 - 関連先が要確認: compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#trino-generic-cdc
 - 関連先が要確認: compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#trino-readback
 
-- 呼出候補なし: 225件。孤立とは断定しません。
+- 呼出候補なし: 220件。孤立とは断定しません。
 - 明示の旧互換パス: 2件。未使用だけでは追加しません。
 - 影響・秘密境界・維持の採否が未確認の項目はJSONで追跡します。
 
@@ -398,26 +398,22 @@
 | `examples/rill/project/dashboards/production_kpis.yaml` | configuration | 標準配備とは別に、合成入力と専用入口で連携方式を例示する。 | medium |
 | `examples/rill/project/rill.yaml` | configuration | 標準配備とは別に、合成入力と専用入口で連携方式を例示する。 | medium |
 
-### infra（53件）
+### infra（49件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
-| `infra/cdc-infrastructure/config/examples/cdc-namespace-example.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/config/examples/cdc-namespace-existing.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/config/examples/cdc-operator-example.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/config/examples/generic-cdc-tables-minimal.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/config/examples/generic-cdc-tables-multiple.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/config/schema/cdc-namespace-v1.schema.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/config/schema/cdc-operator-v1.schema.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/config/schema/generic-cdc-tables-v1.schema.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/connect.Dockerfile` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/fedora-reviewed-rpms.json` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/fedora-rpms.lock` | repository-metadata | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/images.lock.json` | repository-metadata | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/kafka.Dockerfile` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/private-sql-check.sh` | first-party-application | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/site.env.example` | configuration | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
-| `infra/cdc-infrastructure/verify-fedora-rpms.sh` | first-party-application | CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/config/examples/cdc-namespace-example.json` | configuration | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/config/examples/cdc-namespace-existing.json` | configuration | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/config/examples/cdc-operator-example.json` | configuration | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/config/examples/generic-cdc-tables-minimal.json` | configuration | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/config/examples/generic-cdc-tables-multiple.json` | configuration | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/config/schema/cdc-namespace-v1.schema.json` | configuration | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/config/schema/cdc-operator-v1.schema.json` | configuration | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/config/schema/generic-cdc-tables-v1.schema.json` | configuration | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/images.lock.json` | repository-metadata | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/kafka.Dockerfile` | configuration | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/private-sql-check.sh` | first-party-application | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
+| `infra/cdc-infrastructure/site.env.example` | configuration | CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。 | high |
 | `infra/cdc-ui/image.lock.json` | repository-metadata | コンテナ、接続設定、依存ロックを組み合わせる。 | high |
 | `infra/cdc-ui/ingress-operator.conf` | configuration | コンテナ、接続設定、依存ロックを組み合わせる。 | high |
 | `infra/cdc-ui/ingress-read-only.conf` | configuration | コンテナ、接続設定、依存ロックを組み合わせる。 | high |
@@ -638,7 +634,7 @@
 | `setup/preflight.py` | first-party-operations | セットアップ前に接続や構成条件を確認する。配備の代替ではない。 | high |
 | `setup/sqlserver/requirements.txt` | configuration | 初期化・容量／権限の事前検査・配置計画を運用環境から分ける。 | high |
 
-### tests（228件）
+### tests（226件）
 
 | パス | 分類候補 | 責務候補 | リスク |
 | --- | --- | --- | --- |
@@ -778,12 +774,10 @@
 | `tests/integration/sqlserver/SqlTlsHostnameProbe.java` | test-fixture | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/sqlserver/acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/sqlserver/cdc_contract_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
-| `tests/integration/sqlserver/cdc_fedora_reviewed_lock.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/sqlserver/cdc_gate_diagnostics.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | medium |
 | `tests/integration/sqlserver/cdc_infrastructure_acceptance.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | high |
 | `tests/integration/sqlserver/cdc_infrastructure_age.sh` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | high |
 | `tests/integration/sqlserver/cdc_infrastructure_evidence.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | high |
-| `tests/integration/sqlserver/cdc_infrastructure_fedora.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | high |
 | `tests/integration/sqlserver/cdc_infrastructure_handoff.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | high |
 | `tests/integration/sqlserver/cdc_infrastructure_image_gate.py` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | high |
 | `tests/integration/sqlserver/cdc_infrastructure_images.sh` | first-party-acceptance | テスト、固定fixture、構成受入または専用CIの合成環境を支える。 | high |

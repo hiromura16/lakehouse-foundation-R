@@ -1,29 +1,29 @@
 {
   "schema_version": 1,
-  "source_commit": "92d7b01eecff2c916f0b8ea0e387e9a791e2fe60",
+  "source_commit": "8ac055a036c7a5a66f6149e909a71e34dd8d979c",
   "dirty": false,
   "review_status": "needs-review",
   "summary": {
     "evidence": {
-      "tracked_files": 600,
+      "tracked_files": 594,
       "posix_executable_files": 5,
-      "python_files": 283,
-      "shell_files": 14,
+      "python_files": 281,
+      "shell_files": 13,
       "sql_files": 28,
       "browser_javascript_files": 5,
       "detected_python_entrypoints": 158,
       "compose_files": 36,
       "compose_services": 103,
       "compose_build_services": 32,
-      "workflow_jobs": 30,
-      "needs_human_review": 466,
-      "published_file_records": 600
+      "workflow_jobs": 29,
+      "needs_human_review": 460,
+      "published_file_records": 594
     },
-    "records": 776,
+    "records": 769,
     "deployment_candidates": {
       "unique_service_names": 62,
       "unique_external_image_references": 25,
-      "variable_image_service_definitions": 21,
+      "variable_image_service_definitions": 19,
       "service_definitions_by_profile": {
         "(宣言なし)": 82,
         "accelerator": 1,
@@ -55,7 +55,7 @@
         "docker-entrypoint": 2,
         "html-script": 2,
         "javascript-import": 1,
-        "python-import": 283,
+        "python-import": 284,
         "python-subprocess": 2,
         "shell-command": 30,
         "workflow-run": 104,
@@ -64,30 +64,30 @@
     },
     "by_kind": {
       "browser-runtime": 3,
-      "ci-pipeline": 50,
-      "configuration": 252,
+      "ci-pipeline": 49,
+      "configuration": 250,
       "documentation": 49,
       "external-oss-component": 39,
-      "first-party-acceptance": 186,
-      "first-party-application": 87,
+      "first-party-acceptance": 184,
+      "first-party-application": 86,
       "first-party-data-processing": 21,
       "first-party-operations": 15,
       "first-party-orchestrator": 19,
       "generated-artifact": 13,
-      "repository-metadata": 21,
+      "repository-metadata": 20,
       "test-fixture": 15,
       "unknown-review-required": 4,
       "vendored-third-party": 2
     },
     "by_record_type": {
-      "application": 90,
+      "application": 89,
       "compose": 36,
       "compose-service": 103,
-      "configuration": 89,
-      "container-build": 17,
+      "configuration": 88,
+      "container-build": 16,
       "contract": 7,
       "data-processing": 21,
-      "dependency-lock": 21,
+      "dependency-lock": 20,
       "documentation": 51,
       "fixture": 15,
       "generated-artifact": 13,
@@ -95,42 +95,42 @@
       "operation": 11,
       "orchestration-wrapper": 19,
       "other": 1,
-      "test": 186,
+      "test": 184,
       "upstream-product": 42,
       "workflow": 20,
-      "workflow-job": 30
+      "workflow-job": 29
     },
     "by_origin": {
-      "first-party": 654,
+      "first-party": 647,
       "generated": 13,
       "unknown-review-required": 65,
       "upstream": 42,
       "vendored": 2
     },
     "by_scope": {
-      "acceptance": 186,
-      "cdc-runtime": 50,
-      "ci-only": 345,
+      "acceptance": 184,
+      "cdc-runtime": 46,
+      "ci-only": 342,
       "comparative-evaluation": 66,
       "demo-only": 30,
       "development-only": 75,
       "generated-only": 13,
       "initial-setup": 12,
-      "isolated-poc": 400,
+      "isolated-poc": 398,
       "legacy-compatibility": 2,
-      "operations": 187,
+      "operations": 183,
       "recovery": 4,
       "standard-runtime": 89
     },
-    "high_change_risk": 241,
+    "high_change_risk": 236,
     "high_privilege_candidates": 4,
     "known_destructive_capable": 1,
-    "human_review_pending": 776,
+    "human_review_pending": 769,
     "evidence_redactions": {
-      "config-value-omitted": 23,
-      "image-value-omitted": 3,
+      "config-value-omitted": 22,
+      "image-value-omitted": 5,
       "invalid-url": 1,
-      "non-allowlisted-host": 528,
+      "non-allowlisted-host": 502,
       "non-public-or-credential-url": 4,
       "self-repository-url": 100,
       "sensitive-path-omitted": 4,
@@ -264,10 +264,8 @@
       "file:examples/marimo/browser_smoke.py",
       "file:examples/marimo/notebook/daily_production.sql",
       "file:examples/rill/browser_smoke.py",
-      "file:infra/cdc-infrastructure/connect.Dockerfile",
       "file:infra/cdc-infrastructure/kafka.Dockerfile",
       "file:infra/cdc-infrastructure/private-sql-check.sh",
-      "file:infra/cdc-infrastructure/verify-fedora-rpms.sh",
       "file:infra/cdc_control/001_schema.sql",
       "file:infra/duckdb-ui/start-ingress.sh",
       "file:infra/postgresql/gosu-rebuild.Dockerfile",
@@ -317,9 +315,7 @@
       "file:tests/integration/postgresql/check_apply.py",
       "file:tests/integration/postgresql/check_source.py",
       "file:tests/integration/postgresql/source.sql",
-      "file:tests/integration/sqlserver/cdc_fedora_reviewed_lock.py",
       "file:tests/integration/sqlserver/cdc_gate_diagnostics.py",
-      "file:tests/integration/sqlserver/cdc_infrastructure_fedora.py",
       "file:tests/test_ai_gold_client.py",
       "file:tests/test_backup_native_restore.py",
       "file:tests/test_cdc_gate_diagnostics.py",
@@ -360,9 +356,8 @@
       "workflow-job:.github/workflows/evaluation.yml#business-sql",
       "workflow-job:.github/workflows/evaluation.yml#engines",
       "workflow-job:.github/workflows/evaluation.yml#factory-timeseries",
-      "workflow-job:.github/workflows/generic-cdc-e2e.yml#gate-results",
+      "workflow-job:.github/workflows/generic-cdc-e2e.yml#generic-cdc-e2e",
       "workflow-job:.github/workflows/generic-cdc-e2e.yml#source-quality",
-      "workflow-job:.github/workflows/generic-cdc-e2e.yml#synthetic",
       "workflow-job:.github/workflows/iceberg-interoperability.yml#append",
       "workflow-job:.github/workflows/iceberg-interoperability.yml#upsert",
       "workflow-job:.github/workflows/influx-local.yml#local-influx",
@@ -519,10 +514,6 @@
       },
       "component_associations": [
         {
-          "asset_id": "file:infra/cdc-infrastructure/connect.Dockerfile",
-          "basis": "tracked-entrypoint-build-or-overlay-reference"
-        },
-        {
           "asset_id": "product:debezium",
           "basis": "tracked-entrypoint-build-or-overlay-reference"
         }
@@ -658,10 +649,7 @@
       ],
       "observed": {
         "image": {
-          "kind": "variable",
-          "variables": [
-            "CDC_INFRA_CONNECT_IMAGE"
-          ]
+          "kind": "review-required"
         },
         "build": true,
         "has_build": false,
@@ -683,12 +671,8 @@
       },
       "component_associations": [
         {
-          "asset_id": "file:infra/cdc-infrastructure/connect.Dockerfile",
-          "basis": "tracked-entrypoint-build-or-overlay-reference"
-        },
-        {
           "asset_id": "product:debezium",
-          "basis": "structured-image-or-build"
+          "basis": "tracked-entrypoint-build-or-overlay-reference"
         }
       ],
       "association_status": "linked-static"
@@ -6369,10 +6353,7 @@
       ],
       "observed": {
         "image": {
-          "kind": "variable",
-          "variables": [
-            "GENERIC_CDC_CONNECT_IMAGE"
-          ]
+          "kind": "review-required"
         },
         "build": true,
         "has_build": false,
@@ -16913,7 +16894,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -16960,7 +16941,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -17007,7 +16988,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -17054,7 +17035,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -17101,7 +17082,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -17148,7 +17129,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -17195,7 +17176,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -17242,7 +17223,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -17276,147 +17257,6 @@
       "source_ref": "tracked:infra/cdc-infrastructure/config/schema/generic-cdc-tables-v1.schema.json"
     },
     {
-      "asset_id": "file:infra/cdc-infrastructure/connect.Dockerfile",
-      "path": "infra/cdc-infrastructure/connect.Dockerfile",
-      "display_name": "connect.Dockerfile",
-      "asset_kind": "configuration",
-      "record_type": "container-build",
-      "origin": "first-party",
-      "language_or_format": "Dockerfile",
-      "license": "一次資料で要確認",
-      "lifecycle_scope": [
-        "cdc-runtime",
-        "operations"
-      ],
-      "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
-      "non_responsibilities": [
-        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
-      ],
-      "runtime_location": "設定・イメージビルド環境",
-      "side_effects": null,
-      "secret_access": "needs-review",
-      "network_access": "needs-review",
-      "fail_closed": null,
-      "owner_role": "CDC運用担当（候補）",
-      "change_risk": "high",
-      "last_reviewed_commit": null,
-      "review_status": "needs-review",
-      "entrypoints": [],
-      "auto_called_by": [],
-      "reviewed_called_by": [],
-      "auto_calls": [],
-      "reviewed_calls": [],
-      "inputs": [],
-      "outputs": [],
-      "destructive_operations": [],
-      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
-      "tests_evidence": [
-        "docs/testing/CDC-CI.md"
-      ],
-      "replacement_candidate": [],
-      "dependencies": [],
-      "known_limitations": [
-        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
-        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
-      ],
-      "source_ref": "tracked:infra/cdc-infrastructure/connect.Dockerfile"
-    },
-    {
-      "asset_id": "file:infra/cdc-infrastructure/fedora-reviewed-rpms.json",
-      "path": "infra/cdc-infrastructure/fedora-reviewed-rpms.json",
-      "display_name": "fedora-reviewed-rpms.json",
-      "asset_kind": "configuration",
-      "record_type": "configuration",
-      "origin": "first-party",
-      "language_or_format": "JSON",
-      "license": "一次資料で要確認",
-      "lifecycle_scope": [
-        "cdc-runtime",
-        "operations"
-      ],
-      "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
-      "non_responsibilities": [
-        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
-      ],
-      "runtime_location": "設定・イメージビルド環境",
-      "side_effects": "none",
-      "secret_access": "needs-review",
-      "network_access": "needs-review",
-      "fail_closed": null,
-      "owner_role": "CDC運用担当（候補）",
-      "change_risk": "high",
-      "last_reviewed_commit": null,
-      "review_status": "needs-review",
-      "entrypoints": [],
-      "auto_called_by": [],
-      "reviewed_called_by": [],
-      "auto_calls": [],
-      "reviewed_calls": [],
-      "inputs": [],
-      "outputs": [],
-      "destructive_operations": [],
-      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
-      "tests_evidence": [
-        "docs/testing/CDC-CI.md"
-      ],
-      "replacement_candidate": [],
-      "dependencies": [],
-      "known_limitations": [
-        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
-        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
-      ],
-      "source_ref": "tracked:infra/cdc-infrastructure/fedora-reviewed-rpms.json"
-    },
-    {
-      "asset_id": "file:infra/cdc-infrastructure/fedora-rpms.lock",
-      "path": "infra/cdc-infrastructure/fedora-rpms.lock",
-      "display_name": "fedora-rpms.lock",
-      "asset_kind": "repository-metadata",
-      "record_type": "dependency-lock",
-      "origin": "first-party",
-      "language_or_format": "Other",
-      "license": "一次資料で要確認",
-      "lifecycle_scope": [
-        "cdc-runtime",
-        "operations"
-      ],
-      "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
-      "non_responsibilities": [
-        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
-      ],
-      "runtime_location": "設定・イメージビルド環境",
-      "side_effects": "none",
-      "secret_access": "needs-review",
-      "network_access": "needs-review",
-      "fail_closed": null,
-      "owner_role": "CDC運用担当（候補）",
-      "change_risk": "high",
-      "last_reviewed_commit": null,
-      "review_status": "needs-review",
-      "entrypoints": [],
-      "auto_called_by": [],
-      "reviewed_called_by": [],
-      "auto_calls": [],
-      "reviewed_calls": [],
-      "inputs": [],
-      "outputs": [],
-      "destructive_operations": [],
-      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
-      "tests_evidence": [
-        "docs/testing/CDC-CI.md"
-      ],
-      "replacement_candidate": [],
-      "dependencies": [],
-      "known_limitations": [
-        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
-        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
-      ],
-      "source_ref": "tracked:infra/cdc-infrastructure/fedora-rpms.lock"
-    },
-    {
       "asset_id": "file:infra/cdc-infrastructure/images.lock.json",
       "path": "infra/cdc-infrastructure/images.lock.json",
       "display_name": "images.lock.json",
@@ -17430,7 +17270,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -17477,7 +17317,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -17524,7 +17364,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -17572,7 +17412,7 @@
         "operations"
       ],
       "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
+      "primary_responsibility": "CDCのKafkaイメージ、公式Debeziumの起動、設定契約または配置を支える資産。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -17605,53 +17445,6 @@
         "機微なパス情報のため、本文・設定値を引用しない。"
       ],
       "source_ref": "tracked:infra/cdc-infrastructure/site.env.example"
-    },
-    {
-      "asset_id": "file:infra/cdc-infrastructure/verify-fedora-rpms.sh",
-      "path": "infra/cdc-infrastructure/verify-fedora-rpms.sh",
-      "display_name": "verify-fedora-rpms.sh",
-      "asset_kind": "first-party-application",
-      "record_type": "application",
-      "origin": "first-party",
-      "language_or_format": "Shell",
-      "license": "一次資料で要確認",
-      "lifecycle_scope": [
-        "cdc-runtime",
-        "operations"
-      ],
-      "status": "needs-review",
-      "primary_responsibility": "CDCの専用Kafka／Connectイメージ、供給網検証、設定契約または配置を支える資産。",
-      "non_responsibilities": [
-        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
-      ],
-      "runtime_location": "設定・イメージビルド環境",
-      "side_effects": null,
-      "secret_access": "needs-review",
-      "network_access": "needs-review",
-      "fail_closed": null,
-      "owner_role": "CDC運用担当（候補）",
-      "change_risk": "high",
-      "last_reviewed_commit": null,
-      "review_status": "needs-review",
-      "entrypoints": [],
-      "auto_called_by": [],
-      "reviewed_called_by": [],
-      "auto_calls": [],
-      "reviewed_calls": [],
-      "inputs": [],
-      "outputs": [],
-      "destructive_operations": [],
-      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
-      "tests_evidence": [
-        "docs/testing/CDC-CI.md"
-      ],
-      "replacement_candidate": [],
-      "dependencies": [],
-      "known_limitations": [
-        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
-        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
-      ],
-      "source_ref": "tracked:infra/cdc-infrastructure/verify-fedora-rpms.sh"
     },
     {
       "asset_id": "file:infra/cdc-ui/image.lock.json",
@@ -31126,6 +30919,10 @@
         {
           "asset_id": "file:tests/integration/generic_cdc/test_initial_status.py",
           "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/sqlserver/cdc_infrastructure_acceptance.py",
+          "mechanism": "python-import"
         }
       ],
       "reviewed_called_by": [],
@@ -35971,54 +35768,6 @@
       "source_ref": "tracked:tests/integration/sqlserver/cdc_contract_acceptance.py"
     },
     {
-      "asset_id": "file:tests/integration/sqlserver/cdc_fedora_reviewed_lock.py",
-      "path": "tests/integration/sqlserver/cdc_fedora_reviewed_lock.py",
-      "display_name": "cdc_fedora_reviewed_lock.py",
-      "asset_kind": "first-party-acceptance",
-      "record_type": "test",
-      "origin": "first-party",
-      "language_or_format": "Python",
-      "license": "一次資料で要確認",
-      "lifecycle_scope": [
-        "ci-only",
-        "isolated-poc",
-        "acceptance"
-      ],
-      "status": "experimental",
-      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
-      "non_responsibilities": [
-        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
-      ],
-      "runtime_location": "CIまたは使い捨て検証環境",
-      "side_effects": null,
-      "secret_access": "needs-review",
-      "network_access": "needs-review",
-      "fail_closed": null,
-      "owner_role": "テスト担当（候補）",
-      "change_risk": "medium",
-      "last_reviewed_commit": null,
-      "review_status": "needs-review",
-      "entrypoints": [],
-      "auto_called_by": [],
-      "reviewed_called_by": [],
-      "auto_calls": [],
-      "reviewed_calls": [],
-      "inputs": [],
-      "outputs": [],
-      "destructive_operations": [],
-      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
-      "tests_evidence": [
-        "docs/testing/CI.md"
-      ],
-      "replacement_candidate": [],
-      "dependencies": [],
-      "known_limitations": [
-        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
-        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
-      ],
-      "source_ref": "tracked:tests/integration/sqlserver/cdc_fedora_reviewed_lock.py"
-    },
-    {
       "asset_id": "file:tests/integration/sqlserver/cdc_gate_diagnostics.py",
       "path": "tests/integration/sqlserver/cdc_gate_diagnostics.py",
       "display_name": "cdc_gate_diagnostics.py",
@@ -36127,6 +35876,10 @@
         },
         {
           "asset_id": "file:scripts/cdc_namespace_config.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/initial_status.py",
           "mechanism": "python-import"
         },
         {
@@ -36271,54 +36024,6 @@
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
       "source_ref": "tracked:tests/integration/sqlserver/cdc_infrastructure_evidence.py"
-    },
-    {
-      "asset_id": "file:tests/integration/sqlserver/cdc_infrastructure_fedora.py",
-      "path": "tests/integration/sqlserver/cdc_infrastructure_fedora.py",
-      "display_name": "cdc_infrastructure_fedora.py",
-      "asset_kind": "first-party-acceptance",
-      "record_type": "test",
-      "origin": "first-party",
-      "language_or_format": "Python",
-      "license": "一次資料で要確認",
-      "lifecycle_scope": [
-        "ci-only",
-        "isolated-poc",
-        "acceptance"
-      ],
-      "status": "experimental",
-      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
-      "non_responsibilities": [
-        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
-      ],
-      "runtime_location": "CIまたは使い捨て検証環境",
-      "side_effects": null,
-      "secret_access": "needs-review",
-      "network_access": "needs-review",
-      "fail_closed": null,
-      "owner_role": "テスト担当（候補）",
-      "change_risk": "high",
-      "last_reviewed_commit": null,
-      "review_status": "needs-review",
-      "entrypoints": [],
-      "auto_called_by": [],
-      "reviewed_called_by": [],
-      "auto_calls": [],
-      "reviewed_calls": [],
-      "inputs": [],
-      "outputs": [],
-      "destructive_operations": [],
-      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
-      "tests_evidence": [
-        "docs/testing/CI.md"
-      ],
-      "replacement_candidate": [],
-      "dependencies": [],
-      "known_limitations": [
-        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
-        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
-      ],
-      "source_ref": "tracked:tests/integration/sqlserver/cdc_infrastructure_fedora.py"
     },
     {
       "asset_id": "file:tests/integration/sqlserver/cdc_infrastructure_handoff.py",
@@ -42198,7 +41903,7 @@
         "cdc-runtime"
       ],
       "status": "needs-review",
-      "primary_responsibility": "外部DBの変更取得。専用Connect構成へ固定版を組み込む。",
+      "primary_responsibility": "外部DBの変更取得。公式Quayの完全版タグから起動する。",
       "non_responsibilities": [
         "この台帳から配備承認・本番稼働・削除可否を判定しない。"
       ],
@@ -42232,41 +41937,10 @@
       "status_note": "用途と参照版を記録・運用採用の人手確認待ち",
       "upstream_project": "Debezium",
       "official_source": "https://debezium.io/",
-      "version_evidence": [
-        {
-          "asset_id": "compose-service:compose.cdc.infrastructure.yaml#cdc-infrastructure-connect",
-          "compose": "compose.cdc.infrastructure.yaml",
-          "service": "cdc-infrastructure-connect",
-          "image": {
-            "kind": "variable",
-            "variables": [
-              "CDC_INFRA_CONNECT_IMAGE"
-            ]
-          },
-          "build": true,
-          "has_build": false,
-          "profiles": [
-            "cdc-infrastructure"
-          ],
-          "command_present": false,
-          "entrypoint_present": false,
-          "healthcheck_present": false,
-          "ports_present": false,
-          "volumes_present": true,
-          "ports": {
-            "form": "not-set"
-          },
-          "volumes": {
-            "form": "list",
-            "count": 4
-          }
-        }
-      ],
-      "pinned_version_note": "専用コンテナビルドのConnectベース 3.6.4.Final。",
+      "version_evidence": [],
+      "pinned_version_note": "公式Quayのquay.io/debezium/connect:3.6.4.Final。",
       "dependency_source_refs": [
-        "compose-service:compose.cdc.infrastructure.yaml#cdc-infrastructure-connect",
-        "file:compose.cdc.infrastructure.yaml",
-        "file:infra/cdc-infrastructure/connect.Dockerfile"
+        "file:compose.cdc.infrastructure.yaml"
       ],
       "image_pinning": "Compose証跡にある参照・digestを列挙。採用版と配布条件はDockerfile・ロックと参照先を確認。",
       "configuration_boundary": "Compose・Dockerfile・ロック・配備設定は区別する。環境変数の値は転載しない。",
@@ -46357,7 +46031,7 @@
           "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
         ],
-        "run_steps": 6
+        "run_steps": 7
       }
     },
     {
@@ -46837,9 +46511,9 @@
       }
     },
     {
-      "asset_id": "workflow-job:.github/workflows/generic-cdc-e2e.yml#gate-results",
+      "asset_id": "workflow-job:.github/workflows/generic-cdc-e2e.yml#generic-cdc-e2e",
       "path": ".github/workflows/generic-cdc-e2e.yml",
-      "display_name": "gate-results",
+      "display_name": "generic-cdc-e2e",
       "asset_kind": "ci-pipeline",
       "record_type": "workflow-job",
       "origin": "first-party",
@@ -46883,8 +46557,11 @@
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
       "observed": {
-        "uses": [],
-        "run_steps": 1
+        "uses": [
+          "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
+        ],
+        "run_steps": 6
       }
     },
     {
@@ -46936,60 +46613,6 @@
       "observed": {
         "uses": [],
         "run_steps": 0
-      }
-    },
-    {
-      "asset_id": "workflow-job:.github/workflows/generic-cdc-e2e.yml#synthetic",
-      "path": ".github/workflows/generic-cdc-e2e.yml",
-      "display_name": "synthetic",
-      "asset_kind": "ci-pipeline",
-      "record_type": "workflow-job",
-      "origin": "first-party",
-      "language_or_format": "github-actions",
-      "license": "一次資料で要確認",
-      "lifecycle_scope": [
-        "ci-only"
-      ],
-      "status": "needs-review",
-      "primary_responsibility": "このワークフローのジョブ。条件・権限・実行実績は別に確認する。",
-      "non_responsibilities": [
-        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
-      ],
-      "runtime_location": "GitHub Actions",
-      "side_effects": null,
-      "secret_access": "needs-review",
-      "network_access": "needs-review",
-      "fail_closed": null,
-      "owner_role": "CI運用担当（候補）",
-      "change_risk": "medium",
-      "last_reviewed_commit": null,
-      "review_status": "needs-review",
-      "entrypoints": [],
-      "auto_called_by": [],
-      "reviewed_called_by": [],
-      "auto_calls": [],
-      "reviewed_calls": [],
-      "inputs": [],
-      "outputs": [],
-      "destructive_operations": [],
-      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
-      "tests_evidence": [
-        ".github/workflows/generic-cdc-e2e.yml"
-      ],
-      "replacement_candidate": [],
-      "dependencies": [
-        "file:.github/workflows/generic-cdc-e2e.yml"
-      ],
-      "known_limitations": [
-        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
-        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
-      ],
-      "observed": {
-        "uses": [
-          "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
-        ],
-        "run_steps": 5
       }
     },
     {
