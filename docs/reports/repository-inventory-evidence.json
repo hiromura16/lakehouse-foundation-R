@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "source_commit": "31f17f906cb52785de6840e98451f30cdd2392d7",
+  "source_commit": "781819f03106413f0bd2c6cf2d9cf4d82f459686",
   "dirty": false,
   "repository": {
-    "head": "31f17f906cb52785de6840e98451f30cdd2392d7",
+    "head": "781819f03106413f0bd2c6cf2d9cf4d82f459686",
     "dirty": false
   },
   "collection_policy": {
@@ -21,7 +21,7 @@
     "config-value-omitted": 23,
     "image-value-omitted": 3,
     "invalid-url": 1,
-    "non-allowlisted-host": 523,
+    "non-allowlisted-host": 525,
     "non-public-or-credential-url": 4,
     "self-repository-url": 100,
     "sensitive-path-omitted": 4,
@@ -433,9 +433,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 14251,
+      "bytes": 14441,
       "content_status": "parsed",
-      "line_count": 278,
+      "line_count": 279,
       "public_url_candidates": [
         "https://github.com/aquasecurity"
       ],
@@ -3555,9 +3555,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 20002,
+      "bytes": 20174,
       "content_status": "parsed",
-      "line_count": 257,
+      "line_count": 259,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -3804,7 +3804,7 @@
         "initial-setup"
       ],
       "review_status": "auto-collected",
-      "bytes": 5114,
+      "bytes": 5108,
       "content_status": "parsed",
       "line_count": 78,
       "public_url_candidates": [],
@@ -9574,7 +9574,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 106313,
+      "bytes": 106316,
       "content_status": "parsed",
       "line_count": 2870,
       "public_url_candidates": [],
@@ -12902,9 +12902,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 5799,
+      "bytes": 8308,
       "content_status": "parsed",
-      "line_count": 171,
+      "line_count": 244,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -13189,9 +13189,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 44722,
+      "bytes": 45679,
       "content_status": "parsed",
-      "line_count": 999,
+      "line_count": 1015,
       "public_url_candidates": [],
       "auto_called_by": [
         ".github/workflows/generic-cdc-e2e.yml"
@@ -13405,9 +13405,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 3808,
+      "bytes": 5685,
       "content_status": "parsed",
-      "line_count": 103,
+      "line_count": 155,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -13537,9 +13537,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 13576,
+      "bytes": 14037,
       "content_status": "parsed",
-      "line_count": 339,
+      "line_count": 353,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -15766,7 +15766,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 14397,
+      "bytes": 14391,
       "content_status": "parsed",
       "line_count": 423,
       "public_url_candidates": [],
@@ -16026,9 +16026,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 40853,
+      "bytes": 41039,
       "content_status": "parsed",
-      "line_count": 1173,
+      "line_count": 1176,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -16897,9 +16897,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 40957,
+      "bytes": 41867,
       "content_status": "parsed",
-      "line_count": 997,
+      "line_count": 1017,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
