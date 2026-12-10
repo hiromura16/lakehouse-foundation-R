@@ -34,6 +34,8 @@ class SecretGateTest(unittest.TestCase):
         ):
             gate.completeness(smoke=True)
         gate.connect_logs_seen("before_final_down", "running")
+        gate.connect_logs_seen("before_connect_restart", "running")
+        gate.connect_logs_seen("after_connect_restart", "running")
         gate.completeness(smoke=True)
         with self.assertRaisesRegex(
             SyntheticSecretFound, "^SYNTHETIC_LOG_CHECKPOINT_MISSING$"

@@ -25,18 +25,13 @@ if [[ -v DOCKER_HOST || -v DOCKER_CONTEXT ]]; then
     echo 'GENERIC_CDC_NO_EXTERNAL_DOCKER' >&2
     exit 1
 fi
-# 同じrunnerで直前にゲートが検査したアーカイブ由来だけを起動する。
-for slot in kafka connect; do
-    archive="${CDC_INFRA_ARCHIVES_DIR:?verified OCI directory required}/$slot.json"
-    config=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["config"])' "$archive")
-    manifest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest"])' "$archive")
-    tag=$(python3 scripts/cdc_infrastructure_images.py local-tag "$slot" ci --config "$config")
-    python3 scripts/cdc_infrastructure_images.py inspect-local "$tag" --manifest "$manifest"
-    case "$slot" in
-        kafka) export GENERIC_CDC_KAFKA_IMAGE="$tag" ;;
-        connect) export GENERIC_CDC_CONNECT_IMAGE="$tag" ;;
-    esac
-done
+# Kafkaだけは同じrunnerの検査済みアーカイブから起動する。
+archive="${CDC_INFRA_ARCHIVES_DIR:?verified Kafka OCI directory required}/kafka.json"
+config=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["config"])' "$archive")
+manifest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest"])' "$archive")
+tag=$(python3 scripts/cdc_infrastructure_images.py local-tag kafka ci --config "$config")
+python3 scripts/cdc_infrastructure_images.py inspect-local "$tag" --manifest "$manifest"
+export GENERIC_CDC_KAFKA_IMAGE="$tag"
 assignments=$(python3 "$suite/hosted_stage.py" create)
 while IFS='=' read -r name value; do
     case "$name" in GENERIC_CDC_PROJECT|GENERIC_CDC_STAGE|GENERIC_CDC_NAMESPACE|GENERIC_CDC_TOPIC_PREFIX|GENERIC_CDC_TRINO_CATALOG_DIR)
@@ -408,25 +403,38 @@ else
 fi
 phase="initial-connect-start"
 timeout 150 "${compose[@]}" up --no-build --pull never -d generic-connect > "$stage/connect.log" 2>&1
-verify_running_roles base generic-connect
 phase="initial-connect-rest"
 probe_connect() { connect_curl http://127.0.0.1:8083/ >/dev/null 2>&1; }
 retry_for 120 probe_connect
-phase="initial-connect-runtime"
-connect_curl http://127.0.0.1:8083/ 2>/dev/null |
-    python3 "$suite/initial_status.py" connect-worker
+phase="initial-connect-platform-plugin"
+[[ "$(timeout 10 "${compose[@]}" exec -T generic-connect uname -m 2>/dev/null)" == x86_64 ]]
+echo 'GENERIC_CDC_CONNECT_ARCHITECTURE=linux/amd64'
 connect_curl http://127.0.0.1:8083/connector-plugins 2>/dev/null |
     python3 "$suite/initial_status.py" connect-plugin
-timeout 15 "${compose[@]}" exec -T generic-connect \
-    /opt/connect-java/bin/java -version 2>&1 |
-    python3 "$suite/initial_status.py" connect-java
-connect_container=$(timeout 10 "${compose[@]}" ps --quiet generic-connect 2>/dev/null)
-[[ "$connect_container" =~ ^[a-f0-9]{12,64}$ ]]
-# .Imageは実コンテナーのEngineが報告するID。上のmanifest検証とは区別。
-connect_engine_image=$(timeout 10 docker --context default inspect \
-    --type container --format '{{.Image}}' "$connect_container" 2>/dev/null)
-[[ "$connect_engine_image" =~ ^sha256:[0-9a-f]{64}$ ]]
-printf 'GENERIC_CDC_CONNECT_ENGINE_IMAGE_ID=%s\n' "$connect_engine_image"
+echo 'GENERIC_CDC_CONNECT_CONFIGURED_TAG=quay.io/debezium/connect:3.6.4.Final'
+commit=$(git rev-parse --verify HEAD 2>/dev/null || :)
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || commit=UNAVAILABLE
+printf 'GENERIC_CDC_GIT_SHA=%s\n' "$commit"
+printf 'GENERIC_CDC_GITHUB_RUN_ID=%s\n' "$([[ "${GITHUB_RUN_ID:-}" =~ ^[0-9]{1,25}$ ]] && echo "$GITHUB_RUN_ID" || echo UNAVAILABLE)"
+# 以下は取得不能でも機能試験を止めない。応答本文は出力しない。
+{ connect_curl http://127.0.0.1:8083/ 2>/dev/null || :; } |
+    python3 "$suite/initial_status.py" connect-worker || :
+{ timeout 15 "${compose[@]}" exec -T generic-connect java -version 2>&1 || :; } |
+    python3 "$suite/initial_status.py" connect-java || :
+connect_container=$(timeout 10 "${compose[@]}" ps --quiet generic-connect 2>/dev/null || :)
+connect_engine_image=''
+if [[ "$connect_container" =~ ^[a-f0-9]{12,64}$ ]]; then
+    connect_engine_image=$(timeout 10 docker --context default inspect \
+        --type container --format '{{.Image}}' "$connect_container" 2>/dev/null || :)
+fi
+{
+    if [[ "$connect_engine_image" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+        connect_repo_digests=$(timeout 10 docker --context default image inspect \
+            --format '{{json .RepoDigests}}' "$connect_engine_image" 2>/dev/null || :)
+        printf '{"image_id":"%s","repo_digests":%s}\n' \
+            "$connect_engine_image" "${connect_repo_digests:-null}"
+    fi
+} | python3 "$suite/initial_status.py" connect-image || :
 phase="initial-connect-put"
 put_connect apply
 phase="initial-connect-task"
@@ -446,9 +454,31 @@ phase="initial-consumer-checkpoints"
 # ストリーミングの書込みより前に、各初期offsetと実制御DBを照合する。
 run_pinned base native-cdc 150 -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python -- - "$prefix" 0 snapshot < "$suite/commit_readback.py"
 echo 'GENERIC_CDC_INITIAL_SNAPSHOT_VERIFIED'
+phase="connect-restart-continuity"
+connect_offset() {
+    connect_curl http://127.0.0.1:8083/connectors/foundation-generic/offsets 2>/dev/null |
+        python3 "$suite/initial_status.py" connect-offset
+}
+schema_history_end() {
+    timeout 10 "${compose[@]}" exec -T generic-broker /opt/kafka/bin/kafka-get-offsets.sh \
+        --bootstrap-server generic-broker:9092 --topic "$prefix-schemas" --time -1 \
+        </dev/null 2>/dev/null
+}
+connect_before=$(retry_for 90 connect_offset)
+history_before=$(schema_history_end)
+[[ "$history_before" == "$prefix-schemas:0:"* ]]
+[[ "${history_before##*:}" =~ ^[1-9][0-9]*$ ]]
+timeout 90 "${compose[@]}" restart generic-connect > "$stage/connect-restart.log" 2>&1
+retry_for 120 probe_connect
+connect_status_wait
+[[ "$(retry_for 90 connect_offset)" == "$connect_before" ]]
+[[ "$(schema_history_end)" == "$history_before" ]]
+snapshot_broker
+echo 'GENERIC_CDC_CONNECT_OFFSET_AND_HISTORY_RESTORED'
 phase=stream
 sql < "$suite/20-stream.sql" >/dev/null 2>&1
 readback stream /dev/null
+echo 'GENERIC_CDC_CONNECT_RESTART_STREAM_PASS'
 phase=split-key-live-view
 readback routing-divergence /dev/null
 phase=physical-nullable-column

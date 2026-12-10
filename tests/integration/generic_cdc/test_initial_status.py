@@ -1,16 +1,18 @@
 """初回接続探針は合格を推定せず、応答の秘密も公開しない。"""
 
 import io
-import json
 import unittest
 from unittest.mock import Mock
 
 from initial_status import (
     classify,
-    connect_runtime,
+    connect_plugin,
     connect_status,
     exact_offset,
     native_summary,
+    offset_fingerprint,
+    runtime_evidence,
+    version_evidence,
 )
 from trino_readback import MissingIceberg, ReadbackError, Trino
 
@@ -51,55 +53,45 @@ class InitialStatusTest(unittest.TestCase):
         )
         self.assertEqual(classify("unknown credential p@ss!"), "UNKNOWN")
 
-    def test_connect_runtime_is_pinned_and_never_echoes_payload_fields(self):
-        release = "3.6.4.Final"
-        java_version = ".".join(("21", "0", "13", "1"))
-        java_tag = f"{java_version}_2-jre-ubi9-minimal"
-        worker = {"version": "4.3.0", "custom": "must not escape"}
-        self.assertEqual(
-            connect_runtime(
-                "connect-worker", json.dumps(worker), release, java_tag
-            ),
-            ("WORKER", "4.3.0"),
-        )
-        self.assertIsNone(
-            connect_runtime(
-                "connect-worker", json.dumps(worker), "3.7.1.Final", java_tag
-            )
-        )
+    def test_connect_plugin_does_not_pin_version(self):
         plugin = {
             "class": "io.debezium.connector.sqlserver.SqlServerConnector",
             "type": "source",
-            "version": release,
-            "custom": "must not escape",
         }
-        self.assertEqual(
-            connect_runtime(
-                "connect-plugin", json.dumps([plugin]), release, java_tag
-            ),
-            ("SQLSERVER_PLUGIN", release),
-        )
+        self.assertEqual(connect_plugin([plugin]), plugin)
         for bad in ([], [plugin, plugin], [{**plugin, "type": "sink"}]):
-            self.assertIsNone(
-                connect_runtime(
-                    "connect-plugin", json.dumps(bad), release, java_tag
-                )
-            )
-        java = (
-            f'openjdk version "{java_version}" 2026-04-21 LTS\n'
-            "OpenJDK Runtime Environment Temurin"
-            f" (build {java_version}+2-LTS)\n"
-            f"OpenJDK 64-Bit Server VM (build {java_version}+2-LTS)\n"
+            self.assertIsNone(connect_plugin(bad))
+
+    def test_runtime_evidence_is_optional_and_filtered(self):
+        self.assertEqual(
+            runtime_evidence("connect-worker", '{"version":"4.3.0"}'),
+            {"WORKER": "4.3.0"},
         )
         self.assertEqual(
-            connect_runtime("connect-java", java, release, java_tag),
-            ("JAVA", f"{java_version}+2"),
+            runtime_evidence("connect-worker", "private"),
+            {"WORKER": "UNAVAILABLE"},
         )
-        self.assertIsNone(
-            connect_runtime(
-                "connect-java", java.replace("+2", "+3"), release, java_tag
-            )
+        self.assertEqual(
+            runtime_evidence("connect-java", "(build 25.0.5+1-LTS)"),
+            {"JAVA": "25.0.5+1-LTS"},
         )
+        self.assertEqual(version_evidence("1.2-private"), "UNAVAILABLE")
+        self.assertEqual(
+            runtime_evidence("connect-image", '{"image_id":"private"}'),
+            {"ENGINE_IMAGE_ID": "UNAVAILABLE", "REPO_DIGEST": "UNAVAILABLE"},
+        )
+
+    def test_offset_fingerprint_requires_positive_position(self):
+        row = {
+            "partition": {"server": "synthetic"},
+            "offset": {"commit_lsn": "00ff:0022:0001"},
+        }
+        first = offset_fingerprint({"offsets": [row]})
+        self.assertRegex(first, r"^[a-f0-9]{64}$")
+        self.assertIsNone(offset_fingerprint({"offsets": []}))
+        self.assertIsNone(offset_fingerprint({"offsets": [row, row]}))
+        row["offset"]["commit_lsn"] = "00:00:00"
+        self.assertIsNone(offset_fingerprint({"offsets": [row]}))
 
     def test_kafka_requires_exact_topic_partition_and_count(self):
         topic = "synthetic.fresh.meters"

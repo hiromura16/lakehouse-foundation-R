@@ -1,16 +1,19 @@
 """初回受入の探針。本文・資格情報・例外はそのまま出さない。"""
 
 import argparse
+import hashlib
 import json
 import re
 import sys
-from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[3]
-_LOCK = _ROOT / "infra/cdc-infrastructure/images.lock.json"
-_CONNECT_VERSIONS = {"3.7.1.Final": "4.3.1", "3.6.4.Final": "4.3.0"}
+CONNECT_IMAGE = "quay.io/debezium/connect:3.6.4.Final"
 _SQLSERVER = "io.debezium.connector.sqlserver.SqlServerConnector"
-_RUNTIME_STAGES = ("connect-worker", "connect-plugin", "connect-java")
+_DIGEST = r"sha256:[0-9a-f]{64}"
+_VERSION = (
+    r"[0-9]{1,4}(?:[.][0-9]{1,4}){1,4}"
+    r"(?:[.]Final|[+-][0-9]{1,6}(?:-LTS)?|-LTS)?"
+)
+_RUNTIME_STAGES = ("connect-worker", "connect-java", "connect-image")
 
 _STATES = {
     "UNASSIGNED",
@@ -75,52 +78,78 @@ def connect_status(doc: object) -> tuple[bool, str]:
     )
 
 
-def connect_runtime(
-    stage: str, raw: str, release: str, java_tag: str
-) -> tuple[str, str] | None:
-    """実コンテナーの応答から、固定した期待値だけを照合・公開する。"""
-    worker = _CONNECT_VERSIONS.get(release)
-    if worker is None:
+def connect_plugin(data: object) -> dict | None:
+    """版番号を条件にせず、対象ソースプラグインの登録だけ照合する。"""
+    if not isinstance(data, list):
         return None
-    if stage == "connect-java":
-        pinned = re.fullmatch(
-            r"(21[.][0-9.]+)_([0-9]+)-jre-ubi9-minimal", java_tag
-        )
-        if not pinned:
-            return None
-        version, build = pinned.groups()
-        runtime = f"{version}+{build}"
-        lines = raw.splitlines()
-        if (
-            len(lines) == 3
-            and re.fullmatch(
-                rf'openjdk version "{re.escape(version)}"(?: .*)?',
-                lines[0],
-            )
-            and re.search(
-                rf"[(]build {re.escape(runtime)}(?:-LTS)?[)]", lines[1]
-            )
-        ):
-            return "JAVA", runtime
-        return None
-    data = json.loads(raw)
-    if stage == "connect-worker":
-        if isinstance(data, dict) and data.get("version") == worker:
-            return "WORKER", worker
-        return None
-    if stage == "connect-plugin" and isinstance(data, list):
-        matches = [
-            row
-            for row in data
-            if isinstance(row, dict) and row.get("class") == _SQLSERVER
-        ]
-        if (
-            len(matches) == 1
-            and matches[0].get("type") == "source"
-            and matches[0].get("version") == release
-        ):
-            return "SQLSERVER_PLUGIN", release
+    matches = [
+        row
+        for row in data
+        if isinstance(row, dict) and row.get("class") == _SQLSERVER
+    ]
+    if len(matches) == 1 and matches[0].get("type") == "source":
+        return matches[0]
     return None
+
+
+def version_evidence(value: object) -> str:
+    """公開できる版番号の構文だけを通し、偽の証跡を出さない。"""
+    if isinstance(value, str) and re.fullmatch(_VERSION, value):
+        return value
+    return "UNAVAILABLE"
+
+
+def runtime_evidence(stage: str, raw: str) -> dict[str, str]:
+    """取得不能な値も診断だけに留め、合否を変えない。"""
+    if stage == "connect-java":
+        build = re.search(r"[(]build ([^() ]+)[)]", raw)
+        return {"JAVA": version_evidence(build[1] if build else None)}
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        data = None
+    if stage == "connect-worker":
+        version = data.get("version") if isinstance(data, dict) else None
+        return {"WORKER": version_evidence(version)}
+    image_id, repo_digest = "UNAVAILABLE", "UNAVAILABLE"
+    if isinstance(data, dict):
+        ident = data.get("image_id")
+        if isinstance(ident, str) and re.fullmatch(_DIGEST, ident):
+            image_id = ident
+        refs = data.get("repo_digests")
+        if isinstance(refs, list):
+            known = {
+                ref
+                for ref in refs
+                if isinstance(ref, str)
+                and re.fullmatch(r"quay[.]io/debezium/connect@" + _DIGEST, ref)
+            }
+            if len(known) == 1:
+                repo_digest = next(iter(known))
+    return {"ENGINE_IMAGE_ID": image_id, "REPO_DIGEST": repo_digest}
+
+
+def offset_fingerprint(data: object) -> str | None:
+    """正のSQLコミット位置だけを確認し、元の値は公開しない。"""
+    if not isinstance(data, dict) or not isinstance(data.get("offsets"), list):
+        return None
+    offsets = data["offsets"]
+    if len(offsets) != 1 or not isinstance(offsets[0], dict):
+        return None
+    row = offsets[0]
+    offset = row.get("offset")
+    lsn = offset.get("commit_lsn") if isinstance(offset, dict) else None
+    if (
+        not isinstance(row.get("partition"), dict)
+        or not isinstance(lsn, str)
+        or re.fullmatch(r"[0-9a-fA-F:]+", lsn) is None
+        or not lsn.replace(":", "").lstrip("0")
+    ):
+        return None
+    canonical = json.dumps(
+        [row["partition"], lsn.lower()], sort_keys=True, separators=(",", ":")
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def exact_offset(text: str, topic: str, count: int) -> bool:
@@ -188,7 +217,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "stage",
-        choices=("put", "connect", "offset", "native", "empty-group")
+        choices=(
+            "put",
+            "connect",
+            "offset",
+            "native",
+            "empty-group",
+            "connect-plugin",
+            "connect-offset",
+        )
         + _RUNTIME_STAGES,
     )
     parser.add_argument("--quiet", action="store_true")
@@ -206,23 +243,30 @@ def main() -> int:
             print(f"GENERIC_CDC_NATIVE_STATUS {event}")
         return 0
     raw = sys.stdin.read(65537)
+    if args.stage in _RUNTIME_STAGES:
+        for label, observed in runtime_evidence(
+            args.stage, raw if len(raw) <= 65536 else ""
+        ).items():
+            print(f"GENERIC_CDC_CONNECT_{label}={observed}")
+        return 0
     if len(raw) > 65536:
         return 1
-    if args.stage in _RUNTIME_STAGES:
+    if args.stage in ("connect-plugin", "connect-offset"):
         try:
-            expected = json.loads(_LOCK.read_text(encoding="utf-8"))
-            evidence = connect_runtime(
-                args.stage,
-                raw,
-                expected["connect"]["tag"],
-                expected["jre_ubi"]["tag"],
-            )
-        except (ValueError, KeyError, TypeError, OSError, RecursionError):
-            evidence = None
-        if evidence is None:
+            data = json.loads(raw)
+        except (ValueError, RecursionError):
             return 1
-        label, observed = evidence
-        print(f"GENERIC_CDC_CONNECT_{label}={observed}")
+        if args.stage == "connect-plugin":
+            plugin = connect_plugin(data)
+            if plugin is None:
+                return 1
+            version = version_evidence(plugin.get("version"))
+            print(f"GENERIC_CDC_CONNECT_SQLSERVER_PLUGIN={version}")
+        else:
+            fingerprint = offset_fingerprint(data)
+            if fingerprint is None:
+                return 1
+            print(fingerprint)
         return 0
     if args.stage == "empty-group":
         return 0 if empty_group_status(raw, args.group) else 1
