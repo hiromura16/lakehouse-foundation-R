@@ -206,7 +206,8 @@ class RuntimeContractTest(unittest.TestCase):
         with patch.dict(os.environ, env, clear=True):
             self.assertTrue(poc.trino_poc_os_context())
             self.assertTrue(poc.pg_poc_exception_context())
-            self.assertFalse(poc.pr90_compose_ownership_scope({}))
+            rows = dict.fromkeys(poc.expected_slots("base"))
+            self.assertFalse(poc.pr90_compose_ownership_scope(rows))
             for key, value in (
                 ("CDC_POC_PR_NUMBER", "95"),
                 ("GITHUB_EVENT_NAME", "push"),
@@ -288,7 +289,10 @@ class RuntimeContractTest(unittest.TestCase):
                 patch.object(
                     poc, "pg_poc_exception_context", return_value=True
                 ),
-                patch.dict(os.environ, {"CDC_POC_TRINO_OS_SCOPE": "true"}),
+                patch.dict(
+                    os.environ,
+                    {"CDC_POC_TRINO_OS_SCOPE": "true", "CDC_POC_PR_NUMBER": "90"},
+                ),
                 patch.object(poc, "engine_image", return_value=leaf) as engine,
             ):
                 self.assertEqual(poc.receipt(archive, sha), rows)

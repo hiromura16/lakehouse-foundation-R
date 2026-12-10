@@ -1049,6 +1049,7 @@ def pr90_compose_ownership_scope(rows):
     """Owner-authorized post-start ownership check for the base PoC."""
     return (
         pg_poc_exception_context()
+        and os.environ.get("CDC_POC_PR_NUMBER") == "90"
         and os.environ.get("CDC_POC_TRINO_OS_SCOPE") == "true"
         and set(rows) == expected_slots("base")
     )
