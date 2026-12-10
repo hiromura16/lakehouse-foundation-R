@@ -46,6 +46,7 @@ jobs:
     - name: Check out complete public history
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
+        ref: ${{ (inputs.generic-cdc-poc && github.event.pull_request.head.sha) || github.sha }}
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Python
@@ -187,7 +188,6 @@ jobs:
           -f deploy/monitoring/compose.host-metrics.yaml config --quiet
         # ここでは構成解決だけ。実OCIや非公開設定は隔離受入側が検証する。
         export CDC_INFRA_KAFKA_IMAGE=static-ci-kafka:fixture
-        export CDC_INFRA_CONNECT_IMAGE=static-ci-connect:fixture
         export CDC_INFRA_CLUSTER_ID=static-ci-only
         export CDC_INFRA_SQL_PROPERTIES_FILE="$tools/static-ci-sql.properties"
         export CDC_INFRA_TRUSTSTORE_FILE="$tools/static-ci-truststore.p12"

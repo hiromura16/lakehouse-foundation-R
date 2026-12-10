@@ -44,12 +44,13 @@ class HostedWiringTest(unittest.TestCase):
             ROOT / "tests/integration/generic_cdc/"
             "compose.services.generic-cdc-e2e.yaml"
         ).read_text()
-        for slot in ("KAFKA", "CONNECT"):
-            self.assertIn(
-                f"image: ${{GENERIC_CDC_{slot}_IMAGE:?}}\n"
-                "    pull_policy: never",
-                compose,
-            )
+        self.assertIn(
+            "image: ${GENERIC_CDC_KAFKA_IMAGE:?}\n    pull_policy: never",
+            compose,
+        )
+        self.assertIn(
+            "image: quay.io/debezium/connect:3.6.4.Final", compose
+        )
         self.assertIn("pull_request.head.repo.full_name", text)
         self.assertNotIn("pull_request_target", text)
         self.assertIn("persist-credentials: false", text)

@@ -566,6 +566,8 @@ def cdc_infra_jvm_ip_text(name, text, *, history=False):
             r'\+(?:1-LTS|2-ea|2-LTS)"\)\)$',
         ),
     }
+    if not history:
+        docker.pop("infra/cdc-infrastructure/connect.Dockerfile")
     if name in docker:
         os_name, digest, env = docker[name]
         patterns = (
@@ -590,7 +592,9 @@ def cdc_infra_jvm_ip_text(name, text, *, history=False):
 
 
 def cdc_infra_fedora_rpm_ip_text(name, text, *, history=False):
-    """公式Koji URLと版台帳で、Java RPM版だけをIPv4対象外にする。"""
+    """既存のGit履歴に限り、公式RPM版を実IPと区別する。"""
+    if not history:
+        return text
     patched = r"25\.0\.5\.1\.2"
     rpm_name = r"java-25-openjdk(?:-crypto-adapter|-headless)?"
     if name == "infra/cdc-infrastructure/connect.Dockerfile":
