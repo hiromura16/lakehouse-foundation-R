@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "source_commit": "65bdbdf8d03f9d5f86f061df35fa93165f7f0968",
+  "source_commit": "5520d30c1579814699a9a0077373b14e56c445fd",
   "dirty": false,
   "repository": {
-    "head": "65bdbdf8d03f9d5f86f061df35fa93165f7f0968",
+    "head": "5520d30c1579814699a9a0077373b14e56c445fd",
     "dirty": false
   },
   "collection_policy": {
@@ -433,9 +433,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 10514,
+      "bytes": 10722,
       "content_status": "parsed",
-      "line_count": 204,
+      "line_count": 206,
       "public_url_candidates": [
         "https://github.com/aquasecurity"
       ],
@@ -13445,9 +13445,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 11150,
+      "bytes": 11557,
       "content_status": "parsed",
-      "line_count": 282,
+      "line_count": 289,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
