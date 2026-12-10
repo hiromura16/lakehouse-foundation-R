@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "source_commit": "89e61800d7d2dc749716ecc0f7ae774865b2cbe7",
+  "source_commit": "31f17f906cb52785de6840e98451f30cdd2392d7",
   "dirty": false,
   "repository": {
-    "head": "89e61800d7d2dc749716ecc0f7ae774865b2cbe7",
+    "head": "31f17f906cb52785de6840e98451f30cdd2392d7",
     "dirty": false
   },
   "collection_policy": {
@@ -2847,9 +2847,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 111190,
+      "bytes": 121639,
       "content_status": "parsed",
-      "line_count": 841,
+      "line_count": 903,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -3449,9 +3449,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 559023,
+      "bytes": 621985,
       "content_status": "parsed",
-      "line_count": 18872,
+      "line_count": 20914,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
@@ -3501,9 +3501,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 1662431,
+      "bytes": 1817033,
       "content_status": "parsed",
-      "line_count": 43715,
+      "line_count": 47741,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://debezium.io",
