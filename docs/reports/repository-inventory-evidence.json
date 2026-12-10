@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "source_commit": "781819f03106413f0bd2c6cf2d9cf4d82f459686",
+  "source_commit": "3fd056a9faeafeb82e6f22e39d07c811a0ec11d7",
   "dirty": false,
   "repository": {
-    "head": "781819f03106413f0bd2c6cf2d9cf4d82f459686",
+    "head": "3fd056a9faeafeb82e6f22e39d07c811a0ec11d7",
     "dirty": false
   },
   "collection_policy": {
@@ -3449,7 +3449,7 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 621985,
+      "bytes": 621987,
       "content_status": "parsed",
       "line_count": 20914,
       "public_url_candidates": [
@@ -3555,9 +3555,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 20174,
+      "bytes": 21132,
       "content_status": "parsed",
-      "line_count": 259,
+      "line_count": 275,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -5713,7 +5713,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 3654,
+      "bytes": 3612,
       "content_status": "parsed",
       "line_count": 33,
       "public_url_candidates": [],
@@ -16456,9 +16456,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 7542,
+      "bytes": 8186,
       "content_status": "parsed",
-      "line_count": 187,
+      "line_count": 201,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -17134,9 +17134,9 @@
         "acceptance"
       ],
       "review_status": "auto-collected",
-      "bytes": 25443,
+      "bytes": 26325,
       "content_status": "parsed",
-      "line_count": 577,
+      "line_count": 593,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -18200,9 +18200,9 @@
       "auto_asset_kind": "first-party-application",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 34103,
+      "bytes": 34224,
       "content_status": "parsed",
-      "line_count": 887,
+      "line_count": 891,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
