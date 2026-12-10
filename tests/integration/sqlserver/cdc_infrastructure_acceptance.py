@@ -1797,6 +1797,10 @@ def prove_poc_stream(runtime, writer):
     resumed_lsn = assert_events(runtime, expected)
     check(resumed_lsn is not None, "CDC_SMOKE_RESTART_LSN_MISSING")
     persisted(runtime, offset, commit=resumed_lsn)
+    stage("FUNCTIONAL_CDC_SAVE_RESUMED_STATE")
+    runtime.state = runtime.state.with_name(
+        "cdc-infrastructure-smoke-resumed-state-receipt.json"
+    )
     runtime.contract("capture-state")
     runtime.contract("check")
     stage("FUNCTIONAL_CDC_CONNECT_RESTART_VERIFIED")
