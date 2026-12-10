@@ -66,7 +66,7 @@ jobs:
     timeout-minutes: 120
     env:
       CDC_POC_PR_NUMBER: ${{ github.event.pull_request.number }}
-      CDC_POC_TRINO_OS_SCOPE: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 90 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' }}
+      CDC_POC_TRINO_OS_SCOPE: ${{ github.event_name == 'pull_request' && (github.event.pull_request.number == 90 || github.event.pull_request.number == 94) && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' }}
     outputs:
       build-oci: ${{ steps.build-oci.outcome }}
       security-minimum: ${{ steps.security-minimum.outcome }}
@@ -182,7 +182,8 @@ jobs:
           if [[ "$coverage" == NOT_ASSESSED ]]; then
             test "$CDC_POC_TRINO_OS_SCOPE" = true
             test "$GITHUB_EVENT_NAME" = pull_request
-            test "$CDC_POC_PR_NUMBER" = 90
+            test "$GITHUB_REPOSITORY" = hiromura16/lakehouse-foundation-R
+            [[ "$CDC_POC_PR_NUMBER" == 90 || "$CDC_POC_PR_NUMBER" == 94 ]]
             test "$(grep -cx 'POC_RUNTIME_LANGUAGE_TRINO=OBSERVED' "$result")" -eq 1
           fi
           printf 'trino-os=%s\n' "$coverage" >> "$GITHUB_OUTPUT"
@@ -223,7 +224,7 @@ jobs:
           OCI_BUILD: ${{ needs.synthetic.outputs.build-oci }}
           SECURITY_MINIMUM: ${{ needs.synthetic.outputs.security-minimum }}
           TRINO_OS: ${{ needs.synthetic.outputs.trino-os }}
-          CDC_POC_TRINO_OS_SCOPE: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 90 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' }}
+          CDC_POC_TRINO_OS_SCOPE: ${{ github.event_name == 'pull_request' && (github.event.pull_request.number == 90 || github.event.pull_request.number == 94) && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' }}
           CDC_E2E: ${{ needs.synthetic.outputs.cdc-e2e }}
           CLEANUP: ${{ needs.synthetic.outputs.cleanup }}
           RUNTIME_JOB: ${{ needs.synthetic.result }}
@@ -252,7 +253,7 @@ jobs:
           case "$OCI_BUILD" in failure|cancelled) security=$OCI_BUILD ;; esac
           security_label="$security"
           if [[ "$security" == success && "$trino_os" == NOT_ASSESSED ]]; then
-            security_label='success（#90 PoC限定、Trino OSは未評価）'
+            security_label='success（PoC限定、Trino OSは未評価）'
           fi
           if [[ "$e2e" == success && "$cleanup" != success ]]; then
             e2e=failure

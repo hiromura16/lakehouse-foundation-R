@@ -442,9 +442,12 @@ def pg_poc_exception(slot, ident, remote, mode, now):
 
 
 def trino_poc_os_context():
-    """Limit unknown OS coverage to same-repo PR #90 against main."""
+    """Record the exact Trino OS gap in authorized same-repo PoCs."""
     return (
-        pg_poc_exception_context()
+        os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+        and os.environ.get("CDC_POC_PR_NUMBER") in {"90", "94"}
+        and os.environ.get("GITHUB_REPOSITORY")
+        == "hiromura16/lakehouse-foundation-R"
         and os.environ.get("CDC_POC_TRINO_OS_SCOPE") == "true"
         and EXTERNAL["trino"] == TRINO_484_POC_PIN
     )

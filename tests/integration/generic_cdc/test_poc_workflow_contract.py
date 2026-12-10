@@ -226,6 +226,11 @@ class PoCWorkflowContractTest(unittest.TestCase):
             ({"trino_os": "NOT_ASSESSED"}, 0),
             ({"trino_os": "NOT_ASSESSED", "trino_scope": "false"}, 1),
             ({"trino_os": "NOT_ASSESSED", "pr": "91"}, 1),
+            ({"trino_os": "NOT_ASSESSED", "pr": "94"}, 0),
+            (
+                {"trino_os": "NOT_ASSESSED", "pr": "94", "event": "push"},
+                1,
+            ),
             ({"trino_os": "UNKNOWN"}, 1),
             ({"trino_os": None}, 1),
         ):
@@ -234,6 +239,15 @@ class PoCWorkflowContractTest(unittest.TestCase):
                     self.verify_scan_receipt([], **options).returncode,
                     expected,
                 )
+
+    def test_pr94_never_accepts_pr90_critical_exception(self):
+        result = self.verify_scan_receipt(
+            [],
+            pr="94",
+            counts=EXCEPTION_RECEIPT,
+            trino_os="NOT_ASSESSED",
+        )
+        self.assertNotEqual(result.returncode, 0)
 
     def test_failed_scan_exposes_bare_failure_code_only(self):
         """失敗の固定コードのみ公開し、報告本文やパスは公開しない。"""

@@ -196,6 +196,26 @@ class RuntimeContractTest(unittest.TestCase):
         with patch.object(poc, "trino_poc_os_context", return_value=False):
             self.assertFalse(covered())
 
+    def test_pr94_trino_os_scope_does_not_enable_pr90_exceptions(self):
+        env = {
+            "GITHUB_EVENT_NAME": "pull_request",
+            "CDC_POC_PR_NUMBER": "94",
+            "GITHUB_REPOSITORY": "hiromura16/lakehouse-foundation-R",
+            "CDC_POC_TRINO_OS_SCOPE": "true",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            self.assertTrue(poc.trino_poc_os_context())
+            self.assertFalse(poc.pg_poc_exception_context())
+            self.assertFalse(poc.pr90_compose_ownership_scope({}))
+            for key, value in (
+                ("CDC_POC_PR_NUMBER", "95"),
+                ("GITHUB_EVENT_NAME", "push"),
+                ("GITHUB_REPOSITORY", "owner/fork"),
+                ("CDC_POC_TRINO_OS_SCOPE", "false"),
+            ):
+                with patch.dict(os.environ, {key: value}):
+                    self.assertFalse(poc.trino_poc_os_context())
+
     def test_trino_os_gap_receipt_keeps_leaf_and_config_distinct(self):
         leaf = self.ident
         config = poc.TRINO_484_POC_CONFIG
