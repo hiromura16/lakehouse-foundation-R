@@ -35,7 +35,6 @@ def synthetic_value():
         "SQL_DATABASE": "synthetic",
         "CLUSTER_ID": "QfT-5yMEQru5z7XQ5pDttw",
         "KAFKA_IMAGE": "example.invalid/kafka@sha256:" + "a" * 64,
-        "CONNECT_IMAGE": "example.invalid/connect@sha256:" + "b" * 64,
     }
 
 
@@ -492,7 +491,7 @@ class ContractTests(unittest.TestCase):
         }
         approved = {}
         docs = (stage.ROOT / "docs/reviews/cdc-infrastructure.md").read_text()
-        for kind, digit in (("kafka", "a"), ("connect", "b")):
+        for kind, digit in (("kafka", "a"),):
             config = "sha256:" + digit * 64
             manifest = "sha256:" + "c" * 64
             key = kind.upper() + "_IMAGE"
@@ -840,12 +839,12 @@ class OperatorProofTests(unittest.TestCase):
     """配布物・topic名前・状態の見掛けだけで許可しない。"""
 
     def test_archived_images_remain_distinct_from_ci_and_raw_tags(self):
-        """承認された両方のアーカイブから実効IDを限定する。"""
+        """承認されたKafkaアーカイブから実効IDを限定する。"""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             receipt = root / "receipt.json"
             entries = {}
-            for kind, digit in (("kafka", "a"), ("connect", "b")):
+            for kind, digit in (("kafka", "a"),):
                 archive = root / f"{kind}.tar"
                 archive.touch(mode=0o600)
                 entries[kind] = {
@@ -866,7 +865,7 @@ class OperatorProofTests(unittest.TestCase):
                 stage, "verify_archive", side_effect=expected_archive
             ) as checked:
                 proof = stage.archive_selection(receipt)
-                self.assertEqual(checked.call_count, 2)
+                self.assertEqual(checked.call_count, 1)
             with (
                 patch.object(
                     stage,
@@ -880,7 +879,7 @@ class OperatorProofTests(unittest.TestCase):
                 stage.archive_selection(receipt)
 
         values = synthetic_value()
-        for kind in ("kafka", "connect"):
+        for kind in ("kafka",):
             key = kind.upper() + "_IMAGE"
             values[key] = (
                 f"{stage.PREFIX}-{kind}:oci-{proof[key]['config'][7:]}"
@@ -925,10 +924,10 @@ class OperatorProofTests(unittest.TestCase):
                 "",
             )
 
-        calls = [inspection("KAFKA_IMAGE"), inspection("CONNECT_IMAGE")]
+        calls = [inspection("KAFKA_IMAGE")]
         with patch.object(stage, "call", side_effect=calls) as inspect:
             runtime.preflight_local()
-        self.assertEqual(inspect.call_count, 2)
+        self.assertEqual(inspect.call_count, 1)
         self.assertIn("linux/amd64", inspect.call_args.args[0])
         with patch.object(
             stage,
@@ -948,9 +947,7 @@ class OperatorProofTests(unittest.TestCase):
         values["KAFKA_IMAGE"] = f"{stage.PREFIX}-kafka:oci-{config[7:]}"
         local = {
             "KAFKA_IMAGE": {"config": config, "manifest": selected},
-            "CONNECT_IMAGE": {"config": config, "manifest": selected},
         }
-        values["CONNECT_IMAGE"] = f"{stage.PREFIX}-connect:oci-{config[7:]}"
         runtime = stage.Runtime(Path("/example-only"), values, offline=local)
         descriptor = {
             "mediaType": OCI_MANIFEST,
@@ -1004,6 +1001,69 @@ class OperatorProofTests(unittest.TestCase):
                         runtime.container(
                             stage.BROKER, "KAFKA_IMAGE", {"broker"}
                         )
+
+    def test_official_connect_only_checks_runtime_boundaries(self):
+        """公式タグと隔離は必須。内部IDやJavaは合否に使わない。"""
+        runtime = stage.Runtime(Path("/example-only"), synthetic_value())
+        networks = {"broker", "sql_egress"}
+        for image in (stage.CONNECT_IMAGE, "example.invalid/connect:same"):
+            fields = (
+                True,
+                stage.PROJECT,
+                stage.CONNECT,
+                image,
+                None,
+                None,
+                None,
+                {f"{stage.RESOURCE_PREFIX}_{name}": {} for name in networks},
+                False,
+                [],
+            )
+            output = "\n".join(map(json.dumps, fields))
+            with (
+                self.subTest(image=image),
+                patch.object(stage, "check_mounts"),
+                patch.object(
+                    stage,
+                    "call",
+                    side_effect=[(0, "f" * 64, ""), (0, output, "")],
+                ) as commands,
+                patch.object(
+                    runtime, "execute", return_value=(0, "1001", "")
+                ) as execute,
+            ):
+                if image == stage.CONNECT_IMAGE:
+                    self.assertEqual(
+                        runtime.container(
+                            stage.CONNECT, "CONNECT_IMAGE", networks
+                        ),
+                        "f" * 64,
+                    )
+                    execute.assert_called_once_with(
+                        stage.CONNECT, ["id", "-u"]
+                    )
+                else:
+                    with self.assertRaisesRegex(
+                        stage.StageError, "CONTAINER_BOUNDARY_MISMATCH"
+                    ):
+                        runtime.container(
+                            stage.CONNECT, "CONNECT_IMAGE", networks
+                        )
+                    execute.assert_not_called()
+                self.assertEqual(commands.call_count, 2)
+
+    def test_connect_rest_checks_cluster_and_plugin_not_version(self):
+        """想定クラスタとSQL Server sourceプラグインをRESTで要求する。"""
+        runtime = Mock(values={"CLUSTER_ID": "cluster"})
+        rest = {"kafka_cluster_id": "cluster", "version": "9.9"}
+        plugin = {"class": stage.CONNECTOR_CLASS, "type": "source"}
+        runtime.http.side_effect = [(200, rest), (200, [plugin])]
+        self.assertTrue(stage.connect_ready(runtime))
+        runtime.http.side_effect = [(200, rest), (200, [])]
+        with self.assertRaisesRegex(
+            stage.StageError, "SQLSERVER_PLUGIN_MISMATCH"
+        ):
+            stage.connect_ready(runtime)
 
     def test_exact_target_map_and_connect_retention_negative(self):
         """DB省略名・日数を継承したconfig topicは受理しない。"""

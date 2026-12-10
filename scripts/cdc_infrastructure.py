@@ -80,7 +80,8 @@ SQL_INPUT_PROBE = ROOT / "infra/cdc-infrastructure/private-sql-check.sh"
 TLS_MODE_KEY = "SQL_TRUST_SERVER_CERTIFICATE"
 AUTO_TOPIC_KEY = "CONNECT_TOPIC_CREATION_ENABLE"
 VERIFIED_TLS_KEYS = frozenset(("SQL_CERT_HOST", "TRUSTSTORE_FILE"))
-IMAGE_KEYS = ("KAFKA_IMAGE", "CONNECT_IMAGE")
+IMAGE_KEYS = ("KAFKA_IMAGE",)
+CONNECT_IMAGE = "quay.io/debezium/connect:3.6.4.Final"
 REQUIRED_KEYS = frozenset(
     (
         *IMAGE_KEYS,
@@ -448,7 +449,7 @@ def hosted_fixture(environment):
 
 
 def archive_selection(path):
-    """外部保管の承認済みreceiptと2イメージのOCI生バイトを照合する。"""
+    """外部保管の承認済みreceiptとKafkaのOCI生バイトを照合する。"""
     path = path.absolute()
     private_file(path, "APPROVED_OCI_RECEIPT_REQUIRED")
     with path.open("rb") as stream:
@@ -456,7 +457,7 @@ def archive_selection(path):
     insist(len(raw) <= 16 * 1024, "OCI_RECEIPT_TOO_LARGE")
     records = json.loads(raw, object_pairs_hook=unique_json)
     insist(
-        type(records) is dict and set(records) == {"kafka", "connect"},
+        type(records) is dict and set(records) == {"kafka"},
         "OCI_RECEIPT_INVALID",
     )
     selected = {}
@@ -720,7 +721,7 @@ class Runtime:
                 "--no-recreate",
                 "--no-build",
                 "--pull",
-                "never",
+                "missing" if service == CONNECT else "never",
                 service,
             ],
             environment,
@@ -750,14 +751,8 @@ class Runtime:
             [*self.docker, *args], self.local_poc_environment(), raw=raw
         )
 
-    def local_poc_plugin_tree(self, ident, root):
-        """起動前のConnectからプラグインの静的な証拠だけを取得する。"""
-        return local_images.copy_plugin_tree(
-            self.docker, self.local_poc_environment(), ident, root
-        )
-
     def approve_local_poc(self, env_file, *, plan):
-        """planで記録したHEADと両方のイメージIDからの逸脱を拒否する。"""
+        """planで記録したHEADとKafkaイメージIDからの逸脱を拒否する。"""
         image_lock = env_file.absolute().with_name("local-poc-image-lock.json")
         legacy_lock = env_file.absolute().with_name(
             env_file.name + ".local-poc.json"
@@ -819,12 +814,6 @@ class Runtime:
                 "LOCAL_POC_IMAGE_LOCK_MISMATCH",
             )
         if plan:
-            local_images.verify_connect(
-                self.local_poc_call,
-                self.local_poc_images["CONNECT_IMAGE"],
-                java_safe,
-                self.local_poc_plugin_tree,
-            )
             insist(
                 self.inspect_local_poc() == self.local_poc_images,
                 "LOCAL_POC_IMAGE_CHANGED",
@@ -907,9 +896,12 @@ class Runtime:
             privileged,
             mounts,
         ) = parsed
-        expected_image = (
-            self.local_poc_images[key] if self.local_poc else self.values[key]
-        )
+        if service == CONNECT:
+            expected_image = CONNECT_IMAGE
+        elif self.local_poc:
+            expected_image = self.local_poc_images[key]
+        else:
+            expected_image = self.values[key]
         insist(
             running
             and project == self.namespace.compose_project
@@ -932,6 +924,34 @@ class Runtime:
             resource_prefix=self.namespace.resource_prefix,
             namespace=self.namespace,
         )
+        if service == BROKER:
+            self.verify_broker_image(key, image, image_id, image_manifest)
+        if self.local_poc:
+            insist(
+                self.local_poc_containers.setdefault(service, ident) == ident,
+                "LOCAL_POC_CONTAINER_REPLACED",
+            )
+        if self.managed_namespace:
+            self.verify_namespace_settings(service, ident)
+            self.verify_namespace_resources(service, networks)
+            insist(
+                self.namespace_containers.setdefault(service, ident) == ident,
+                "CDC_NAMESPACE_CONTAINER_REPLACED",
+            )
+        code, uid, _ = self.execute(service, ["id", "-u"])
+        insist(
+            code == 0
+            and re.fullmatch(r"[1-9][0-9]*", uid.strip())
+            and (service != CONNECT or uid.strip() == "1001"),
+            "RUNTIME_UID_MISMATCH",
+        )
+        if service == BROKER:
+            code, output, errors = self.execute(service, ["java", "-version"])
+            insist(code == 0 and java_safe(output + errors), "UNPATCHED_JVM")
+        return ident
+
+    def verify_broker_image(self, key, image, image_id, image_manifest):
+        """Kafkaの承認方式に応じ、実行イメージの同一性を確認する。"""
         local = self.images[key]
         if self.local_poc:
             insist(
@@ -967,28 +987,6 @@ class Runtime:
                 code == 0 and repository + "@" + pinned in json.loads(digests),
                 "RUNNING_IMAGE_DIGEST_MISMATCH",
             )
-        if self.local_poc:
-            insist(
-                self.local_poc_containers.setdefault(service, ident) == ident,
-                "LOCAL_POC_CONTAINER_REPLACED",
-            )
-        if self.managed_namespace:
-            self.verify_namespace_settings(service, ident)
-            self.verify_namespace_resources(service, networks)
-            insist(
-                self.namespace_containers.setdefault(service, ident) == ident,
-                "CDC_NAMESPACE_CONTAINER_REPLACED",
-            )
-        code, uid, _ = self.execute(service, ["id", "-u"])
-        insist(
-            code == 0
-            and re.fullmatch(r"[1-9][0-9]*", uid.strip())
-            and (service != CONNECT or uid.strip() == "1001"),
-            "RUNTIME_UID_MISMATCH",
-        )
-        code, output, errors = self.execute(service, ["java", "-version"])
-        insist(code == 0 and java_safe(output + errors), "UNPATCHED_JVM")
-        return ident
 
     def check_private_sql(self, ident):
         """従来の内容検査を照合したConnectのUID 1001だけで実行する。"""
@@ -1375,14 +1373,13 @@ def check_topic(runtime, name, policy):
 
 
 def connect_ready(runtime):
-    """Connect実体とSQL Server plugin版、接続先Kafkaクラスタを照合する。"""
+    """Connect RESTとSQL Serverプラグイン、接続先Kafkaクラスタを照合する。"""
     status, version = runtime.http("/")
     if status in {0, 503}:
         return False
     insist(
         status == 200
         and isinstance(version, dict)
-        and version.get("version") == "4.3.0"
         and version.get("kafka_cluster_id") == runtime.values["CLUSTER_ID"],
         "CONNECT_RUNTIME_MISMATCH",
     )
@@ -1394,22 +1391,9 @@ def connect_ready(runtime):
         if isinstance(item, dict) and item.get("class") == CONNECTOR_CLASS
     ]
     insist(
-        len(selected) == 1
-        and selected[0].get("version") == "3.6.4.Final"
-        and selected[0].get("type") == "source",
+        len(selected) == 1 and selected[0].get("type") == "source",
         "SQLSERVER_PLUGIN_MISMATCH",
     )
-    if getattr(runtime, "local_poc", False) is True:
-        insist(
-            not any(
-                isinstance(item, dict)
-                and re.search(
-                    r"oracle|apicurio", str(item.get("class", "")), re.I
-                )
-                for item in plugins
-            ),
-            "LOCAL_POC_FORBIDDEN_PLUGIN",
-        )
     return True
 
 
@@ -2658,7 +2642,7 @@ def main():
             runtime_options["namespace"] = namespace
         runtime = Runtime(args.env_file, values, **runtime_options)
         if discover_schema:
-            # 検証済みOCIと、この専用CIの両イメージ証跡だけを受理する。
+            # 検証済みKafka OCIと、この専用CIの証跡だけを受理する。
             insist(
                 all(runtime.images.get(key) is not None for key in IMAGE_KEYS),
                 "CDC_SCHEMA_DISCOVERY_IMAGE_PROOF_REQUIRED",

@@ -39,9 +39,9 @@ services:
     mem_limit: 3g
     volumes: [generic_sql:/var/opt/mssql]
   generic-connect:
-    # 同じrunnerのTrivy/Fedoraゲートで照合した合成用OCI。
-    image: ${GENERIC_CDC_CONNECT_IMAGE:?}
-    pull_policy: never
+    image: quay.io/debezium/connect:3.6.4.Final
+    platform: linux/amd64
+    pull_policy: missing
     networks: [generic_cdc_runtime]
     environment:
       BOOTSTRAP_SERVERS: generic-broker:9092

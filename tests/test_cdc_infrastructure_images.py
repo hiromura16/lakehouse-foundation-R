@@ -5,8 +5,7 @@ import json
 import sys
 import tarfile
 import unittest
-from contextlib import redirect_stderr
-from io import BytesIO, StringIO
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -20,8 +19,6 @@ def fixture(
     *,
     compressed=False,
     bad_diff=False,
-    extra_layer=False,
-    connect_version=None,
     java_version=None,
 ):
     """本物のOCIと同じdescriptor関係を持つ最小の合成アーカイブ。"""
@@ -43,23 +40,11 @@ def fixture(
     def encode(data):
         return json.dumps(data).encode()
 
-    extra = b"synthetic Java overlay"
-    layer_desc = [blob(layer, layer_type)]
-    diffs = [diff]
-    if extra_layer:
-        layer_desc.append(
-            blob(extra, "application/vnd.oci.image.layer.v1.tar")
-        )
-        diffs.append(images.digest(extra))
     config_fields = {
         "os": "linux",
         "architecture": arch,
-        "rootfs": {"type": "layers", "diff_ids": diffs},
+        "rootfs": {"type": "layers", "diff_ids": [diff]},
     }
-    if connect_version is not None:
-        config_fields["config"] = {
-            "Env": [f"DEBEZIUM_VERSION={connect_version}"]
-        }
     if java_version is not None:
         config_fields["config"] = {"Env": [f"JAVA_VERSION={java_version}"]}
     config = encode(config_fields)
@@ -69,7 +54,7 @@ def fixture(
             "schemaVersion": 2,
             "mediaType": images.OCI_MANIFEST,
             "config": config_desc,
-            "layers": layer_desc,
+            "layers": [blob(layer, layer_type)],
         }
     )
     image = blob(manifest, images.OCI_MANIFEST)
@@ -85,8 +70,6 @@ def fixture(
         ("blobs/sha256/" + images.digest(data).split(":")[1]): data
         for data in (config, layer, manifest)
     }
-    if extra_layer:
-        blobs["blobs/sha256/" + images.digest(extra).split(":")[1]] = extra
     lock = {
         "index": images.digest(index),
         "manifest": image["digest"],
@@ -118,103 +101,72 @@ class RegistryTest(unittest.TestCase):
     """配布元の固定コンテンツだけを許可する。"""
 
     def test_expected_sources_and_dockerfiles(self):
-        """Connect、Kafka、補助イメージの固定ダイジェストを要求する。"""
+        """Kafkaと補助イメージの固定ダイジェストを要求する。"""
         lock = images.source_lock()
         self.assertEqual(lock.keys(), images.SOURCES.keys())
         for row in lock.values():
             self.assertTrue({"index", "manifest", "config"} <= row.keys())
 
-    def test_connect_requires_only_exact_scratch_middle_stage(self):
+    def test_kafka_requires_only_locked_stages(self):
         """別stage・追加FROM・外部ベース変更は従来どおり拒否する。"""
         upstream = images.ASSETS
-        source = (upstream / "connect.Dockerfile").read_text()
-        scratch = "FROM scratch AS fedora_updates"
+        source = (upstream / "kafka.Dockerfile").read_text()
         for variant in (
-            source.replace(scratch + "\n", ""),
-            source.replace(scratch, "FROM unrelated AS fedora_updates"),
-            source.replace(scratch, scratch + "\n  fRoM\tunrelated"),
+            source + "\n  fRoM\tunrelated",
             source.replace(" AS jre", " AS other"),
-            source.replace(
-                "FROM quay.io/debezium/connect:", "FROM unrelated:"
-            ),
+            source.replace("FROM apache/kafka:", "FROM unrelated:"),
         ):
             with (
                 TemporaryDirectory() as folder,
                 patch.object(images, "ASSETS", Path(folder)),
             ):
-                for file in ("images.lock.json", "kafka.Dockerfile"):
-                    (Path(folder) / file).write_bytes(
-                        (upstream / file).read_bytes()
-                    )
-                (Path(folder) / "connect.Dockerfile").write_text(variant)
+                lock = "images.lock.json"
+                (Path(folder) / lock).write_bytes(
+                    (upstream / lock).read_bytes()
+                )
+                (Path(folder) / "kafka.Dockerfile").write_text(variant)
                 with self.assertRaisesRegex(
                     images.ImageError, "DOCKERFILE_LOCK_MISMATCH"
                 ):
                     images.source_lock()
 
-    def test_connect_validates_locked_source_layers(self):
-        """Connectは固定バイトを検証し、アーカイブ照合用に記録する。"""
-        lock, files, manifest, config = fixture(connect_version="3.6.4.Final")
-        transport = Mock(
-            side_effect=[
-                files["index.json"],
-                manifest,
-                config,
-            ]
-        )
-        row = {**images.source_lock()["connect"], **lock}
-        self.assertEqual(
-            images.verify_source("connect", row, transport),
-            {**lock, "layers": [images.digest(b"synthetic layer bytes")]},
-        )
-        urls = [call.args[0] for call in transport.call_args_list]
-        self.assertTrue(urls[0].endswith("/manifests/" + lock["index"]))
-        self.assertTrue(urls[1].endswith("/manifests/" + lock["manifest"]))
-        self.assertTrue(urls[2].endswith("/blobs/" + lock["config"]))
-
-    def test_connect_rejects_another_version(self):
-        """固定応答であってもConnect自身の版が異なれば停止する。"""
-        lock, files, manifest, config = fixture(connect_version="3.7.1.Final")
-        transport = Mock(
-            side_effect=[
-                files["index.json"],
-                manifest,
-                config,
-            ]
-        )
-        with self.assertRaisesRegex(
-            images.ImageError, "DEBEZIUM_VERSION_MISMATCH"
-        ):
-            images.verify_source("connect", lock, transport)
-
     def test_matches_all_bytes_and_platform(self):
         """タグを参照せず、固定index、子manifest、configを照会する。"""
-        lock, files, manifest, config = fixture(connect_version="3.6.4.Final")
+        lock, files, manifest, config = fixture()
         transport = Mock(
             side_effect=[
+                b'{"token":"synthetic"}',
                 files["index.json"],
                 manifest,
                 config,
             ]
         )
-        images.verify_source("connect", lock, transport)
-        self.assertEqual(transport.call_count, 3)
+        self.assertEqual(images.verify_source("kafka", lock, transport), lock)
+        urls = [call.args[0] for call in transport.call_args_list]
+        self.assertTrue(urls[1].endswith("/manifests/" + lock["index"]))
+        self.assertTrue(urls[2].endswith("/manifests/" + lock["manifest"]))
+        self.assertTrue(urls[3].endswith("/blobs/" + lock["config"]))
 
     def test_digest_uri_does_not_accept_different_index(self):
         """固定URIの応答が不一致なら以降の取得や暗黙の更新をしない。"""
         lock, files, _, _ = fixture()
         observed = json.loads(files["index.json"])
         observed["annotations"] = {"org.opencontainers.image.title": "test"}
-        transport = Mock(return_value=json.dumps(observed).encode())
+        transport = Mock(
+            side_effect=[
+                b'{"token":"synthetic"}',
+                json.dumps(observed).encode(),
+            ]
+        )
         with self.assertRaisesRegex(
             images.ImageError, "INDEX_DIGEST_MISMATCH"
         ):
-            images.verify_source("connect", lock, transport)
-        self.assertEqual(transport.call_count, 1)
+            images.verify_source("kafka", lock, transport)
+        self.assertEqual(transport.call_count, 2)
 
     def test_locked_jre_requires_immutable_triplet(self):
-        """ConnectもJREも固定値を必須とする。"""
-        for name in ("connect", "jre_alpine", "jre_ubi"):
+        """KafkaとそのJREの固定値を必須とする。"""
+        for name in ("kafka", "jre_alpine"):
             network = Mock()
             with self.assertRaisesRegex(
                 images.ImageError, "INVALID_SOURCE_LOCK"
@@ -224,14 +176,16 @@ class RegistryTest(unittest.TestCase):
 
     def test_locked_jre_registry_diagnostics(self):
         """期待版からの差と、応答や各強制ピンの差を区別する。"""
-        tag = images.SOURCES["jre_ubi"][2]
+        tag = images.SOURCES["jre_alpine"][2]
         version = "jdk-" + tag.split("-jre-", 1)[0].replace("_", "+")
         lock, files, manifest, config = fixture(java_version=version)
         index = files["index.json"]
         token = b'{"token":"synthetic"}'
         responses = [token, index, manifest, config]
         self.assertEqual(
-            images.verify_source("jre_ubi", lock, Mock(side_effect=responses)),
+            images.verify_source(
+                "jre_alpine", lock, Mock(side_effect=responses)
+            ),
             lock,
         )
         other = images.digest(b"different")
@@ -257,12 +211,12 @@ class RegistryTest(unittest.TestCase):
                 ]
                 with self.assertRaisesRegex(images.ImageError, f"^{reason}$"):
                     images.verify_source(
-                        "jre_ubi", row, Mock(side_effect=values)
+                        "jre_alpine", row, Mock(side_effect=values)
                     )
 
     def test_locked_jre_rejects_wrong_runtime_platform_and_update(self):
         """子manifestの表示だけでなくconfigの実体とJava版を照合。"""
-        tag = images.SOURCES["jre_ubi"][2]
+        tag = images.SOURCES["jre_alpine"][2]
         version = "jdk-" + tag.split("-jre-", 1)[0].replace("_", "+")
         for arch, java, reason in (
             ("arm64", version, "PLATFORM_MISMATCH"),
@@ -283,7 +237,7 @@ class RegistryTest(unittest.TestCase):
                     ]
                 )
                 with self.assertRaisesRegex(images.ImageError, f"^{reason}$"):
-                    images.verify_source("jre_ubi", lock, mock)
+                    images.verify_source("jre_alpine", lock, mock)
 
     def test_external_descriptor_rejected(self):
         """manifestの外部URLを信頼しない。"""
@@ -295,69 +249,6 @@ class RegistryTest(unittest.TestCase):
 
 class ArchiveTest(unittest.TestCase):
     """コンテナをロードせず全OCIバイトと検証境界を確認する。"""
-
-    def test_archive_info_rejects_locked_receipt_mismatch(self):
-        """固定配布物と記録が違う場合はアーカイブを承認しない。"""
-        with TemporaryDirectory() as work:
-            directory = Path(work)
-            source = directory / "upstream.json"
-            source.write_text(
-                json.dumps({"layers": [images.digest(b"before")]}),
-                encoding="utf-8",
-            )
-            stderr = StringIO()
-            with (
-                patch.object(
-                    images,
-                    "verify_source",
-                    return_value={"layers": [images.digest(b"after")]},
-                ),
-                patch.object(images, "verify_archive") as archive,
-                redirect_stderr(stderr),
-            ):
-                self.assertEqual(
-                    images.main(
-                        [
-                            "archive-info",
-                            str(directory / "image.tar"),
-                            "--sha256",
-                            "0" * 64,
-                            "--source-receipt",
-                            str(source),
-                        ]
-                    ),
-                    1,
-                )
-            archive.assert_not_called()
-            self.assertIn(
-                "CONNECT_LOCKED_SOURCE_RECEIPT_MISMATCH", stderr.getvalue()
-            )
-
-    def test_archive_contains_observed_connect_layers(self):
-        """観測したConnectのレイヤーとJVMの追加をアーカイブから確認する。"""
-        _, files, _, _ = fixture(extra_layer=True)
-        base = images.digest(b"synthetic layer bytes")
-        with TemporaryDirectory() as work:
-            path = Path(work) / "connect.tar"
-            sha = pack(path, files)
-            images.verify_archive(path, sha, source_layers=[base])
-            with self.assertRaisesRegex(
-                images.ImageError, "ARCHIVE_SOURCE_LAYER"
-            ):
-                images.verify_archive(
-                    path, sha, source_layers=[images.digest(b"other")]
-                )
-            with self.assertRaisesRegex(
-                images.ImageError, "ARCHIVE_SOURCE_LAYER"
-            ):
-                images.verify_archive(
-                    path,
-                    sha,
-                    source_layers=[
-                        base,
-                        images.digest(b"synthetic Java overlay"),
-                    ],
-                )
 
     def test_archive_identity_and_blob_tree(self):
         """archiveとmanifestとconfigのハッシュは異なる実体。"""

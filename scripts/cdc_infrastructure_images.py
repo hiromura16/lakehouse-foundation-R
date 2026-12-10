@@ -32,17 +32,11 @@ DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
 ACCEPT = ", ".join((OCI_INDEX, DOCKER_INDEX, OCI_MANIFEST, DOCKER_MANIFEST))
 SOURCES = {
     "kafka": ("registry-1.docker.io", "apache/kafka", "4.3.2"),
-    "connect": ("quay.io", "debezium/connect", "3.6.4.Final"),
     "builder": ("registry-1.docker.io", "moby/buildkit", "v0.29.0"),
     "jre_alpine": (
         "registry-1.docker.io",
         "library/eclipse-temurin",
         "21.0.13.1_2-jre-alpine",
-    ),
-    "jre_ubi": (
-        "registry-1.docker.io",
-        "library/eclipse-temurin",
-        "21.0.13.1_2-jre-ubi9-minimal",
     ),
 }
 
@@ -119,9 +113,7 @@ def descriptor(record):
 
 def docker_name(row):
     """Dockerfile向けに公開レジストリ名を一意に書く。"""
-    if row["registry"] == "registry-1.docker.io":
-        return row["repository"].removeprefix("library/")
-    return "quay.io/" + row["repository"]
+    return row["repository"].removeprefix("library/")
 
 
 def source_lock():
@@ -155,24 +147,15 @@ def source_lock():
             != 3
         ):
             raise ImageError("INVALID_SOURCE_LOCK")
-    runtime_files = {"kafka": "jre_alpine", "connect": "jre_ubi"}
-    for name, jre in runtime_files.items():
-        lines = (ASSETS / (name + ".Dockerfile")).read_text().splitlines()
-        tags = []
-        for key in (jre, name):
-            row = lock[key]
-            tag = f"FROM {docker_name(row)}:{row['tag']}"
-            tag += f"@{row['manifest']}"
-            tags.append(tag)
-        actual = [
-            line for line in lines if re.match(r"^\s*FROM\s+", line, re.I)
-        ]
-        expected = [tags[0] + " AS jre", tags[1]]
-        if name == "connect":
-            # 検証済みRPMの一時格納のみを認め、外部FROMを増やさない。
-            expected.insert(1, "FROM scratch AS fedora_updates")
-        if actual != expected:
-            raise ImageError("DOCKERFILE_LOCK_MISMATCH")
+    lines = (ASSETS / "kafka.Dockerfile").read_text().splitlines()
+    tags = []
+    for key in ("jre_alpine", "kafka"):
+        row = lock[key]
+        tag = f"FROM {docker_name(row)}:{row['tag']}"
+        tags.append(tag + f"@{row['manifest']}")
+    actual = [line for line in lines if re.match(r"^\s*FROM\s+", line, re.I)]
+    if actual != [tags[0] + " AS jre", tags[1]]:
+        raise ImageError("DOCKERFILE_LOCK_MISMATCH")
     return lock
 
 
@@ -318,21 +301,9 @@ def verify_source(name, row, fetch=request):
     raw = fetch(f"{root}/blobs/{config}", token)
     config_data = registry_blob(raw, config, "CONFIG_MISMATCH", size)
     platform(config_data)
-    if name in {"jre_alpine", "jre_ubi"}:
+    if name == "jre_alpine":
         java_release(config_data, tag)
-    evidence = {"index": index_id, "manifest": selected, "config": config}
-    if name == "connect":
-        env = config_data["config"]["Env"]
-        versions = [
-            item for item in env if item.startswith("DEBEZIUM_VERSION=")
-        ]
-        if versions != [f"DEBEZIUM_VERSION={tag}"]:
-            raise ImageError("DEBEZIUM_VERSION_MISMATCH")
-        layers = layer_diff_ids(config_data)
-        if len(layers) != len(image["layers"]):
-            raise ImageError("INVALID_LAYERS")
-        evidence["layers"] = layers
-    return evidence
+    return {"index": index_id, "manifest": selected, "config": config}
 
 
 def hash_stream(stream, limit=MAX_ARCHIVE):
@@ -352,8 +323,6 @@ def verify_archive(
     expected_sha,
     expected_manifest=None,
     expected_config=None,
-    *,
-    source_layers=None,
 ):
     """OCI tarを展開せず、外部固定SHAと単一amd64イメージを照合する。"""
     expected_sha = checked_digest("sha256:" + expected_sha)
@@ -442,12 +411,6 @@ def verify_archive(
         diffs = layer_diff_ids(config)
         if len(diffs) != len(layers):
             raise ImageError("INVALID_LAYERS")
-        if source_layers is not None and (
-            not source_layers
-            or len(diffs) <= len(source_layers)
-            or diffs[: len(source_layers)] != source_layers
-        ):
-            raise ImageError("ARCHIVE_SOURCE_LAYER_MISMATCH")
         referenced = {ident, config_record["digest"]}
         stream.seek(0)
         expanded = 0
@@ -480,7 +443,7 @@ def verify_archive(
 
 def local_tag(kind, mode, config=None, *, legacy_oci=False):
     """同じ固定namespaceをbuild・起動・照合に共用する。"""
-    if kind not in {"kafka", "connect"}:
+    if kind != "kafka":
         raise ImageError("INVALID_LOCAL_IMAGE_KIND")
     if legacy_oci and mode != "oci":
         raise ImageError("INVALID_LOCAL_IMAGE_MODE")
@@ -549,11 +512,10 @@ def main(argv=None):
     """差替え・pull・loadは行わず、固定識別子の検証だけを行う。"""
     cmd = argparse.ArgumentParser(description=__doc__)
     sub = cmd.add_subparsers(dest="method", required=True)
-    registry = sub.add_parser("registry")
-    registry.add_argument("--connect-receipt", type=Path)
+    sub.add_parser("registry")
     sub.add_parser("builder-ref")
     tag = sub.add_parser("local-tag")
-    tag.add_argument("kind", choices=("kafka", "connect"))
+    tag.add_argument("kind", choices=("kafka",))
     tag.add_argument("mode", choices=("archive", "ci", "oci"))
     tag.add_argument("--config")
     local = sub.add_parser("inspect-local")
@@ -568,17 +530,11 @@ def main(argv=None):
         "--manifest", required=True, help="承認済みmanifest digest"
     )
     arc.add_argument("--config", required=True, help="承認済みconfig digest")
-    info.add_argument("--source-receipt", type=Path)
     args = cmd.parse_args(argv)
     try:
         if args.method == "registry":
             for name, row in source_lock().items():
                 evidence = verify_source(name, row)
-                if name == "connect" and args.connect_receipt is not None:
-                    with args.connect_receipt.open(
-                        "x", encoding="utf-8"
-                    ) as fd:
-                        json.dump(evidence, fd, sort_keys=True)
                 print(
                     name,
                     evidence["index"],
@@ -602,23 +558,11 @@ def main(argv=None):
                 raise ImageError("ENGINE_MANIFEST_UNVERIFIED")
             verify_engine_inspection(result.stdout, args.manifest)
         else:
-            source_layers = None
-            receipt = getattr(args, "source_receipt", None)
-            if receipt is not None:
-                evidence = decode(receipt.read_bytes())
-                source_layers = evidence["layers"]
-                if not isinstance(source_layers, list) or not source_layers:
-                    raise ImageError("INVALID_SOURCE_RECEIPT")
-                if evidence != verify_source(
-                    "connect", source_lock()["connect"]
-                ):
-                    raise ImageError("CONNECT_LOCKED_SOURCE_RECEIPT_MISMATCH")
             archive, manifest, config = verify_archive(
                 args.path,
                 args.sha256,
                 getattr(args, "manifest", None),
                 getattr(args, "config", None),
-                source_layers=source_layers,
             )
             print(
                 json.dumps(

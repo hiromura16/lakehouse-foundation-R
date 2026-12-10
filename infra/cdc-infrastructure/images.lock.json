@@ -7,27 +7,11 @@
     "registry": "registry-1.docker.io",
     "repository": "apache/kafka"
   },
-  "connect": {
-    "index": "sha256:9ee22dadfe44fefc03dd943a626f276d7b59594b0166af9cafa8b7c352838f5a",
-    "manifest": "sha256:cecf42220fa266a1e61352d64f21fb90f993982bd7245692c434cda7b8a4e35d",
-    "config": "sha256:f3a734337628c72ef1a2d4dbc2c15ef2094dc38030c9919518ea41a239576a02",
-    "tag": "3.6.4.Final",
-    "registry": "quay.io",
-    "repository": "debezium/connect"
-  },
   "jre_alpine": {
     "index": "sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70",
     "manifest": "sha256:c788d7d9ddc1cf0cf38a1735e14792eb2ff4dc6886e9658771095b7e36a69523",
     "config": "sha256:5649cf3d873b6600b777ddff8a1a89cffbfa19755e5334bfb61136e8ec7a59a9",
     "tag": "21.0.13.1_2-jre-alpine",
-    "registry": "registry-1.docker.io",
-    "repository": "library/eclipse-temurin"
-  },
-  "jre_ubi": {
-    "index": "sha256:754a45201c125309f311e7463aafa71b05cfe722334d5d68d9f141bda2258a9a",
-    "manifest": "sha256:fa0a977a72b614d76ac4b73c740e87d3fa59ab325d98bd25b35f5dfb31a4e7b9",
-    "config": "sha256:d9ac2dbedefeee4526eb407ba8a0e815faaeb2315190cc6cd9f2ce5ad7948581",
-    "tag": "21.0.13.1_2-jre-ubi9-minimal",
     "registry": "registry-1.docker.io",
     "repository": "library/eclipse-temurin"
   },
