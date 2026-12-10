@@ -1,11 +1,13 @@
 """初回接続探針は合格を推定せず、応答の秘密も公開しない。"""
 
 import io
+import json
 import unittest
 from unittest.mock import Mock
 
 from initial_status import (
     classify,
+    connect_runtime,
     connect_status,
     exact_offset,
     native_summary,
@@ -48,6 +50,56 @@ class InitialStatusTest(unittest.TestCase):
             safe, "connector=UNKNOWN task=FAILED reason=SQL_LOGIN"
         )
         self.assertEqual(classify("unknown credential p@ss!"), "UNKNOWN")
+
+    def test_connect_runtime_is_pinned_and_never_echoes_payload_fields(self):
+        release = "3.6.4.Final"
+        java_version = ".".join(("21", "0", "13", "1"))
+        java_tag = f"{java_version}_2-jre-ubi9-minimal"
+        worker = {"version": "4.3.0", "custom": "must not escape"}
+        self.assertEqual(
+            connect_runtime(
+                "connect-worker", json.dumps(worker), release, java_tag
+            ),
+            ("WORKER", "4.3.0"),
+        )
+        self.assertIsNone(
+            connect_runtime(
+                "connect-worker", json.dumps(worker), "3.7.1.Final", java_tag
+            )
+        )
+        plugin = {
+            "class": "io.debezium.connector.sqlserver.SqlServerConnector",
+            "type": "source",
+            "version": release,
+            "custom": "must not escape",
+        }
+        self.assertEqual(
+            connect_runtime(
+                "connect-plugin", json.dumps([plugin]), release, java_tag
+            ),
+            ("SQLSERVER_PLUGIN", release),
+        )
+        for bad in ([], [plugin, plugin], [{**plugin, "type": "sink"}]):
+            self.assertIsNone(
+                connect_runtime(
+                    "connect-plugin", json.dumps(bad), release, java_tag
+                )
+            )
+        java = (
+            f'openjdk version "{java_version}" 2026-04-21 LTS\n'
+            "OpenJDK Runtime Environment Temurin"
+            f" (build {java_version}+2-LTS)\n"
+            f"OpenJDK 64-Bit Server VM (build {java_version}+2-LTS)\n"
+        )
+        self.assertEqual(
+            connect_runtime("connect-java", java, release, java_tag),
+            ("JAVA", f"{java_version}+2"),
+        )
+        self.assertIsNone(
+            connect_runtime(
+                "connect-java", java.replace("+2", "+3"), release, java_tag
+            )
+        )
 
     def test_kafka_requires_exact_topic_partition_and_count(self):
         topic = "synthetic.fresh.meters"

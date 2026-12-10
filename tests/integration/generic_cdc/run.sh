@@ -412,10 +412,26 @@ verify_running_roles base generic-connect
 phase="initial-connect-rest"
 probe_connect() { connect_curl http://127.0.0.1:8083/ >/dev/null 2>&1; }
 retry_for 120 probe_connect
+phase="initial-connect-runtime"
+connect_curl http://127.0.0.1:8083/ 2>/dev/null |
+    python3 "$suite/initial_status.py" connect-worker
+connect_curl http://127.0.0.1:8083/connector-plugins 2>/dev/null |
+    python3 "$suite/initial_status.py" connect-plugin
+timeout 15 "${compose[@]}" exec -T generic-connect \
+    /opt/connect-java/bin/java -version 2>&1 |
+    python3 "$suite/initial_status.py" connect-java
+connect_container=$(timeout 10 "${compose[@]}" ps --quiet generic-connect 2>/dev/null)
+[[ "$connect_container" =~ ^[a-f0-9]{12,64}$ ]]
+# .Imageは実コンテナーのEngineが報告するID。上のmanifest検証とは区別。
+connect_engine_image=$(timeout 10 docker --context default inspect \
+    --type container --format '{{.Image}}' "$connect_container" 2>/dev/null)
+[[ "$connect_engine_image" =~ ^sha256:[0-9a-f]{64}$ ]]
+printf 'GENERIC_CDC_CONNECT_ENGINE_IMAGE_ID=%s\n' "$connect_engine_image"
 phase="initial-connect-put"
 put_connect apply
 phase="initial-connect-task"
 connect_status_wait
+echo "GENERIC_CDC_CONNECT_AND_TASK=RUNNING"
 phase="initial-kafka-snapshot-offsets"
 retry_for 240 snapshot_broker
 printf 'GENERIC_CDC_INITIAL_PASS=kafka-snapshot-offsets\n'

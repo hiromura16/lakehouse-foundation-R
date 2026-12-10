@@ -4,6 +4,13 @@ import argparse
 import json
 import re
 import sys
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[3]
+_LOCK = _ROOT / "infra/cdc-infrastructure/images.lock.json"
+_CONNECT_VERSIONS = {"3.7.1.Final": "4.3.1", "3.6.4.Final": "4.3.0"}
+_SQLSERVER = "io.debezium.connector.sqlserver.SqlServerConnector"
+_RUNTIME_STAGES = ("connect-worker", "connect-plugin", "connect-java")
 
 _STATES = {
     "UNASSIGNED",
@@ -66,6 +73,54 @@ def connect_status(doc: object) -> tuple[bool, str]:
     return state == task == "RUNNING", (
         f"connector={state} task={task} reason={reason}"
     )
+
+
+def connect_runtime(
+    stage: str, raw: str, release: str, java_tag: str
+) -> tuple[str, str] | None:
+    """実コンテナーの応答から、固定した期待値だけを照合・公開する。"""
+    worker = _CONNECT_VERSIONS.get(release)
+    if worker is None:
+        return None
+    if stage == "connect-java":
+        pinned = re.fullmatch(
+            r"(21[.][0-9.]+)_([0-9]+)-jre-ubi9-minimal", java_tag
+        )
+        if not pinned:
+            return None
+        version, build = pinned.groups()
+        runtime = f"{version}+{build}"
+        lines = raw.splitlines()
+        if (
+            len(lines) == 3
+            and re.fullmatch(
+                rf'openjdk version "{re.escape(version)}"(?: .*)?',
+                lines[0],
+            )
+            and re.search(
+                rf"[(]build {re.escape(runtime)}(?:-LTS)?[)]", lines[1]
+            )
+        ):
+            return "JAVA", runtime
+        return None
+    data = json.loads(raw)
+    if stage == "connect-worker":
+        if isinstance(data, dict) and data.get("version") == worker:
+            return "WORKER", worker
+        return None
+    if stage == "connect-plugin" and isinstance(data, list):
+        matches = [
+            row
+            for row in data
+            if isinstance(row, dict) and row.get("class") == _SQLSERVER
+        ]
+        if (
+            len(matches) == 1
+            and matches[0].get("type") == "source"
+            and matches[0].get("version") == release
+        ):
+            return "SQLSERVER_PLUGIN", release
+    return None
 
 
 def exact_offset(text: str, topic: str, count: int) -> bool:
@@ -132,7 +187,9 @@ def main() -> int:
     """探針は閉じた語彙だけを出力し、不合格時は非ゼロを返す。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "stage", choices=("put", "connect", "offset", "native", "empty-group")
+        "stage",
+        choices=("put", "connect", "offset", "native", "empty-group")
+        + _RUNTIME_STAGES,
     )
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--topic")
@@ -151,6 +208,22 @@ def main() -> int:
     raw = sys.stdin.read(65537)
     if len(raw) > 65536:
         return 1
+    if args.stage in _RUNTIME_STAGES:
+        try:
+            expected = json.loads(_LOCK.read_text(encoding="utf-8"))
+            evidence = connect_runtime(
+                args.stage,
+                raw,
+                expected["connect"]["tag"],
+                expected["jre_ubi"]["tag"],
+            )
+        except (ValueError, KeyError, TypeError, OSError, RecursionError):
+            evidence = None
+        if evidence is None:
+            return 1
+        label, observed = evidence
+        print(f"GENERIC_CDC_CONNECT_{label}={observed}")
+        return 0
     if args.stage == "empty-group":
         return 0 if empty_group_status(raw, args.group) else 1
     if args.stage == "put":
