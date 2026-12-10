@@ -566,6 +566,8 @@ def cdc_infra_jvm_ip_text(name, text, *, history=False):
             r'\+(?:1-LTS|2-ea|2-LTS)"\)\)$',
         ),
     }
+    if not history:
+        docker.pop("infra/cdc-infrastructure/connect.Dockerfile")
     if name in docker:
         os_name, digest, env = docker[name]
         patterns = (
@@ -589,9 +591,10 @@ def cdc_infra_jvm_ip_text(name, text, *, history=False):
     return "".join(masked)
 
 
-def cdc_infra_fedora_rpm_ip_text(name, text):
-    """公式Koji URLと版台帳で、Java RPM版だけをIPv4対象外にする。"""
-    previous = r"25\.0\.5\.0\.8"
+def cdc_infra_fedora_rpm_ip_text(name, text, *, history=False):
+    """既存のGit履歴に限り、公式RPM版を実IPと区別する。"""
+    if not history:
+        return text
     patched = r"25\.0\.5\.1\.2"
     rpm_name = r"java-25-openjdk(?:-crypto-adapter|-headless)?"
     if name == "infra/cdc-infrastructure/connect.Dockerfile":
@@ -605,8 +608,11 @@ def cdc_infra_fedora_rpm_ip_text(name, text):
         "infra/cdc-infrastructure/fedora-rpms.lock",
         "infra/cdc-infrastructure/verify-fedora-rpms.sh",
     ):
+        previous = r"25\.0\.4\.1\.1-1\.1"
+        if history:
+            previous += r"|25\.0\.5\.0\.8-3\.1"
         pattern = (
-            rf"^{rpm_name}\|1\|({previous})-3\.1\.fc44"
+            rf"^{rpm_name}\|1\|({previous})\.fc44"
             rf"\|({patched})-1\.1\.fc44$"
         )
     else:
@@ -625,7 +631,9 @@ def scan_text(name, text, terms, secrets, *, history=False):
     ip_lines = cdc_infra_jvm_ip_text(
         name, example_ip_text(name, svg_ip_text(name, text)), history=history
     )
-    ip_lines = cdc_infra_fedora_rpm_ip_text(name, ip_lines).splitlines()
+    ip_lines = cdc_infra_fedora_rpm_ip_text(
+        name, ip_lines, history=history
+    ).splitlines()
     for number, line in enumerate(text.splitlines(), 1):
         for rule, expression in RULES.items():
             if expression.search(line):

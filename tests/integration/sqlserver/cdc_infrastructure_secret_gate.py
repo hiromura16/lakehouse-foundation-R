@@ -35,7 +35,12 @@ CONNECT_LOG_CHECKPOINTS = {
     "after_archive_start",
     "before_final_down",
 }
-SMOKE_CONNECT_LOG_CHECKPOINTS = {"before_register", "before_final_down"}
+SMOKE_CONNECT_LOG_CHECKPOINTS = {
+    "before_register",
+    "before_connect_restart",
+    "after_connect_restart",
+    "before_final_down",
+}
 INITIALIZATION_FIELDS = {
     "stdout_match",
     "stderr_match",

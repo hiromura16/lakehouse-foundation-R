@@ -57,8 +57,8 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${CDC_TABLE_CONFIG_FILE:?v2のテーブル選択ファイルを指定してください}
-        target: /run/cdc/cdc-tables.json
+        source: ${CDC_TABLE_CONFIG_FILE:?汎用CDC設定（schema_version 1）を指定してください}
+        target: /run/cdc/generic-cdc-tables.json
         read_only: true
         bind:
           create_host_path: false

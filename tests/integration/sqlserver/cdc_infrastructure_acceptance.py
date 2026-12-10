@@ -71,6 +71,7 @@ from cdc_infrastructure_secret_gate import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 from cdc_infrastructure import (  # noqa: E402
     BOOTSTRAP,
@@ -95,6 +96,13 @@ from cdc_infrastructure_records import (  # noqa: E402
 from cdc_namespace_config import (  # noqa: E402
     LEGACY_NAMESPACE,
     namespace_environment,
+)
+
+from tests.integration.generic_cdc.initial_status import (  # noqa: E402
+    CONNECT_IMAGE,
+    connect_plugin,
+    runtime_evidence,
+    version_evidence,
 )
 
 PROJECT = CDC_INFRA_PROJECT
@@ -171,7 +179,7 @@ def archives(directory):
     """安全なダイジェスト3種類の証拠だけを受け取る。"""
     check(directory.is_dir())
     found = {}
-    for kind in ("kafka", "connect"):
+    for kind in ("kafka",):
         body = json.loads((directory / (kind + ".json")).read_bytes())
         expected = {
             key: body[key] for key in ("archive_sha256", "manifest", "config")
@@ -383,8 +391,8 @@ def write_fixture_selection(path, tables):
     """許可済みの合成選定だけを新規・モード0600で記録する。"""
     check(tuple(tables) in {(FIRST,), TABLES})
     value = {
-        "version": 2,
-        "database": DATABASE,
+        "schema_version": 1,
+        "source": {"database": DATABASE},
         "tables": [
             {
                 "schema": SCHEMA,
@@ -582,7 +590,6 @@ def create_env(
     check(re.fullmatch(r"[A-Za-z0-9_-]{22}", cluster) is not None)
     data = {
         "CDC_INFRA_KAFKA_IMAGE": image_tag("kafka", found["kafka"]),
-        "CDC_INFRA_CONNECT_IMAGE": image_tag("connect", found["connect"]),
         "CDC_INFRA_CLUSTER_ID": cluster,
         "CDC_INFRA_SQL_HOST": SQL_ALIAS,
         "CDC_INFRA_SQL_PORT": "1433",
@@ -738,28 +745,6 @@ class Runtime:
         receipt.chmod(0o600)
         self.oci_receipt = receipt
         self.cli_env = os.environ.copy()
-
-    def reject_wrong_offline_image(self, found):
-        """別の合成イメージをaliasへ置き、開始前の拒否を実行する。"""
-        connect = found["connect"]
-        alias = local_tag("connect", "oci", connect["config"])
-        command(
-            (
-                *DOCKER,
-                "image",
-                "tag",
-                image_tag("kafka", found["kafka"]),
-                alias,
-            )
-        )
-        try:
-            self.contract("verify-local", expect="LOADED_OCI_IMAGE_MISMATCH")
-            check(not self.compose("ps", "--all", "-q").strip())
-        finally:
-            command(
-                (*DOCKER, "image", "tag", image_tag("connect", connect), alias)
-            )
-        self.contract("verify-local")
 
     def started(self, service):
         """対象外コンテナの同一ID・開始時刻が変わらないことを観測する。"""
@@ -997,6 +982,7 @@ class Runtime:
             in (
                 "/",
                 "/connectors",
+                "/connector-plugins",
                 f"/connectors/{connector}/config",
                 f"/connectors/{connector}/offsets",
                 f"/connectors/{connector}/status",
@@ -1181,9 +1167,108 @@ class Runtime:
             )
         return offsets
 
+    def connect_evidence(self):
+        """公式タグで起動したConnectの機能と診断値を区別する。"""
+        architecture = observation(
+            lambda: self.compose("exec", "-T", CONNECT, "uname", "-m").strip()
+        )
+        platform = {b"x86_64": "linux/amd64", b"aarch64": "linux/arm64"}.get(
+            architecture, "UNAVAILABLE"
+        )
+        plugin = connect_plugin(self.rest("/connector-plugins"))
+        check(plugin is not None, "CDC_CONNECT_SQLSERVER_PLUGIN_UNAVAILABLE")
+        release = version_evidence(plugin.get("version"))
+        worker = observation(lambda: json.dumps(self.rest("/"))) or ""
+        java = (
+            observation(
+                lambda: self.compose(
+                    "exec", "-T", CONNECT, "sh", "-c", "java -version 2>&1"
+                ).decode()
+            )
+            or ""
+        )
+        ident = observation(lambda: self.started(CONNECT)[0])
+        image = (
+            observation(
+                lambda: (
+                    command(
+                        (
+                            *DOCKER,
+                            "inspect",
+                            "--type",
+                            "container",
+                            "--format",
+                            "{{.Image}}",
+                            ident,
+                        )
+                    )
+                    .decode()
+                    .strip()
+                )
+            )
+            if ident
+            else None
+        )
+        digests = (
+            observation(
+                lambda: json.loads(
+                    command(
+                        (
+                            *DOCKER,
+                            "image",
+                            "inspect",
+                            "--format",
+                            "{{json .RepoDigests}}",
+                            image,
+                        )
+                    )
+                )
+            )
+            if isinstance(image, str)
+            and re.fullmatch(r"sha256:[0-9a-f]{64}", image)
+            else None
+        )
+        commit = (
+            observation(
+                lambda: (
+                    command(("git", "-C", str(ROOT), "rev-parse", "HEAD"))
+                    .decode()
+                    .strip()
+                )
+            )
+            or ""
+        )
+        run_id = os.environ.get("GITHUB_RUN_ID", "")
+        observed = {
+            "CONFIGURED_TAG": CONNECT_IMAGE,
+            "ARCHITECTURE": platform,
+            "SQLSERVER_PLUGIN": release,
+            "GIT_SHA": (
+                commit
+                if re.fullmatch(r"[0-9a-f]{40}", commit)
+                else "UNAVAILABLE"
+            ),
+            "GITHUB_RUN_ID": (
+                run_id
+                if re.fullmatch(r"[0-9]{1,25}", run_id)
+                else "UNAVAILABLE"
+            ),
+        }
+        for label, payload in (
+            ("connect-worker", worker),
+            ("connect-java", java),
+            (
+                "connect-image",
+                json.dumps({"image_id": image, "repo_digests": digests}),
+            ),
+        ):
+            observed.update(runtime_evidence(label, payload))
+        for label, value in observed.items():
+            print(f"CDC_INFRA_CONNECT_{label}={value}", flush=True)
+
     def java(self, service):
         """稼働JVMのexeとJDKを確認し、UID・制限値だけを受入証跡にする。"""
-        check(service in (BROKER, CONNECT))
+        check(service == BROKER)
         version = self.compose(
             "exec",
             "-T",
@@ -1366,7 +1451,7 @@ def verify_host_uid_boundary(runtime):
         "GITHUB_WORKFLOW_REF",
         *(
             "CDC_INFRA_" + service + "_CI_IMAGE_" + field
-            for service in ("KAFKA", "CONNECT")
+            for service in ("KAFKA",)
             for field in ("CONFIG", "MANIFEST")
         ),
     }
@@ -1655,7 +1740,7 @@ class FunctionalSmokeRuntime(Runtime):
 
 def prove_poc_stream(runtime, writer):
     """合成SQLの変更と確定LSN・履歴・継続証跡を実brokerで検査する。"""
-    runtime.require_image(CONNECT, "CONNECT")
+    runtime.connect_evidence()
     status = runtime.rest(
         f"/connectors/{runtime.namespace.connector_name}/status"
     )
@@ -1684,7 +1769,7 @@ def prove_poc_stream(runtime, writer):
     expected.extend(((key, "d", updated, None), (key, "t", None, None)))
     lsn = assert_events(runtime, expected)
     check(lsn is not None, "CDC_SMOKE_CHANGE_LSN_MISSING")
-    persisted(runtime, initial_offset, commit=lsn)
+    offset = persisted(runtime, initial_offset, commit=lsn)
     check(
         runtime.high(HISTORY) == initial_history
         and runtime.state_evidence() == history,
@@ -1693,6 +1778,32 @@ def prove_poc_stream(runtime, writer):
     runtime.contract("capture-state")
     runtime.contract("check")
     stage("FUNCTIONAL_CDC_SQL_IUD_AND_DURABLE_STATE_VERIFIED")
+    broker_before = runtime.started(BROKER)
+    runtime.check_connect_logs("before_connect_restart")
+    runtime.compose("restart", CONNECT)
+    runtime.contract("check")
+    runtime.check_connect_logs("after_connect_restart")
+    check(runtime.started(BROKER) == broker_before)
+    check(runtime.offsets() == offset, "CDC_SMOKE_OFFSET_RESTORE")
+    check(
+        runtime.high(HISTORY) == initial_history
+        and runtime.state_evidence() == history,
+        "CDC_SMOKE_RESTART_HISTORY_CHANGED",
+    )
+    label = "cdc-infrastructure smoke resume"
+    resumed_key = FIXTURE_IDS[2]
+    write_primary(writer, "insert", resumed_key, label)
+    expected.append((resumed_key, "c", None, label))
+    resumed_lsn = assert_events(runtime, expected)
+    check(resumed_lsn is not None, "CDC_SMOKE_RESTART_LSN_MISSING")
+    persisted(runtime, offset, commit=resumed_lsn)
+    stage("FUNCTIONAL_CDC_SAVE_RESUMED_STATE")
+    runtime.state = runtime.state.with_name(
+        "cdc-infrastructure-smoke-resumed-state-receipt.json"
+    )
+    runtime.contract("capture-state")
+    runtime.contract("check")
+    stage("FUNCTIONAL_CDC_CONNECT_RESTART_VERIFIED")
 
 
 def verify_runtime(
@@ -1764,7 +1875,7 @@ def verify_runtime(
         stage(phase)
         verify_host_uid_boundary(runtime)
         runtime.java(BROKER)
-        runtime.java(CONNECT)
+        runtime.connect_evidence()
         if not poc:
             verify_jdbc_hostname(runtime, stage_dir, port)
         broker_version = (
@@ -1781,8 +1892,6 @@ def verify_runtime(
         check(
             re.fullmatch(r"4\.3\.2(?: \(Commit:[a-f0-9]+\))?", broker_version)
         )
-        check(runtime.rest("/")["version"] == "4.3.1")
-        print("CDC_INFRA_VERSIONS=KAFKA_4_3_2_CONNECT_4_3_1", flush=True)
         phase = "REGISTRATION_IDEMPOTENT"
         stage(phase)
         runtime.contract("register")
@@ -1904,15 +2013,12 @@ def verify_runtime(
         )
         runtime.contract("capture-state")
 
-        phase = "COLD_ARCHIVE_RESTORE_EXISTING_STATE"
+        phase = "COLD_KAFKA_ARCHIVE_RESTORE_EXISTING_STATE"
         stage(phase)
         runtime.check_connect_logs("before_cold_down")
         runtime.down()
         restore_images(directory, found)
         runtime.select_offline(directory, found)
-        phase = "REJECT_BAD_ARTIFACT_AND_RESTORE"
-        stage(phase)
-        runtime.reject_wrong_offline_image(found)
         phase = "REJECT_FAILED_START_AND_RESTORE"
         stage(phase)
         runtime.exercise_failed_start()
@@ -1920,7 +2026,7 @@ def verify_runtime(
         write_primary(writer, "insert", key, "cdc-infrastructure cold")
         runtime.up(pristine=False)
         runtime.java(BROKER)
-        runtime.java(CONNECT)
+        runtime.connect_evidence()
         check(runtime.state_evidence() == history)
         expected.append((key, "c", None, "cdc-infrastructure cold"))
         commit = assert_events(runtime, expected)

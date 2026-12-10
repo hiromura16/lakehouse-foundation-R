@@ -46,6 +46,7 @@ jobs:
     - name: Check out complete public history
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
+        ref: ${{ (inputs.generic-cdc-poc && github.event.pull_request.head.sha) || github.sha }}
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Python
@@ -172,7 +173,7 @@ jobs:
         docker compose --env-file "$site" \
           -f compose.yaml -f deploy/monitoring/compose.alerting.yaml config --quiet
         CDC_SETTINGS_FILE="$tools/settings.json" \
-          CDC_TABLE_CONFIG_FILE="$tools/cdc-tables.json" \
+          CDC_TABLE_CONFIG_FILE="$tools/generic-cdc-tables.json" \
           CDC_CONTROL_PASSWORD_FILE="$tools/control-password" \
           CDC_HBA_FILE="$tools/pg-hba.conf" COMPOSE_PROJECT_NAME=lakehouse-r \
           docker compose --env-file "$site" -f compose.yaml -f deploy/sources/compose.cdc.yaml config --quiet
@@ -187,7 +188,6 @@ jobs:
           -f deploy/monitoring/compose.host-metrics.yaml config --quiet
         # ここでは構成解決だけ。実OCIや非公開設定は隔離受入側が検証する。
         export CDC_INFRA_KAFKA_IMAGE=static-ci-kafka:fixture
-        export CDC_INFRA_CONNECT_IMAGE=static-ci-connect:fixture
         export CDC_INFRA_CLUSTER_ID=static-ci-only
         export CDC_INFRA_SQL_PROPERTIES_FILE="$tools/static-ci-sql.properties"
         export CDC_INFRA_TRUSTSTORE_FILE="$tools/static-ci-truststore.p12"

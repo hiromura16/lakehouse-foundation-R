@@ -109,10 +109,10 @@ jobs:
         run: |
           [[ "$CDC_INFRA_OCI_AGE_RECIPIENT" =~ ^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$ ]] \
             || { echo CDC_INFRA_AGE_RECIPIENT_REQUIRED >&2; exit 1; }
-      - name: 不変入力からOCIを1回ビルドし実イメージを確認
+      - name: Kafka OCIを1回ビルドし実イメージを確認
         shell: bash
         run: bash tests/integration/sqlserver/cdc_infrastructure_images.sh
-      - name: OCIをCI用公開鍵に暗号化
+      - name: Kafka OCIをCI用公開鍵に暗号化
         id: seal
         shell: bash
         env:
@@ -177,7 +177,7 @@ jobs:
         run: |
           python3 -m tests.integration.sqlserver.cdc_infrastructure_handoff \
             consume "$CDC_INFRA_ARCHIVES_DIR"
-      - name: SHA-256固定のTrivyとFedora補完で実行イメージを照合
+      - name: SHA-256固定のTrivyでKafka実行イメージを検査
         timeout-minutes: 10
         shell: bash
         run: |
@@ -259,6 +259,8 @@ jobs:
           python3 -m tests.integration.sqlserver.cdc_infrastructure_handoff \
             consume "$CDC_INFRA_ARCHIVES_DIR"
       - uses: ./.github/actions/setup-pinned-uv
+      - name: 公式Debezium Connectのバージョンタグを取得
+        run: docker --context default pull --platform linux/amd64 quay.io/debezium/connect:3.6.4.Final
       - name: SQL ServerからKafkaまでの受入を実行
         shell: bash
         env:
@@ -330,24 +332,19 @@ jobs:
 
           phase, directory = sys.argv[1:]
           try:
-              aliases = []
-              for kind in ("kafka", "connect"):
-                  receipt = Path(directory) / f"{kind}.json"
-                  record = json.loads(receipt.read_bytes())
-                  alias = local_tag(kind, "oci", record["config"])
-                  aliases.append((alias, record["manifest"]))
+              receipt = Path(directory) / "kafka.json"
+              record = json.loads(receipt.read_bytes())
+              alias = local_tag("kafka", "oci", record["config"])
               if phase == "after":
-                  # 両方が正しい場合だけ除去する。source/ciタグは残す。
-                  for alias, manifest in aliases:
-                      subprocess.run(
-                          (sys.executable, "scripts/cdc_infrastructure_images.py",
-                           "inspect-local", alias, "--manifest", manifest),
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                          timeout=30, check=True,
-                      )
-                  for alias, _ in aliases:
-                      docker("rm", "--no-prune", alias)
-              if any(present(alias) for alias, _ in aliases):
+                  # 正しいKafka OCI別名だけを除去する。source/ciタグは残す。
+                  subprocess.run(
+                      (sys.executable, "scripts/cdc_infrastructure_images.py",
+                       "inspect-local", alias, "--manifest", record["manifest"]),
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                      timeout=30, check=True,
+                  )
+                  docker("rm", "--no-prune", alias)
+              if present(alias):
                   raise ValueError("OCI aliases remain")
           except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
               sys.exit(1)

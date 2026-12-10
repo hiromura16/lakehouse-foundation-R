@@ -18,7 +18,7 @@ class TopicReconciliationTest(unittest.TestCase):
 
     def setUp(self):
         self.selection = parse_table_config(
-            b'{"version":2,"database":"fixture","tables":['
+            b'{"schema_version":1,"source":{"database":"fixture"},"tables":['
             b'{"schema":"sample","table":"a","enabled":true,'
             b'"primary_key":["id"],"current_state":true,'
             b'"capture_generation":"capture-'

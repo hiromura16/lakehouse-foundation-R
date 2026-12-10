@@ -173,7 +173,7 @@ class TriggerBoundaryTest(unittest.TestCase):
         for path in (
             "compose.cdc.infrastructure.verified-tls.yaml",
             "infra/cdc-infrastructure/private-sql-check.sh",
-            "infra/cdc-infrastructure/verify-fedora-rpms.sh",
+            "infra/cdc-infrastructure/kafka.Dockerfile",
             "scripts/cdc_infrastructure_records.py",
             "tests/integration/sqlserver/run.sh",
             "tests/integration/sqlserver/cdc_infrastructure_secret_gate.py",
@@ -244,35 +244,22 @@ class TriggerBoundaryTest(unittest.TestCase):
                 self.assertTrue(path_match(paths, changed))
         self.assertFalse(path_match(paths, "README.md"))
         jobs = doc["jobs"]
-        self.assertEqual(
-            set(jobs), {"source-quality", "synthetic", "gate-results"}
-        )
+        self.assertEqual(set(jobs), {"source-quality", "generic-cdc-e2e"})
         source = jobs["source-quality"]
         self.assertEqual(source["if"], GENERIC_OWNER)
         self.assertEqual(source["uses"], "./.github/workflows/validate.yml")
         self.assertEqual(source["with"], {"generic-cdc-poc": "true"})
-        job = jobs["synthetic"]
+        job = jobs["generic-cdc-e2e"]
         self.assertEqual(job["needs"], "source-quality")
         self.assertEqual(job["runs-on"], "ubuntu-26.04")
         self.assertEqual(job["if"], GENERIC_OWNER)
-        self.assertEqual(
-            set(job["outputs"]),
-            {
-                "build-oci",
-                "trino-os",
-                "security-minimum",
-                "cdc-e2e",
-                "cleanup",
-            },
+        self.assertNotIn("outputs", job)
+        self.assertTrue(
+            any(
+                "quay.io/debezium/connect:3.6.4.Final" in step.get("run", "")
+                for step in job["steps"]
+            )
         )
-        self.assertEqual(
-            job["outputs"]["trino-os"],
-            "${{ steps.security-minimum.outputs.trino-os }}",
-        )
-        report = jobs["gate-results"]
-        self.assertEqual(report["needs"], ["source-quality", "synthetic"])
-        self.assertEqual(report["runs-on"], "ubuntu-26.04")
-        self.assertEqual(report["if"], "always() && " + GENERIC_OWNER)
         for candidate in jobs.values():
             self.assertNotIn("secrets", candidate)
             self.assertNotIn("secrets.", repr(candidate))
@@ -783,12 +770,9 @@ class TriggerBoundaryTest(unittest.TestCase):
                 script = "scripts/cdc_infrastructure_images.py"
                 shutil.copyfile(WORKFLOWS.parents[1] / script, root / script)
 
-                for kind, config, manifest in (
-                    ("kafka", "a", "c"),
-                    ("connect", "b", "d"),
-                ):
+                for kind, config, manifest in (("kafka", "a", "c"),):
                     manifest_value = "sha256:" + manifest * 64
-                    if case == "typed-manifest" and kind == "connect":
+                    if case == "typed-manifest":
                         manifest_value = 7
                     (root / f"{kind}.json").write_text(
                         json.dumps(
@@ -813,8 +797,7 @@ class TriggerBoundaryTest(unittest.TestCase):
                     'then touch "$RUNNER_TEMP/residual"; fi\n'
                     'if [[ "$CDC_INFRA_FIXTURE_SCOPE" == full || '
                     '"$CASE" == unexpected-alias ]]; then\n'
-                    '  touch "$RUNNER_TEMP/kafka.alias" '
-                    '"$RUNNER_TEMP/connect.alias"\n'
+                    '  touch "$RUNNER_TEMP/kafka.alias"\n'
                     "fi\n",
                     encoding="utf-8",
                 )
@@ -834,7 +817,6 @@ if [[ "$3" != image ]]; then
 fi
 case "${!#}" in
   *-kafka:oci-*) kind=kafka; letter=c; config=a ;;
-  *-connect:oci-*) kind=connect; letter=d; config=b ;;
   *) exit 23 ;;
 esac
 printf -v digits '%064d' 0
@@ -847,12 +829,12 @@ case "$4" in
     [[ -f "$tag" && "$CASE" != alias-inspect-error ]]
     [[ "$5 $6" == "--platform linux/amd64" && "$7" == --format ]]
     type=application/vnd.oci.image.manifest.v1+json
-    if [[ "$CASE" == wrong-alias && "$kind" == connect ]]; then
+    if [[ "$CASE" == wrong-alias ]]; then
       letter=b
     fi
     manifest="sha256:${digits//0/$letter}"
     id="$manifest"
-    if [[ "$CASE" == wrong-oci-id && "$kind" == connect ]]; then
+    if [[ "$CASE" == wrong-oci-id ]]; then
       id="sha256:${digits//0/$config}"
     fi
     printf '{"mediaType":"%s","digest":"%s"}\\n' "$type" "$manifest"
@@ -939,7 +921,7 @@ esac""",
                     "typed-manifest",
                     "alias-inspect-error",
                 ):
-                    self.assertTrue((root / "connect.alias").exists())
+                    self.assertFalse((root / "connect.alias").exists())
                 if case == "ok":
                     self.assertFalse(list(root.glob("*.alias")))
                 if case == "unexpected-alias":

@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 1
 MAX_PRIMARY_KEY_COLUMNS = 16
 MAX_CONFIG_BYTES = 1024 * 1024
 MAX_TABLES = 1024
@@ -141,17 +141,20 @@ def parse_table_config(data: bytes) -> TableConfig:
             raise
         raise TableConfigError("TABLE_CONFIG_INVALID_JSON") from None
     if not isinstance(values, dict) or values.keys() != {
-        "version",
-        "database",
+        "schema_version",
+        "source",
         "tables",
     }:
         raise TableConfigError("TABLE_CONFIG_INVALID_KEYS")
     if (
-        type(values["version"]) is not int
-        or values["version"] != SCHEMA_VERSION
+        type(values["schema_version"]) is not int
+        or values["schema_version"] != SCHEMA_VERSION
     ):
         raise TableConfigError("TABLE_CONFIG_UNSUPPORTED_VERSION")
-    database = _identifier(values["database"], "TABLE_CONFIG_INVALID_DATABASE")
+    source = values["source"]
+    if not isinstance(source, dict) or source.keys() != {"database"}:
+        raise TableConfigError("TABLE_CONFIG_INVALID_SOURCE")
+    database = _identifier(source["database"], "TABLE_CONFIG_INVALID_DATABASE")
     rows = values["tables"]
     if not isinstance(rows, list) or len(rows) > MAX_TABLES:
         raise TableConfigError("TABLE_CONFIG_INVALID_TABLES")

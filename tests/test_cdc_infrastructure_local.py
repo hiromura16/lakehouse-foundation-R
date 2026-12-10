@@ -4,13 +4,11 @@ import io
 import json
 import os
 import sys
-import tarfile
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest.mock import Mock, call, patch
-from zipfile import ZipFile
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import cdc_infrastructure as stage  # noqa: E402
@@ -26,7 +24,6 @@ JAVA = (
 )
 IDS = {
     "KAFKA_IMAGE": "sha256:" + "b" * 64,
-    "CONNECT_IMAGE": "sha256:" + "c" * 64,
 }
 
 
@@ -43,27 +40,8 @@ def values():
     }
 
 
-def archive_for_classes(root, files):
-    """プラグインクラス名だけを持つ合成JAR群をtarで包む。"""
-    raw = io.BytesIO()
-    with tarfile.open(fileobj=raw, mode="w") as archive:
-        directory = tarfile.TarInfo(root)
-        directory.type = tarfile.DIRTYPE
-        archive.addfile(directory)
-        for name, entries in files.items():
-            jar = io.BytesIO()
-            with ZipFile(jar, "w") as zipped:
-                for entry in entries:
-                    zipped.writestr(entry, bytes.fromhex("cafebabe"))
-            info = tarfile.TarInfo(root + "/" + name)
-            info.size = len(jar.getvalue())
-            archive.addfile(info, io.BytesIO(jar.getvalue()))
-    raw.seek(0)
-    return raw
-
-
 class LocalProbeTest(unittest.TestCase):
-    """デーモンとJAR検査の境界を合成応答でテストする。"""
+    """KafkaローカルIDとデーモンの境界を合成応答でテストする。"""
 
     def test_exact_local_tags_only_and_no_ci(self):
         """他モードのイメージやCI証跡を使い回さない。"""
@@ -72,23 +50,23 @@ class LocalProbeTest(unittest.TestCase):
             set(stage.image_selection(good, {}, local_poc=True)), set(IDS)
         )
         for reference in (
-            "foundation-r-cdc-infra-connect:latest",
-            "foundation-r-cdc-infra-connect:candidate",
-            "foundation-r-cdc-infra-connect:main-123",
-            "example.invalid/" + good["CONNECT_IMAGE"],
-            good["KAFKA_IMAGE"],
+            "foundation-r-cdc-infra-kafka:latest",
+            "foundation-r-cdc-infra-kafka:candidate",
+            "foundation-r-cdc-infra-kafka:main-123",
+            "example.invalid/" + good["KAFKA_IMAGE"],
+            "quay.io/debezium/connect:3.6.4.Final",
         ):
             with self.subTest(reference=reference):
                 with self.assertRaisesRegex(
                     local.LocalImageError, "TAG_INVALID"
                 ):
                     stage.image_selection(
-                        dict(good, CONNECT_IMAGE=reference), {}, local_poc=True
+                        dict(good, KAFKA_IMAGE=reference), {}, local_poc=True
                     )
         for env in (
             {"GITHUB_ACTIONS": "true"},
             {"CI": "true"},
-            {"CDC_INFRA_CONNECT_CI_IMAGE_MANIFEST": ""},
+            {"CDC_INFRA_KAFKA_CI_IMAGE_MANIFEST": ""},
         ):
             with self.subTest(env=env):
                 with self.assertRaisesRegex(
@@ -100,7 +78,7 @@ class LocalProbeTest(unittest.TestCase):
         """pullやタグ名だけで承認しない。"""
         for platform in (("linux", "arm64"), ("windows", "amd64")):
             output = "\n".join(
-                map(json.dumps, (IDS["CONNECT_IMAGE"], *platform))
+                map(json.dumps, (IDS["KAFKA_IMAGE"], *platform))
             )
             with self.assertRaisesRegex(
                 local.LocalImageError, "NOT_LINUX_AMD64"
@@ -110,92 +88,6 @@ class LocalProbeTest(unittest.TestCase):
             local.identify(
                 Mock(return_value=(1, "", "not found")), "synthetic"
             )
-
-    def test_probe_does_not_start_without_sqlserver_class(self):
-        """ファイル名だけが合う偽JARは起動前に拒否する。"""
-        docker = Mock(side_effect=[(0, IDENT, ""), (0, "", "")])
-        with self.assertRaisesRegex(
-            local.LocalImageError, "SQLSERVER_PLUGIN_MISMATCH"
-        ):
-            local.verify_connect(
-                docker,
-                IDS["CONNECT_IMAGE"],
-                stage.java_safe,
-                Mock(return_value=False),
-            )
-        self.assertEqual(
-            docker.call_args_list[-1], call(["rm", "-f", "-v", IDENT])
-        )
-        self.assertFalse(
-            any(item.args[0][0] == "start" for item in docker.call_args_list)
-        )
-
-    def test_static_inventory_rejects_renamed_plugins(self):
-        """別名を付けたOracle・ApicurioのJARもクラスから拒否する。"""
-        for root, filename, plugin in (
-            (
-                "connect",
-                "renamed.jar",
-                "io/debezium/connector/oracle/Foo.class",
-            ),
-            ("external_libs", "renamed.bin", "io/apicurio/registry/Foo.class"),
-        ):
-            with self.subTest(root=root):
-                raw = archive_for_classes(root, {filename: [plugin]})
-                with self.assertRaisesRegex(
-                    local.LocalImageError, "FORBIDDEN_PLUGIN"
-                ):
-                    local.plugin_tree(raw, root)
-
-    def test_static_inventory_requires_actual_class_at_expected_path(self):
-        """配布名だけの入力と実クラス付き合成JARを区別する。"""
-        target = "debezium-connector-sqlserver/" + local.SQLSERVER_JAR
-        raw = archive_for_classes("connect", {target: [local.SQLSERVER_CLASS]})
-        self.assertTrue(local.plugin_tree(raw, "connect"))
-        raw = archive_for_classes(
-            "connect", {target: ["synthetic/Other.class"]}
-        )
-        with self.assertRaisesRegex(local.LocalImageError, "SQLSERVER_PLUGIN"):
-            local.plugin_tree(raw, "connect")
-
-    def test_runtime_probe_isolated_and_requires_temurin(self):
-        """隔離オプションを固定し、Java銘柄・版の不一致や検査失敗を拒否する。"""
-        for code, output, success in (
-            (0, JAVA, True),
-            (0, JAVA.replace("Temurin", "Other"), False),
-            (0, JAVA.replace(JAVA_VERSION, "21.0.10"), False),
-            (1, JAVA, False),
-        ):
-            docker = Mock(
-                side_effect=[
-                    (0, IDENT, ""),
-                    (code, "", output),
-                    (0, "", ""),
-                ]
-            )
-            inspect = Mock(side_effect=[True, False])
-            if success:
-                local.verify_connect(
-                    docker, IDS["CONNECT_IMAGE"], stage.java_safe, inspect
-                )
-            else:
-                with self.assertRaisesRegex(
-                    local.LocalImageError, "CONNECT_PROBE_FAILED"
-                ):
-                    local.verify_connect(
-                        docker, IDS["CONNECT_IMAGE"], stage.java_safe, inspect
-                    )
-            create = docker.call_args_list[0].args[0]
-            self.assertIn(IDS["CONNECT_IMAGE"], create)
-            for arg in (
-                "--network=none",
-                "--read-only",
-                "--cap-drop=ALL",
-                "--pull=never",
-            ):
-                self.assertIn(arg, create)
-            self.assertNotIn("--env-file", create)
-            self.assertNotIn("--volume", create)
 
 
 class LocalCliTest(unittest.TestCase):
@@ -209,9 +101,9 @@ class LocalCliTest(unittest.TestCase):
         self.receipt = self.env.with_name("local-poc-image-lock.json")
         self.env.with_name("tables.json").write_bytes(
             (
-                '{"version":2,"database":"'
+                '{"schema_version":1,"source":{"database":"'
                 + values()["SQL_DATABASE"]
-                + '","tables":[{"schema":"selection","table":"events",'
+                + '"},"tables":[{"schema":"selection","table":"events",'
                 '"enabled":true,"primary_key":["id"],"current_state":true,'
                 '"capture_generation":"capture-' + "a" * 64 + '"}]}'
             ).encode()
@@ -248,7 +140,6 @@ class LocalCliTest(unittest.TestCase):
             patch.object(
                 stage.Runtime, "inspect_local_poc", return_value=dict(self.ids)
             ),
-            patch.object(local, "verify_connect") as probe,
             patch.object(
                 stage, "ensure_selected_topics", return_value=()
             ) as topics,
@@ -256,33 +147,33 @@ class LocalCliTest(unittest.TestCase):
             redirect_stdout(io.StringIO()),
         ):
             self.assertEqual(stage.main(), expected)
-        return error.getvalue(), probe.call_count, topics.call_count
+        return error.getvalue(), topics.call_count
 
     def test_receipt_mode_and_drift(self):
         """初回planだけが承認を記録し、後続のタグ変更は操作前に停止する。"""
         self.assertEqual(
             self.run_cli("plan", expected=1)[0], "IMAGE_NOT_IMMUTABLE\n"
         )
-        error, probe, topics = self.run_cli(
+        error, topics = self.run_cli(
             "topics", "--local-poc", "--initialize", expected=1
         )
         self.assertEqual(
-            (error, probe, topics), ("LOCAL_POC_IMAGE_LOCK_REQUIRED\n", 0, 0)
+            (error, topics), ("LOCAL_POC_IMAGE_LOCK_REQUIRED\n", 0)
         )
-        self.assertEqual(self.run_cli("plan", "--local-poc"), ("", 1, 0))
+        self.assertEqual(self.run_cli("plan", "--local-poc"), ("", 0))
         self.assertEqual(self.receipt.stat().st_mode & 0o777, 0o600)
         self.assertEqual(json.loads(self.receipt.read_text())["images"], IDS)
         self.assertEqual(
-            self.run_cli("topics", "--local-poc", "--initialize"), ("", 0, 1)
+            self.run_cli("topics", "--local-poc", "--initialize"), ("", 1)
         )
         self.ids["KAFKA_IMAGE"] = "sha256:" + "d" * 64
         self.assertEqual(
             self.run_cli("topics", "--local-poc", "--initialize", expected=1),
-            ("LOCAL_POC_IMAGE_LOCK_MISMATCH\n", 0, 0),
+            ("LOCAL_POC_IMAGE_LOCK_MISMATCH\n", 0),
         )
         self.assertEqual(
             self.run_cli("plan", "--local-poc", expected=1),
-            ("LOCAL_POC_IMAGE_LOCK_MISMATCH\n", 0, 0),
+            ("LOCAL_POC_IMAGE_LOCK_MISMATCH\n", 0),
         )
 
     def test_old_lock_blocks_new_approval(self):
@@ -292,19 +183,19 @@ class LocalCliTest(unittest.TestCase):
         legacy.chmod(0o600)
         self.assertEqual(
             self.run_cli("plan", "--local-poc", expected=1),
-            ("LOCAL_POC_IMAGE_LOCK_MIGRATION_REQUIRED\n", 0, 0),
+            ("LOCAL_POC_IMAGE_LOCK_MIGRATION_REQUIRED\n", 0),
         )
         self.assertEqual(legacy.read_text(), "{}")
         self.assertFalse(self.receipt.exists())
 
     def test_image_lock_cannot_authorize_another_site_in_directory(self):
         """固定basenameでも、異なるenvを同じ承認として扱わない。"""
-        self.assertEqual(self.run_cli("plan", "--local-poc"), ("", 1, 0))
+        self.assertEqual(self.run_cli("plan", "--local-poc"), ("", 0))
         previous = self.receipt.read_bytes()
         self.env = self.env.with_name("another-site.env")
         self.assertEqual(
             self.run_cli("plan", "--local-poc", expected=1),
-            ("LOCAL_POC_IMAGE_LOCK_MISMATCH\n", 0, 0),
+            ("LOCAL_POC_IMAGE_LOCK_MISMATCH\n", 0),
         )
         self.assertEqual(self.receipt.read_bytes(), previous)
 
@@ -313,12 +204,12 @@ class LocalCliTest(unittest.TestCase):
         for operation in ("register", "check"):
             with self.subTest(operation=operation):
                 without_flag = self.run_cli(operation, expected=1)
-                self.assertEqual(without_flag, ("IMAGE_NOT_IMMUTABLE\n", 0, 0))
+                self.assertEqual(without_flag, ("IMAGE_NOT_IMMUTABLE\n", 0))
                 without_plan = self.run_cli(
                     operation, "--local-poc", expected=1
                 )
                 self.assertEqual(
-                    without_plan, ("LOCAL_POC_IMAGE_LOCK_REQUIRED\n", 0, 0)
+                    without_plan, ("LOCAL_POC_IMAGE_LOCK_REQUIRED\n", 0)
                 )
 
     def test_existing_digest_and_oci_paths_take_precedence(self):
@@ -338,13 +229,6 @@ class LocalCliTest(unittest.TestCase):
         }
         for refs_used, selected, options, expected, diagnostic in (
             (refs, None, [], 0, ""),
-            (
-                refs | {"CONNECT_IMAGE": values()["CONNECT_IMAGE"]},
-                None,
-                [],
-                1,
-                "IMAGE_NOT_IMMUTABLE\n",
-            ),
             (oci_refs, approved, ["--oci-receipt", str(receipt_path)], 0, ""),
             (
                 values(),
@@ -505,10 +389,8 @@ class LocalCliTest(unittest.TestCase):
 
     def test_git_drift_is_rejected_before_probe(self):
         """12桁接頭辞またはGit HEADの欠如は許可しない。"""
-        error, probe, topics = self.run_cli(
+        error, topics = self.run_cli(
             "plan", "--local-poc", expected=1, head="d" * 40
         )
-        self.assertEqual(
-            (error, probe, topics), ("LOCAL_POC_HEAD_MISMATCH\n", 0, 0)
-        )
+        self.assertEqual((error, topics), ("LOCAL_POC_HEAD_MISMATCH\n", 0))
         self.assertFalse(self.receipt.exists())

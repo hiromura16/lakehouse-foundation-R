@@ -25,7 +25,7 @@ DBA作業を自動化しません。
 ## スナップショットと変更履歴
 
 `10-create.sql` で単一主キーの meters、複合主キーの channels、
-主キーなしの alerts を作ります。明示的な v2 選択設定で
+主キーなしの alerts を作ります。明示的な 汎用CDC選択設定で
 SQL Server → Debezium → Kafka → Consumerを接続し、先に
 スナップショットを確認します。実行前にDockerプロジェクトが
 実行ID・試行番号で一意であり、ネットワーク・ボリュームに衝突が

@@ -28,7 +28,7 @@ case "${1:-}" in
     python3 -m tests.integration.sqlserver.cdc_infrastructure_handoff seal \
       "${CDC_INFRA_ARCHIVES_DIR:?}"
     tar -C "$CDC_INFRA_ARCHIVES_DIR" -cf - \
-      handoff.json connect-source.json kafka.json kafka.tar connect.json connect.tar \
+      handoff.json kafka.json kafka.tar \
       | "$age_bin/age" -r "$recipient" -o "$RUNNER_TEMP/$cipher"
     ;;
   decrypt)

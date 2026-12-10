@@ -72,7 +72,7 @@ Topic ID、partition、offsetで特定します。テーブル名やoffsetが同
    有効化、テーブルの追加許可、capture instanceの切替はDBAの操作です。
    Consumer／Connectorが実DBのDDLや権限を自動発行する前提ではありません。
 2. **環境を分離。** [設定と初期化](<../setup/CDC-CONFIGURATION.md>)で
-   v2 JSON、専用topic prefix／group／Iceberg名前空間、および非公開設定の
+   `schema_version: 1` の対象表設定、専用topic prefix／group／Iceberg名前空間、および非公開設定の
    読取専用マウントを突合します。既存groupやtopicを再使用しないでください。
    Kafka TLS・信頼CA・書込権限を承認済みの経路で確認します。Kafkaの
    一時的なPLAINTEXTはHosted合成網だけの条件です。
@@ -95,7 +95,7 @@ Topic ID、partition、offsetで特定します。テーブル名やoffsetが同
 
 ### 追加表・列変更
 
-対象表の追加はDBAの承認とv2許可リストの更新を経て、他の表のTopic IDや
+対象表の追加はDBAの承認と汎用CDCの許可リストの更新を経て、他の表のTopic IDや
 位置を変更せずに扱います。既存のSQL Server表へnullable列を追加しても、
 既存capture instanceの取得列は自動で増えません。物理表のDDLとKafkaに
 届くschemaを別々に確認してください。取得列を変える計画では、DBAによる
@@ -137,22 +137,21 @@ capture世代のレビューが必要です。既存captureと自動で連続す
 
 ## PoCのマージ判定
 
-マージ前に合格を求めるのは、GitHub-hostedの隔離環境で合成データによる
-汎用CDCの基本経路が成立することです。本番利用や会社VMでの受入の承認では
-ありません。最終候補と同じ変更に対して、次の3段階を確認します。
+マージ前に合格を求めるのは、最終候補の `source-quality` と
+`generic-cdc-e2e` の2件です。使い捨てのGitHub-hosted runnerと合成データを
+使い、本番利用や会社VMでの受入の承認とは区別します。
 
-| 段階 | マージに必要な証跡 |
+| チェック | マージに必要な証跡 |
 | --- | --- |
-| `source-quality` | 公開ソース検査、Gitleaks、Ruff、pycodestyle（79文字）、compileall、単体試験の成功。変更の独立レビューでBLOCKER・MAJORとも0件。 |
-| `security-minimum` | 今回の必須経路で実際に使ったOCIイメージを記録し、公式配布元、使用した版と内容の識別子、未承認のCRITICAL 0件を確認。実検出数と承認例外数は別記し、検査できなかったものを0件に数えない。 |
-| `cdc-e2e` | PostgreSQL制御DBの静的検査・初期化、Consumerによる実接続・checkpoint記録を確認。合成SQL ServerからKafka、Raw／Bronze Iceberg、Trino Current Stateまで実際に通し、以下の振る舞いと後片付けを確認。 |
+| `source-quality` | 公開ソース検査、Gitleaks、Ruff、pycodestyle（79文字）、compileall、単体試験の成功。独立レビューでBLOCKER・MAJORとも0件。 |
+| `generic-cdc-e2e` | PostgreSQL制御DBの静的検査・初期化、Consumerの実接続・checkpoint記録を確認。合成SQL ServerからKafka、Raw／Bronze Iceberg、Trino Current Stateまで実測し、障害時の停止と後片付けを確認。 |
 
-公式の安定版に固定できるイメージは、省略しない版とdigestで固定します。digestを
-固定できない事情があり、公式の完全版タグを使うときだけ、製品、完全版タグ、配布元、
-理由、確認日、実際のイメージID、スキャン結果、更新時に再照合する手順を記録します。
-タグだけで別の実体を同じものとみなしません。既存のOCI成果物の識別・照合の契約と
-Fedora RPMの署名検証は維持し、すべてのOCIに配布元の署名を新たに要求するわけでは
-ありません。使っていないイメージの再承認や全イメージの一括再スキャンは別作業です。
+Debeziumは公式Quayの `quay.io/debezium/connect:3.6.4.Final` を明示タグで使用します。
+設定したタグ、RepoDigest、イメージID、アーキテクチャ、Debezium版、
+Kafka Connect版、Java版、Git SHAおよびGitHub run IDは診断として記録し、
+内部バージョンやdigestの一致をマージ条件にしません。
+他コンポーネントの既存検査は同じジョブ内で維持します。独立した機能、
+診断モードやKafbatについても、それぞれの既存検査を維持します。
 
 初回snapshotから、INSERT・UPDATE・DELETEとtombstoneのそれぞれを追跡し、保存された
 event IDの重複がないことを確認します。Consumer再起動後の継続、Iceberg保存失敗時に
@@ -192,12 +191,10 @@ PRのcheckoutはGitHubの合成マージrefであり、headと同一とは限り
 | 復元 | 専用DBの論理バックアップと空DBへの復元。同じ実行状態では読取り照合が成功、元を1件進めた古い復元では拒否。両方の観測でKafka・Icebergと制御台帳（checkpoint世代含む）を非変更。さらに合成専用の一時引渡しで実Consumerが停止し、古い位置を適用しない。 |
 | pgAdmin | 診断網のロール許可とLakekeeper拒否、内部TLSとlocalhost中継。Chromiumが同じSANの別証明書を拒否し、固定leafでだけログイン。実readerでSELECT成功、DDL/DML拒否、停止後のCDC進行。 |
 
-安全な再現先は同一リポジトリのGitHub-hosted Linux amd64の使い捨てrunnerです。
-当時のworkflowはrunnerの実行IDと試行ごとに資源を分離し、作成した合成資源だけを
-終了時に削除します。KafkaとConnectは同じジョブで構築してTrivy／Fedora検査を
-通過したOCIのmanifestとconfigに一致するものを使用します。既存の暗号化OCI
-受け渡し検査や通常のTLS／全体パイプライン受入は別の検査で、置き換えません。
-`GENERIC_CDC_SQL_TO_TRINO_PHASES_PASS` と、先行する各固定結果を確認し、
+現行の再現先も、同一リポジトリのGitHub-hosted Linux amd64使い捨てrunnerです。
+実行IDと試行ごとに資源を分離し、作った合成資源だけを終了時に削除します。
+過去の結果はその実行に限られ、現行の公式Debeziumタグでの合格には読み替えません。
+`GENERIC_CDC_SQL_TO_TRINO_PHASES_PASS` と各必須結果を確認し、
 途中までの成功、ログ欠落、失敗、未実行を全体合格とみなしません。
 
 ## 会社VMで行うPoC受入（未実施）
@@ -216,24 +213,26 @@ PRのcheckoutはGitHubの合成マージrefであり、headと同一とは限り
    BronzeとSilverの履歴と参照結果を確認します。
 4. PostgreSQLの接続・権限・checkpointを手動診断し、隔離した復旧先でのバックアップと
    復元は元DBを上書きせず運用手順と照合します。
+5. 専用の合成Kafka groupでoffset resetを明示的に試験し、停止理由、確定位置、
+   復旧手順を確認します。既存の稼働groupや実データは使いません。
 
 ## 完了報告と未確認事項
 
-Hostedの基本PoCでは、実際に使用するイメージのOSパッケージ一覧を原則必須とし、
+Hostedの既存検査対象では、OSパッケージ一覧を原則必須とし、
 検出した言語パッケージの重大検出もすべて判定する。言語パッケージの認識状況は
 役割ごとに `OBSERVED`（予定した種類を認識）、`NOT_OBSERVED`（未確認）、
 `NOT_APPLICABLE`（個別の言語種別の期待なし）と区別する。たとえば公式
 Lakekeeper v0.15.1のRust依存関係をイメージから検出できない場合は「Rust未確認」
 であり、脆弱性がないという意味ではない。診断モードの網羅性要件は変更しない。
 
-同一リポジトリからmainへ向けた **PR #90の隔離合成PoC** に限り、固定の
+同一リポジトリからmainへ向けた **PR #90／#94の隔離合成PoC** に限り、固定の
 Trino 484 linux/amd64でTrivyがOSを認識できなかった場合は
 `NOT_ASSESSED`（OS未評価）と明記する。照合済みの同一マニフェスト／configを
 使い、Java・Go双方の依存パッケージ一覧と実際の脆弱性検査は必須。これはOSに
 脆弱性がないという意味ではなく、検出された重大脆弱性を許す措置でもない。
 他のPR、main、診断モード、会社VM・本番には適用しない。
 
-例外は **PR #90 の GitHub Hosted 上の隔離された合成データ PoC** に限る。
+例外は **PR #90 と #94 の GitHub Hosted 上の隔離された合成データ PoC** に限る。
 固定された公式 PostgreSQL 18.7 / Alpine 3.24 の amd64 イメージで、
 `usr/local/bin/gosu` の Go 標準ライブラリ `v1.24.6` から検出された
 `CVE-2025-68121` の重大検出が正確に1件の場合だけ、承認例外として
@@ -248,9 +247,9 @@ PR #90の基本Hosted PoCでは、起動前に実使用イメージの検査とC
 バイト同一性の再検査は実施しない。この扱いは同一リポジトリからmainに向けた
 PR #90に限る。
 
-完了報告では最終SHA、Hosted必須3段階の結果、実際に使ったOCIの識別子とCRITICAL
-0件を確認した対象、実CDCとPostgreSQLの基本結果、会社VMへ移した項目、追加試験の
-成否と残る未確認事項を分けます。以前の合成合格を最終候補や会社VMでの合格として
+完了報告では最終SHA、Hosted必須2件、実CDCとPostgreSQLの基本結果、
+後片付けの結果、会社VMへ移した項目、追加試験の成否を分けます。
+以前の合成合格を最終候補や会社VMでの合格として
 転用しません。会社VM未実施や追加検査の結果不明も、そのまま報告します。
 
 通信制御・証明書の社内運用、DBAによる実capture instanceの切替、実データの全型、

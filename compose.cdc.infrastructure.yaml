@@ -42,9 +42,9 @@ services:
       options: {max-size: "${CDC_INFRA_LOG_SIZE_MIB:-10}m", max-file: "${CDC_INFRA_LOG_FILES:-3}"}
   cdc-infrastructure-connect:
     profiles: [cdc-infrastructure]
-    image: "${CDC_INFRA_CONNECT_IMAGE:?select the verified CDC Infrastructure Connect image}"
+    image: quay.io/debezium/connect:3.6.4.Final
     platform: linux/amd64
-    pull_policy: never
+    pull_policy: missing
     restart: "no"
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

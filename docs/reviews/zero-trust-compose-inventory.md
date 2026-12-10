@@ -59,7 +59,7 @@
 
 | service / profile | CPU・メモリ | network | host port | mount・secret名 | イメージまたはbuild |
 | --- | --- | --- | --- | --- | --- |
-| `native-cdc` | 2 / 2048 | `writer`, `cdc_egress`, `cdc_control` | なし | 読取り専用の設定・v2対象表・専用DBパスワード・任意のCAを `/run/cdc` へマウント |
+| `native-cdc` | 2 / 2048 | `writer`, `cdc_egress`, `cdc_control` | なし | 読取り専用の設定・汎用CDC対象表・専用DBパスワード・任意のCAを `/run/cdc` へマウント |
 
 ### [deploy/network/compose.cloudflare.yaml](../../deploy/network/compose.cloudflare.yaml)
 

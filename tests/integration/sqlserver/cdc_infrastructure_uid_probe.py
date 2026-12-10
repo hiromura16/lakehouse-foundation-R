@@ -140,12 +140,14 @@ def probe(settings, environment):
         if trust_key in values:
             values[trust_key] = str(store)
 
-        table_file = root / "cdc-tables.json"
+        table_file = root / "generic-cdc-tables.json"
         table_file.write_text(
             json.dumps(
                 {
-                    "version": 2,
-                    "database": values[ENV_PREFIX + "SQL_DATABASE"],
+                    "schema_version": 1,
+                    "source": {
+                        "database": values[ENV_PREFIX + "SQL_DATABASE"]
+                    },
                     "tables": [
                         {
                             "schema": "cdc_transport",

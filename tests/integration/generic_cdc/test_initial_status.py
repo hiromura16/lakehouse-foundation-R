@@ -6,9 +6,13 @@ from unittest.mock import Mock
 
 from initial_status import (
     classify,
+    connect_plugin,
     connect_status,
     exact_offset,
     native_summary,
+    offset_fingerprint,
+    runtime_evidence,
+    version_evidence,
 )
 from trino_readback import MissingIceberg, ReadbackError, Trino
 
@@ -48,6 +52,46 @@ class InitialStatusTest(unittest.TestCase):
             safe, "connector=UNKNOWN task=FAILED reason=SQL_LOGIN"
         )
         self.assertEqual(classify("unknown credential p@ss!"), "UNKNOWN")
+
+    def test_connect_plugin_does_not_pin_version(self):
+        plugin = {
+            "class": "io.debezium.connector.sqlserver.SqlServerConnector",
+            "type": "source",
+        }
+        self.assertEqual(connect_plugin([plugin]), plugin)
+        for bad in ([], [plugin, plugin], [{**plugin, "type": "sink"}]):
+            self.assertIsNone(connect_plugin(bad))
+
+    def test_runtime_evidence_is_optional_and_filtered(self):
+        self.assertEqual(
+            runtime_evidence("connect-worker", '{"version":"4.3.0"}'),
+            {"WORKER": "4.3.0"},
+        )
+        self.assertEqual(
+            runtime_evidence("connect-worker", "private"),
+            {"WORKER": "UNAVAILABLE"},
+        )
+        self.assertEqual(
+            runtime_evidence("connect-java", "(build 25.0.5+1-LTS)"),
+            {"JAVA": "25.0.5+1-LTS"},
+        )
+        self.assertEqual(version_evidence("1.2-private"), "UNAVAILABLE")
+        self.assertEqual(
+            runtime_evidence("connect-image", '{"image_id":"private"}'),
+            {"ENGINE_IMAGE_ID": "UNAVAILABLE", "REPO_DIGEST": "UNAVAILABLE"},
+        )
+
+    def test_offset_fingerprint_requires_positive_position(self):
+        row = {
+            "partition": {"server": "synthetic"},
+            "offset": {"commit_lsn": "00ff:0022:0001"},
+        }
+        first = offset_fingerprint({"offsets": [row]})
+        self.assertRegex(first, r"^[a-f0-9]{64}$")
+        self.assertIsNone(offset_fingerprint({"offsets": []}))
+        self.assertIsNone(offset_fingerprint({"offsets": [row, row]}))
+        row["offset"]["commit_lsn"] = "00:00:00"
+        self.assertIsNone(offset_fingerprint({"offsets": [row]}))
 
     def test_kafka_requires_exact_topic_partition_and_count(self):
         topic = "synthetic.fresh.meters"

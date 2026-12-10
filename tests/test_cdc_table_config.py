@@ -34,7 +34,11 @@ def row(table: str, schema: str = "dbo", enabled: bool = True) -> dict:
 
 def document(rows: list, **overrides: object) -> bytes:
     """合成設定を UTF-8 JSON の原本にする。"""
-    value = {"version": 2, "database": "factory", "tables": rows}
+    value = {
+        "schema_version": 1,
+        "source": {"database": "factory"},
+        "tables": rows,
+    }
     value.update(overrides)
     return json.dumps(value).encode("utf-8")
 
@@ -51,15 +55,44 @@ class TableConfigTests(unittest.TestCase):
 
     def test_samples_cover_one_and_multiple_enabled_tables(self):
         """最小設定は1表、複数設定は無効行を除外する。"""
-        one = load_table_config(EXAMPLES / "cdc-tables-minimal.json")
+        one = load_table_config(EXAMPLES / "generic-cdc-tables-minimal.json")
         self.assertEqual(one.enabled_tables, ("dbo.sample_records",))
-        multiple = load_table_config(EXAMPLES / "cdc-tables-multiple.json")
+        multiple = load_table_config(
+            EXAMPLES / "generic-cdc-tables-multiple.json"
+        )
         self.assertEqual(
             multiple.enabled_tables,
             ("dbo.equipment_events", "dbo.sample_records"),
         )
         self.assertIn("staging.sales_orders", multiple.configured_tables)
         self.assertNotIn("sales_orders", multiple.table_include_list)
+
+    def test_accepts_only_nested_generic_source(self):
+        """旧のトップレベル形式と曖昧な source を受け入れない。"""
+        for version in (1, 2):
+            old = {
+                "version": version,
+                "database": "factory",
+                "tables": [row("events")],
+            }
+            with self.subTest(legacy=version):
+                self.assert_config_error(
+                    "TABLE_CONFIG_INVALID_KEYS",
+                    parse_table_config,
+                    json.dumps(old).encode("utf-8"),
+                )
+        for source in (None, {}, "factory", {"database": "db", "extra": 1}):
+            with self.subTest(source=source):
+                self.assert_config_error(
+                    "TABLE_CONFIG_INVALID_SOURCE",
+                    parse_table_config,
+                    document([row("events")], source=source),
+                )
+        self.assert_config_error(
+            "TABLE_CONFIG_INVALID_KEYS",
+            parse_table_config,
+            document([row("events")], database="another"),
+        )
 
     def test_regex_treats_name_as_literal_and_has_no_six_table_limit(self):
         """任意の表数を、意図しない正規表現の一致なしで渡す。"""
@@ -99,12 +132,12 @@ class TableConfigTests(unittest.TestCase):
 
     def test_rejects_unsupported_version_and_unknown_keys(self):
         """未知版、浮動小数版、誤記したキーを暗黙に受け入れない。"""
-        for version in (1, 3, True, 2.0, "2", None):
+        for version in (2, 3, True, 1.0, "1", None):
             with self.subTest(version=version):
                 self.assert_config_error(
                     "TABLE_CONFIG_UNSUPPORTED_VERSION",
                     parse_table_config,
-                    document([row("events")], version=version),
+                    document([row("events")], schema_version=version),
                 )
         self.assert_config_error(
             "TABLE_CONFIG_INVALID_KEYS",
@@ -141,7 +174,7 @@ class TableConfigTests(unittest.TestCase):
         self.assert_config_error(
             "TABLE_CONFIG_INVALID_DATABASE",
             parse_table_config,
-            document([row("events")], database="bad,db"),
+            document([row("events")], source={"database": "bad,db"}),
         )
         self.assert_config_error(
             "TABLE_CONFIG_INVALID_ENABLED",
@@ -182,7 +215,9 @@ class TableConfigTests(unittest.TestCase):
     def test_names_preserve_unicode_and_literal_whitespace(self):
         """SQLの非ASCII名を維持し、照合パターンに解釈させない。"""
         chosen = parse_table_config(
-            document([row("受注 明細", "店舗-西")], database="商品 本番")
+            document(
+                [row("受注 明細", "店舗-西")], source={"database": "商品 本番"}
+            )
         )
         self.assertEqual(chosen.database, "商品 本番")
         self.assertTrue(

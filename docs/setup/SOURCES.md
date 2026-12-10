@@ -25,7 +25,7 @@ Goldを確認するときは、投入した経路に対応する公開世代を�
 | 内製SQLite | 閉じたバックアップから固定6表を抽出し、SQL Goldの削除と再送を確認 | バックアップ、固定の設置IDと列マップ、SQLバッチの完了印、`sql-load` の3項目 |
 | SQL Server | 外部ソースからの固定6表の抽出、同一時点読取、TLS拒否を確認。出力は通常のCSV・JSONL | 読取権限と表・列マップ、同一時点が必要ならDBA承認済みのSNAPSHOT設定、着地後の `medallion` |
 | PostgreSQL | 同一時点の読取とTLSの照合、SQL Goldの反映・再送を確認 | 固定6表の権限と列マップ、固定の設置ID、SQLバッチの完了印と `sql-load` の3項目 |
-| KafkaのSQL Server CDC | v2設定で選択した表からIcebergの履歴に書き込む | DBAによるCDC準備、専用トピック、PostgreSQL制御DBと再開証拠 |
+| KafkaのSQL Server CDC | 汎用CDC設定で選択した表からIcebergの履歴に書き込む | DBAによるCDC準備、専用トピック、PostgreSQL制御DBと再開証拠 |
 | MQTT・OPC UA | 隔離構成のTelegraf・Kafka・Vector経由でGreptimeDBを確認 | 標準の設備Iceberg集計へ反映する場合は、設備ID・時刻・品質を対応づけ、契約済みJSONLと `.ready` を出力 |
 | Modbus TCP・仮想RTU | 模擬設備の読取、倍率、欠測、再接続を確認 | 実設備のレジスタ表を承認し、収集値の保存先と、設備JSONLへの変換を用意 |
 | 画像・任意バイナリ | S3原本とファイル台帳。対応画像は寸法、読取エラーは隔離理由も確認 | 検査結果や設備IDを業務表に載せる場合は、別の対応表や抽出結果を用意 |
@@ -374,7 +374,7 @@ SQL Rawへ残る原本は抽出したJSONです。SQLiteのDBバックアップ�
 
 ## Kafka互換ブローカーでCDCを取り込む
 
-同一の `cdc-tables.json` から、Connectorの表フィルターと
+同一の `generic-cdc-tables.json` から、Connectorの表フィルターと
 Consumerの送受信契約を生成します。列一覧は設定しません。
 詳細は [汎用CDCの設定と制約](CDC-CONFIGURATION.md) を参照してください。
 

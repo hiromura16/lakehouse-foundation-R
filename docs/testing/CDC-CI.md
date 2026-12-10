@@ -1,7 +1,7 @@
 # CDC基盤CI：OCIビルド、セキュリティ、機能受入の分離
 
 <!-- doc-purpose:start -->
-> **役割:** 同一OCIの暗号化受け渡し、独立した検査、集約チェックの条件を整理する。
+> **役割:** 同一Kafka OCIの暗号化受け渡しと、CDC基盤の独立した検査を整理する。
 >
 > **対象読者:** CDC基盤の運用担当者
 >
@@ -15,16 +15,18 @@
 <!-- doc-purpose:end -->
 
 対象はGitHub-hostedの使い捨てLinux amd64ランナーです。既存の実行条件、
-`smoke`・`namespace`・`full-verified`・`full-poc` の選択、固定OCIや
-セキュリティの合否基準を維持します。Bakuや社内VM、実データ、ローカルPoCの
+`smoke`・`namespace`・`full-verified`・`full-poc` の選択、Kafkaの固定OCIと
+既存検査を維持します。Bakuや社内VM、実データ、ローカルPoCの
 イメージ承認はこのCIに使いません。
+Connectは機能受入時に公式Quayの `quay.io/debezium/connect:3.6.4.Final` を起動します。
+この文書はCDC基盤の検査を扱い、[汎用CDCの必須2件](../operations/GENERIC-CDC.md#pocのマージ判定)とは区別します。
 
 | ジョブ | 責務 |
 | --- | --- |
 | `transport-ready` | 許可したイベントの同一試行でCI転送鍵の設定だけを確認する。checkoutせず、秘密の値は出力しない。 |
-| `build-oci` | Kafka・Connectを各1回だけビルド。アーカイブのSHA-256、manifest、config、選択platformとロード後のIDを検査し、元イメージの確認と合成のイメージ検証を行う。 |
-| `security-gate` | 同一実行・同一試行・同一checkoutのOCIを復号・再照合・ロードし、既存Trivy・Fedora検査を実行する。 |
-| `functional-cdc` | 同じOCIを別のrunnerで復号・再照合・ロードし、合成SQL ServerのCDCを検証する。セキュリティの合否とは別に結果を出す。 |
+| `build-oci` | Kafkaを1回だけビルド。アーカイブのSHA-256、manifest、config、選択platformとロード後のIDを検査し、元イメージの確認と合成のイメージ検証を行う。 |
+| `security-gate` | 同一実行・同一試行・同一checkoutのKafka OCIを復号・再照合・ロードし、Kafkaの既存Trivy検査を実行する。 |
+| `functional-cdc` | 同じKafka OCIを別のrunnerで復号・再照合・ロードし、公式Connectを起動して合成SQL ServerのCDCを検証する。セキュリティの合否とは別に結果を出す。 |
 | `isolated (...)` | 従来のチェック名。転送の事前確認を含む4ジョブすべてが `success` の場合だけ成功する。失敗・未実行・キャンセルを成功としない。 |
 
 ## リポジトリの事前設定

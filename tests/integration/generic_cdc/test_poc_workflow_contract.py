@@ -1,4 +1,4 @@
-"""PoCの3段階と公開できるCI結果だけをローカルで検査する。"""
+"""PoCの必須2ジョブと公開できるCI結果だけをローカルで検査する。"""
 
 from __future__ import annotations
 
@@ -51,7 +51,8 @@ class PoCWorkflowContractTest(unittest.TestCase):
         self.assertIn("\n  source:\n", validate)
         self.assertIn("'standalone' }}-", validate)
         self.assertIn("needs: source-quality", generic)
-        self.assertIn("needs: [source-quality, synthetic]", generic)
+        self.assertIn("\n  generic-cdc-e2e:\n", generic)
+        self.assertNotIn("\n  gate-results:\n", generic)
         self.assertIn("contents: read", generic)
         self.assertIn("persist-credentials: false", generic)
         self.assertNotIn("continue-on-error:", generic)
@@ -93,7 +94,7 @@ class PoCWorkflowContractTest(unittest.TestCase):
     ):
         workflow = GENERIC.read_text(encoding="utf-8")
         gate = workflow.split("          # 公開できる固定列挙", 1)[1]
-        gate = gate.split("\n      - name: cdc-e2e / Edge", 1)[0]
+        gate = gate.split("\n      - name: 公式Debezium Connect", 1)[0]
         body = textwrap.dedent(gate.split("\n", 1)[1])
         roles = (
             "POSTGRES",
@@ -103,7 +104,6 @@ class PoCWorkflowContractTest(unittest.TestCase):
             "TRINO",
             "NATIVE",
             "KAFKA",
-            "CONNECT",
         )
         rows = [
             f"POC_RUNTIME_IMAGE_{role}=sha256:{'c' * 64}"
@@ -135,7 +135,7 @@ class PoCWorkflowContractTest(unittest.TestCase):
                     "scan_status": str(status),
                     "result": str(report),
                     "GITHUB_EVENT_NAME": event,
-                    "GITHUB_OUTPUT": str(Path(root) / "output"),
+                    "GITHUB_STEP_SUMMARY": str(Path(root) / "summary"),
                     "CDC_POC_TRINO_OS_SCOPE": trino_scope,
                     "CDC_POC_PR_NUMBER": pr,
                     "GITHUB_REPOSITORY": "hiromura16/lakehouse-foundation-R",
@@ -181,7 +181,11 @@ class PoCWorkflowContractTest(unittest.TestCase):
         for line in EXCEPTION_RECEIPT:
             self.assertIn(line, result.stdout.splitlines())
         self.assertNotIn(f"{CRITICAL_PREFIX}=0", result.stdout.splitlines())
-        for event, pr in (("push", "90"), ("pull_request", "91")):
+        for event, pr in (
+            ("push", "90"),
+            ("push", "94"),
+            ("pull_request", "91"),
+        ):
             result = self.verify_scan_receipt(
                 [], counts=EXCEPTION_RECEIPT, event=event, pr=pr
             )
@@ -226,6 +230,11 @@ class PoCWorkflowContractTest(unittest.TestCase):
             ({"trino_os": "NOT_ASSESSED"}, 0),
             ({"trino_os": "NOT_ASSESSED", "trino_scope": "false"}, 1),
             ({"trino_os": "NOT_ASSESSED", "pr": "91"}, 1),
+            ({"trino_os": "NOT_ASSESSED", "pr": "94"}, 0),
+            (
+                {"trino_os": "NOT_ASSESSED", "pr": "94", "event": "push"},
+                1,
+            ),
             ({"trino_os": "UNKNOWN"}, 1),
             ({"trino_os": None}, 1),
         ):
@@ -234,6 +243,16 @@ class PoCWorkflowContractTest(unittest.TestCase):
                     self.verify_scan_receipt([], **options).returncode,
                     expected,
                 )
+
+    def test_pr94_accepts_only_the_same_exact_critical_exception(self):
+        result = self.verify_scan_receipt(
+            [],
+            pr="94",
+            counts=EXCEPTION_RECEIPT,
+            trino_os="NOT_ASSESSED",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(EXCEPTION_RECEIPT[-1], result.stdout.splitlines())
 
     def test_failed_scan_exposes_bare_failure_code_only(self):
         """失敗の固定コードのみ公開し、報告本文やパスは公開しない。"""
@@ -254,85 +273,21 @@ class PoCWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("sample-untrusted-value", result.stdout)
         self.assertNotIn("/fixture/internal/report", result.stdout)
 
-    def stage_result(self, **overrides):
-        workflow = GENERIC.read_text(encoding="utf-8")
-        gate = workflow.split("\n  gate-results:\n", 1)[1]
-        script = textwrap.dedent(gate.split("        run: |\n", 1)[1])
-        with tempfile.TemporaryDirectory() as root:
-            summary = Path(root) / "summary"
-            environment = {
-                "PATH": os.defpath,
-                "GITHUB_STEP_SUMMARY": str(summary),
-                "SOURCE_QUALITY": "success",
-                "OCI_BUILD": "success",
-                "SECURITY_MINIMUM": "success",
-                "TRINO_OS": "ASSESSED",
-                "CDC_E2E": "success",
-                "CLEANUP": "success",
-                "RUNTIME_JOB": "success",
-                **overrides,
-            }
-            result = subprocess.run(
-                ["bash", "-c", script],
-                check=False,
-                capture_output=True,
-                text=True,
-                env=environment,
-                timeout=5,
-            )
-            return result, summary.read_text(encoding="utf-8")
+    def test_checkout_and_security_receipts_use_the_same_checked_head(self):
+        generic = GENERIC.read_text(encoding="utf-8")
+        self.assertIn("github.event.pull_request.head.sha", generic)
+        self.assertIn("ref: ${{ env.CDC_CHECKOUT_SHA }}", generic)
+        self.assertIn('"GITHUB_SHA=$CDC_CHECKOUT_SHA"', generic)
+        self.assertIn('env GITHUB_SHA="$CDC_CHECKOUT_SHA" bash', generic)
 
-    def test_success_reports_all_three_stages_and_cleanup(self):
-        result, summary = self.stage_result()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        for stage in ("source-quality", "security-minimum", "cdc-e2e"):
-            self.assertIn(f"| {stage} | success |", summary)
-        self.assertIn("CDC_POC_CLEANUP=success\n", result.stdout)
-
-    def test_aggregate_discloses_accepted_trino_os_gap(self):
-        result, summary = self.stage_result(
-            TRINO_OS="NOT_ASSESSED", CDC_POC_TRINO_OS_SCOPE="true"
+    def test_e2e_orders_pull_and_cleanup(self):
+        generic = GENERIC.read_text(encoding="utf-8")
+        self.assertLess(
+            generic.index("quay.io/debezium/connect:3.6.4.Final"),
+            generic.index("id: cdc-e2e"),
         )
-        self.assertEqual(result.returncode, 0)
-        self.assertIn("Trino OSは未評価", summary)
-        self.assertIn("NOT_ASSESSED", summary)
-        result, _ = self.stage_result(TRINO_OS="NOT_ASSESSED")
-        self.assertNotEqual(result.returncode, 0)
-
-    def test_failed_security_and_skipped_e2e_are_distinct(self):
-        result, summary = self.stage_result(
-            OCI_BUILD="failure",
-            SECURITY_MINIMUM="skipped",
-            CDC_E2E="skipped",
-            RUNTIME_JOB="failure",
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("| security-minimum | failure |", summary)
-        self.assertIn("| cdc-e2e | not-run |", summary)
-
-    def test_earlier_source_failure_cannot_pass_the_gate(self):
-        result, summary = self.stage_result(
-            SOURCE_QUALITY="failure",
-            OCI_BUILD="",
-            SECURITY_MINIMUM="",
-            CDC_E2E="",
-            CLEANUP="",
-            RUNTIME_JOB="skipped",
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("| source-quality | failure |", summary)
-        self.assertIn("| security-minimum | not-run |", summary)
-        self.assertIn("| cdc-e2e | not-run |", summary)
-
-    def test_cleanup_failure_blocks_success_and_rejects_unknown_output(self):
-        result, summary = self.stage_result(
-            CLEANUP="synthetic-unrecognized-status",
-            RUNTIME_JOB="failure",
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("| cdc-e2e | failure |", summary)
-        self.assertIn("CDC_POC_CLEANUP=unknown\n", result.stdout)
-        self.assertNotIn("synthetic-unrecognized-status", summary)
+        self.assertIn("if: always() && env.CDC_INFRA_ARCHIVES_DIR", generic)
+        self.assertIn('test ! -e "$CDC_INFRA_ARCHIVES_DIR"', generic)
 
 
 if __name__ == "__main__":

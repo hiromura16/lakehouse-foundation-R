@@ -25,18 +25,13 @@ if [[ -v DOCKER_HOST || -v DOCKER_CONTEXT ]]; then
     echo 'GENERIC_CDC_NO_EXTERNAL_DOCKER' >&2
     exit 1
 fi
-# 同じrunnerで直前にゲートが検査したアーカイブ由来だけを起動する。
-for slot in kafka connect; do
-    archive="${CDC_INFRA_ARCHIVES_DIR:?verified OCI directory required}/$slot.json"
-    config=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["config"])' "$archive")
-    manifest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest"])' "$archive")
-    tag=$(python3 scripts/cdc_infrastructure_images.py local-tag "$slot" ci --config "$config")
-    python3 scripts/cdc_infrastructure_images.py inspect-local "$tag" --manifest "$manifest"
-    case "$slot" in
-        kafka) export GENERIC_CDC_KAFKA_IMAGE="$tag" ;;
-        connect) export GENERIC_CDC_CONNECT_IMAGE="$tag" ;;
-    esac
-done
+# Kafkaだけは同じrunnerの検査済みアーカイブから起動する。
+archive="${CDC_INFRA_ARCHIVES_DIR:?verified Kafka OCI directory required}/kafka.json"
+config=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["config"])' "$archive")
+manifest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest"])' "$archive")
+tag=$(python3 scripts/cdc_infrastructure_images.py local-tag kafka ci --config "$config")
+python3 scripts/cdc_infrastructure_images.py inspect-local "$tag" --manifest "$manifest"
+export GENERIC_CDC_KAFKA_IMAGE="$tag"
 assignments=$(python3 "$suite/hosted_stage.py" create)
 while IFS='=' read -r name value; do
     case "$name" in GENERIC_CDC_PROJECT|GENERIC_CDC_STAGE|GENERIC_CDC_NAMESPACE|GENERIC_CDC_TOPIC_PREFIX|GENERIC_CDC_TRINO_CATALOG_DIR)
@@ -67,7 +62,7 @@ PY
 chmod 0444 "$stage/pg-hba.conf"
 export CDC_HBA_FILE="$stage/pg-hba.conf"
 export CDC_SETTINGS_FILE="$stage/cdc-settings.json"
-export CDC_TABLE_CONFIG_FILE="$stage/cdc-tables.json"
+export CDC_TABLE_CONFIG_FILE="$stage/generic-cdc-tables.json"
 export CDC_CONTROL_PASSWORD_FILE="$stage/control-app.password"
 export CDC_ALLOW_PLAINTEXT=1
 compose=(docker --context default compose --env-file "$stage/site.env" -p "$project"
@@ -408,14 +403,48 @@ else
 fi
 phase="initial-connect-start"
 timeout 150 "${compose[@]}" up --no-build --pull never -d generic-connect > "$stage/connect.log" 2>&1
-verify_running_roles base generic-connect
 phase="initial-connect-rest"
 probe_connect() { connect_curl http://127.0.0.1:8083/ >/dev/null 2>&1; }
 retry_for 120 probe_connect
+phase="initial-connect-platform-plugin"
+arch=$(timeout 10 "${compose[@]}" exec -T generic-connect uname -m 2>/dev/null || :)
+case "$arch" in
+    x86_64) arch=linux/amd64 ;;
+    aarch64) arch=linux/arm64 ;;
+    *) arch=UNAVAILABLE ;;
+esac
+printf 'GENERIC_CDC_CONNECT_ARCHITECTURE=%s\n' "$arch"
+connect_curl http://127.0.0.1:8083/connector-plugins 2>/dev/null |
+    python3 "$suite/initial_status.py" connect-plugin
+echo 'GENERIC_CDC_CONNECT_CONFIGURED_TAG=quay.io/debezium/connect:3.6.4.Final'
+commit=$(git rev-parse --verify HEAD 2>/dev/null || :)
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || commit=UNAVAILABLE
+printf 'GENERIC_CDC_GIT_SHA=%s\n' "$commit"
+printf 'GENERIC_CDC_GITHUB_RUN_ID=%s\n' "$([[ "${GITHUB_RUN_ID:-}" =~ ^[0-9]{1,25}$ ]] && echo "$GITHUB_RUN_ID" || echo UNAVAILABLE)"
+# 以下は取得不能でも機能試験を止めない。応答本文は出力しない。
+{ connect_curl http://127.0.0.1:8083/ 2>/dev/null || :; } |
+    python3 "$suite/initial_status.py" connect-worker || :
+{ timeout 15 "${compose[@]}" exec -T generic-connect java -version 2>&1 || :; } |
+    python3 "$suite/initial_status.py" connect-java || :
+connect_container=$(timeout 10 "${compose[@]}" ps --quiet generic-connect 2>/dev/null || :)
+connect_engine_image=''
+if [[ "$connect_container" =~ ^[a-f0-9]{12,64}$ ]]; then
+    connect_engine_image=$(timeout 10 docker --context default inspect \
+        --type container --format '{{.Image}}' "$connect_container" 2>/dev/null || :)
+fi
+{
+    if [[ "$connect_engine_image" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+        connect_repo_digests=$(timeout 10 docker --context default image inspect \
+            --format '{{json .RepoDigests}}' "$connect_engine_image" 2>/dev/null || :)
+        printf '{"image_id":"%s","repo_digests":%s}\n' \
+            "$connect_engine_image" "${connect_repo_digests:-null}"
+    fi
+} | python3 "$suite/initial_status.py" connect-image || :
 phase="initial-connect-put"
 put_connect apply
 phase="initial-connect-task"
 connect_status_wait
+echo "GENERIC_CDC_CONNECT_AND_TASK=RUNNING"
 phase="initial-kafka-snapshot-offsets"
 retry_for 240 snapshot_broker
 printf 'GENERIC_CDC_INITIAL_PASS=kafka-snapshot-offsets\n'
@@ -430,9 +459,31 @@ phase="initial-consumer-checkpoints"
 # ストリーミングの書込みより前に、各初期offsetと実制御DBを照合する。
 run_pinned base native-cdc 150 -v "$stage:/run/generic-cdc-bootstrap:ro" --entrypoint python -- - "$prefix" 0 snapshot < "$suite/commit_readback.py"
 echo 'GENERIC_CDC_INITIAL_SNAPSHOT_VERIFIED'
+phase="connect-restart-continuity"
+connect_offset() {
+    connect_curl http://127.0.0.1:8083/connectors/foundation-generic/offsets 2>/dev/null |
+        python3 "$suite/initial_status.py" connect-offset
+}
+schema_history_end() {
+    timeout 10 "${compose[@]}" exec -T generic-broker /opt/kafka/bin/kafka-get-offsets.sh \
+        --bootstrap-server generic-broker:9092 --topic "$prefix-schemas" --time -1 \
+        </dev/null 2>/dev/null
+}
+connect_before=$(retry_for 90 connect_offset)
+history_before=$(schema_history_end)
+[[ "$history_before" == "$prefix-schemas:0:"* ]]
+[[ "${history_before##*:}" =~ ^[1-9][0-9]*$ ]]
+timeout 90 "${compose[@]}" restart generic-connect > "$stage/connect-restart.log" 2>&1
+retry_for 120 probe_connect
+connect_status_wait
+[[ "$(retry_for 90 connect_offset)" == "$connect_before" ]]
+[[ "$(schema_history_end)" == "$history_before" ]]
+snapshot_broker
+echo 'GENERIC_CDC_CONNECT_OFFSET_AND_HISTORY_RESTORED'
 phase=stream
 sql < "$suite/20-stream.sql" >/dev/null 2>&1
 readback stream /dev/null
+echo 'GENERIC_CDC_CONNECT_RESTART_STREAM_PASS'
 phase=split-key-live-view
 readback routing-divergence /dev/null
 phase=physical-nullable-column
@@ -440,7 +491,7 @@ sql < "$suite/25-nullable-column.sql" >/dev/null 2>&1
 readback physical-nullable /dev/null
 phase=expanded-source
 "${compose[@]}" stop native-cdc >/dev/null
-cp -- "$suite/source-expanded-v2.json" "$stage/cdc-tables.json"
+cp -- "$suite/generic-cdc-tables-expanded.json" "$stage/generic-cdc-tables.json"
 configure expand
 "${compose[@]}" up --no-build --pull never -d --force-recreate native-cdc > "$stage/native-expand.log" 2>&1
 verify_running_roles base native-cdc
@@ -894,7 +945,7 @@ phase=isolated-stop-consumer
 "${compose[@]}" stop native-cdc >/dev/null
 # 以降は本ランナーで作った合成groupとtopic以外を指定しない。
 only_table() {
-    python3 - "$suite/source-expanded-v2.json" "$1" <<'PY_TABLE' > "$stage/one-table.json"
+    python3 - "$suite/generic-cdc-tables-expanded.json" "$1" <<'PY_TABLE' > "$stage/one-table.json"
 import json, sys
 data = json.load(open(sys.argv[1]))
 data["tables"] = [row for row in data["tables"] if row["table"] == sys.argv[2]]

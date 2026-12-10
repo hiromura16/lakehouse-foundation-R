@@ -1,6 +1,8 @@
 {
-  "version": 2,
-  "database": "dwh_poc",
+  "schema_version": 1,
+  "source": {
+    "database": "dwh_poc"
+  },
   "tables": [
     {
       "schema": "dbo",

@@ -438,7 +438,7 @@
     {
       "path": "docs/testing/CDC-CI.md",
       "title": "CDC基盤CI：OCIビルド、セキュリティ、機能受入の分離",
-      "purpose": "同一OCIの暗号化受け渡し、独立した検査、集約チェックの条件を整理する。",
+      "purpose": "同一Kafka OCIの暗号化受け渡しと、CDC基盤の独立した検査を整理する。",
       "audience": [
         "CDC基盤の運用担当者"
       ],
