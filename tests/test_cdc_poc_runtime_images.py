@@ -23,7 +23,7 @@ class RuntimeContractTest(unittest.TestCase):
             slot: {"reference": ref, "manifest": self.ident}
             for slot, ref in poc.EXTERNAL.items()
         }
-        for slot in ("native", "kafka", "connect"):
+        for slot in ("native", "kafka"):
             self.rows[slot] = {"reference": slot, "manifest": self.ident}
         self.config = {"services": {}}
         for service in poc.SCOPE:
@@ -234,10 +234,9 @@ class RuntimeContractTest(unittest.TestCase):
             "trino_os": "NOT_ASSESSED",
             "trino_scan_config": config,
         }
-        pair = {slot: rows[slot] for slot in ("kafka", "connect")}
         with (
             patch.object(poc, "private_receipt", return_value=receipt),
-            patch.object(poc, "verified_pair", return_value=pair),
+            patch.object(poc, "verified_kafka", return_value=rows["kafka"]),
             patch.object(poc, "engine_image", return_value=leaf),
             patch.object(poc, "trino_poc_os_context", return_value=True),
         ):
@@ -262,18 +261,15 @@ class RuntimeContractTest(unittest.TestCase):
                 if slot != "pgadmin"
             }
             rows["native"]["reference"] = poc.NATIVE_TAG
-            pair = {}
-            for slot in ("kafka", "connect"):
-                (archive / f"{slot}.json").write_text(
-                    json.dumps({"manifest": leaf, "config": config})
-                )
-                pair[slot] = leaf
-                rows[slot]["reference"] = poc.images.local_tag(
-                    slot, "ci", config
-                )
+            (archive / "kafka.json").write_text(
+                json.dumps({"manifest": leaf, "config": config})
+            )
+            rows["kafka"]["reference"] = poc.images.local_tag(
+                "kafka", "ci", config
+            )
             derived = archive / "poc-derived-security.json"
             derived.write_text(
-                json.dumps({"checkout": sha, "manifests": pair})
+                json.dumps({"checkout": sha, "manifests": {"kafka": leaf}})
             )
             derived.chmod(0o600)
             document = archive / "poc-runtime.json"
@@ -906,39 +902,39 @@ class RuntimeContractTest(unittest.TestCase):
                     )
 
     def test_derived_security_receipt_requires_exact_checkout_and_ids(self):
-        """No missing/different/unchecked Kafka or Connect evidence allowed."""
+        """No missing/different/unchecked Kafka evidence allowed."""
         sha = "f" * 40
         with TemporaryDirectory() as temp:
             directory = Path(temp)
             proof = directory / "poc-derived-security.json"
             evidence = {
                 "checkout": sha,
-                "manifests": {"kafka": self.ident, "connect": self.ident},
+                "manifests": {"kafka": self.ident},
             }
 
-            def resolve(_archive, slot, *, inspect_engine):
+            def resolve(_archive, *, inspect_engine):
                 self.assertTrue(inspect_engine)
-                return self.rows[slot]
+                return self.rows["kafka"]
 
-            with patch.object(poc, "derived", side_effect=resolve):
+            with patch.object(poc, "derived_kafka", side_effect=resolve):
                 with self.assertRaises(OSError):
-                    poc.verified_pair(directory, sha)
+                    poc.verified_kafka(directory, sha)
                 proof.write_text(json.dumps(evidence))
                 proof.chmod(0o600)
                 self.assertEqual(
-                    set(poc.verified_pair(directory, sha)),
-                    {"kafka", "connect"},
+                    poc.verified_kafka(directory, sha),
+                    self.rows["kafka"],
                 )
                 with self.assertRaisesRegex(
                     ValueError, "POC_RUNTIME_DERIVED_RECEIPT"
                 ):
-                    poc.verified_pair(directory, "e" * 40)
-                evidence["manifests"]["connect"] = "sha256:" + "b" * 64
+                    poc.verified_kafka(directory, "e" * 40)
+                evidence["manifests"]["kafka"] = "sha256:" + "b" * 64
                 proof.write_text(json.dumps(evidence))
                 with self.assertRaisesRegex(
                     ValueError, "POC_RUNTIME_DERIVED_RECEIPT"
                 ):
-                    poc.verified_pair(directory, sha)
+                    poc.verified_kafka(directory, sha)
 
     def test_no_hosted_environment_fails_before_docker(self):
         """The entry check cannot target a shared Docker environment."""
@@ -993,7 +989,7 @@ class RuntimeContractTest(unittest.TestCase):
         self.assertEqual(
             poc.publisher_evidence("trino", self.rows["trino"]), "NOT_VERIFIED"
         )
-        for slot in ("native", "kafka", "connect"):
+        for slot in ("native", "kafka"):
             self.assertEqual(
                 poc.publisher_evidence(slot, self.rows[slot]), "DERIVED_LOCAL"
             )
@@ -1001,7 +997,7 @@ class RuntimeContractTest(unittest.TestCase):
     def test_optional_diagnostics_requires_scanned_pgadmin(self):
         """Core scan does not contain pgAdmin; diagnostics never borrow it."""
         base = poc.expected_slots("base")
-        self.assertEqual(len(base), 8)
+        self.assertEqual(len(base), 7)
         self.assertNotIn("pgadmin", base)
         self.assertEqual(poc.expected_slots("diagnostics"), base | {"pgadmin"})
         with self.assertRaisesRegex(ValueError, "POC_RUNTIME_RECEIPT_SCOPE"):

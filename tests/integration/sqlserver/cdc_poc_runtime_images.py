@@ -31,7 +31,6 @@ SCOPE = {
     "trino-readback": "native",
     "generic-pgadmin-probe": "native",
     "generic-broker": "kafka",
-    "generic-connect": "connect",
 }
 DIAGNOSTIC_SERVICES = {"cdc-control-pgadmin", "generic-pgadmin-probe"}
 EXTERNAL = {
@@ -603,15 +602,15 @@ def require_report(
     return detected, accepted, language
 
 
-def derived(archive, slot, *, inspect_engine=True):
-    """Recheck the same exact broker/Connect OCI accepted by the prior gate."""
-    archive_row = json.loads((archive / f"{slot}.json").read_bytes())
+def derived_kafka(archive, *, inspect_engine=True):
+    """Recheck the exact Kafka OCI accepted by the prior gate."""
+    archive_row = json.loads((archive / "kafka.json").read_bytes())
     manifest, config = archive_row["manifest"], archive_row["config"]
     required(
         gate.digest(manifest) and gate.digest(config),
         "POC_RUNTIME_DERIVED_RECEIPT",
     )
-    tag = images.local_tag(slot, "ci", config)
+    tag = images.local_tag("kafka", "ci", config)
     if inspect_engine:
         required(engine_image(tag) == manifest, "POC_RUNTIME_DERIVED_DRIFT")
     return {"reference": tag, "manifest": manifest}
@@ -630,23 +629,14 @@ def private_receipt(path, reason):
     return images.decode(path.read_bytes())
 
 
-def verified_pair(archive, sha, *, inspect_engine=True):
-    """Bind the two earlier mandatory coverage decisions to this checkout."""
+def verified_kafka(archive, sha, *, inspect_engine=True):
+    """Bind the prior Kafka coverage decision to this checkout."""
     path = archive / "poc-derived-security.json"
     document = private_receipt(path, "POC_RUNTIME_DERIVED_RECEIPT")
-    pair = {
-        slot: derived(archive, slot, inspect_engine=inspect_engine)
-        for slot in ("kafka", "connect")
-    }
-    expected = {
-        "checkout": sha,
-        "manifests": {name: row["manifest"] for name, row in pair.items()},
-    }
-    required(
-        document == expected,
-        "POC_RUNTIME_DERIVED_RECEIPT",
-    )
-    return pair
+    row = derived_kafka(archive, inspect_engine=inspect_engine)
+    expected = {"checkout": sha, "manifests": {"kafka": row["manifest"]}}
+    required(document == expected, "POC_RUNTIME_DERIVED_RECEIPT")
+    return row
 
 
 def expected_slots(mode):
@@ -853,7 +843,7 @@ def scan(runner, archive, sha, mode):
         and tool.parent.name.startswith("cdc-trivy."),
         "POC_RUNTIME_TRIVY_OWNER",
     )
-    pair = verified_pair(archive, sha)
+    kafka = verified_kafka(archive, sha)
     rows = {}
     slots = expected_slots(mode)
     for slot, ref in EXTERNAL.items():
@@ -871,7 +861,7 @@ def scan(runner, archive, sha, mode):
     required(
         len(set(identifiers)) == len(identifiers), "POC_RUNTIME_DUPLICATE_ROLE"
     )
-    for slot, row in (*rows.items(), *pair.items()):
+    for slot, row in (*rows.items(), ("kafka", kafka)):
         status = publisher_evidence(slot, row)
         print(f"POC_RUNTIME_PUBLISHER_{slot.upper()}={status}", flush=True)
     remotes = {}
@@ -945,7 +935,7 @@ def scan(runner, archive, sha, mode):
                 f"POC_RUNTIME_LANGUAGE_{slot.upper()}={language}",
                 flush=True,
             )
-    rows.update(pair)
+    rows["kafka"] = kafka
     with (archive / "poc-runtime.json").open("x", encoding="utf-8") as fd:
         json.dump(
             {
@@ -995,14 +985,14 @@ def receipt(archive, sha, *, post_start=False):
     # For the explicitly scoped post-start path the preflight has already
     # checked live Engine images. Recheck receipt provenance, not the daemon.
     inspect_engine = not (post_start and pr90_compose_ownership_scope(rows))
-    pair = verified_pair(archive, sha, inspect_engine=inspect_engine)
+    kafka = verified_kafka(archive, sha, inspect_engine=inspect_engine)
     for slot, row in rows.items():
         if slot in EXTERNAL:
             expected = EXTERNAL[slot]
         elif slot == "native":
             expected = NATIVE_TAG
         else:
-            required(row == pair[slot], "POC_RUNTIME_RECEIPT_REF")
+            required(row == kafka, "POC_RUNTIME_RECEIPT_REF")
             continue
         required(
             row.get("reference") == expected
