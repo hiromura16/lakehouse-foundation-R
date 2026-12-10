@@ -77,7 +77,7 @@
 | --- | --- | --- | --- |
 | [汎用CDCの構成・運用・隔離受入](<operations/GENERIC-CDC.md>) | 汎用CDCのデータ経路、導入・保全・診断の境界と隔離Hostedの実測結果を確認する。 | 汎用CDCの導入・障害対応を計画するとき、または合成受入と本運用の差をレビューするとき。 | active |
 | [運用ポータルと追加ツール](<operations/TOOLS.md>) | OpenObserve、InfluxDBの設置と初回操作を確認します。 | 監視調査、設備時系列を追加するとき。 | active |
-| [CDC基盤CI：OCIビルド、セキュリティ、機能受入の分離](<testing/CDC-CI.md>) | 同一OCIの暗号化受け渡し、独立した検査、集約チェックの条件を整理する。 | 隔離CIを設定するときや、セキュリティと機能受入の結果を区別するとき。 | active |
+| [CDC基盤CI：OCIビルド、セキュリティ、機能受入の分離](<testing/CDC-CI.md>) | 同一Kafka OCIの暗号化受け渡しと、CDC基盤の独立した検査を整理する。 | 隔離CIを設定するときや、セキュリティと機能受入の結果を区別するとき。 | active |
 | [標準CDCのRawから隔離復元する](<testing/CDC-SHADOW.md>) | 汎用CDCの確定済みRawを、元環境から分離して照合する。 | 固定したRawスナップショットからの復元を、稼働中の保存先に影響を与えず検証するとき。 | active |
 | [Foundation R CDCのKafka管理画面（PoC）](<testing/CDC-UI.md>) | 独立した管理UIの認証付き構成と隔離受入の条件を説明する。 | Foundation R専用Kafkaのtopic・offset・lagをPoCで確認するとき。 | active |
 | [ネイティブ処理系の比較試験](<testing/EVALUATION.md>) | Sail、RisingWave、GreptimeDB、DataFusion、Ballista、Cometを合成データで起動・検証します。 | ネイティブ製品を分けて実行し、結果を確認するとき。 | active |
@@ -110,7 +110,7 @@
 
 | 文書 | 目的 |
 | --- | --- |
-| [CDC基盤CI：OCIビルド、セキュリティ、機能受入の分離](<testing/CDC-CI.md>) | 同一OCIの暗号化受け渡し、独立した検査、集約チェックの条件を整理する。 |
+| [CDC基盤CI：OCIビルド、セキュリティ、機能受入の分離](<testing/CDC-CI.md>) | 同一Kafka OCIの暗号化受け渡しと、CDC基盤の独立した検査を整理する。 |
 | [Foundation R CDCのKafka管理画面（PoC）](<testing/CDC-UI.md>) | 独立した管理UIの認証付き構成と隔離受入の条件を説明する。 |
 
 ### データ利用担当

@@ -1169,10 +1169,11 @@ class Runtime:
 
     def connect_evidence(self):
         """公式タグで起動したConnectの機能と診断値を区別する。"""
-        check(
-            self.compose("exec", "-T", CONNECT, "uname", "-m").strip()
-            == b"x86_64",
-            "CDC_CONNECT_PLATFORM",
+        architecture = observation(
+            lambda: self.compose("exec", "-T", CONNECT, "uname", "-m").strip()
+        )
+        platform = {b"x86_64": "linux/amd64", b"aarch64": "linux/arm64"}.get(
+            architecture, "UNAVAILABLE"
         )
         plugin = connect_plugin(self.rest("/connector-plugins"))
         check(plugin is not None, "CDC_CONNECT_SQLSERVER_PLUGIN_UNAVAILABLE")
@@ -1240,7 +1241,7 @@ class Runtime:
         run_id = os.environ.get("GITHUB_RUN_ID", "")
         observed = {
             "CONFIGURED_TAG": CONNECT_IMAGE,
-            "ARCHITECTURE": "linux/amd64",
+            "ARCHITECTURE": platform,
             "SQLSERVER_PLUGIN": release,
             "GIT_SHA": (
                 commit

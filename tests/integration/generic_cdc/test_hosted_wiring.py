@@ -48,9 +48,7 @@ class HostedWiringTest(unittest.TestCase):
             "image: ${GENERIC_CDC_KAFKA_IMAGE:?}\n    pull_policy: never",
             compose,
         )
-        self.assertIn(
-            "image: quay.io/debezium/connect:3.6.4.Final", compose
-        )
+        self.assertIn("image: quay.io/debezium/connect:3.6.4.Final", compose)
         self.assertIn("pull_request.head.repo.full_name", text)
         self.assertNotIn("pull_request_target", text)
         self.assertIn("persist-credentials: false", text)

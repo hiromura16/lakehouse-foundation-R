@@ -244,9 +244,7 @@ class TriggerBoundaryTest(unittest.TestCase):
                 self.assertTrue(path_match(paths, changed))
         self.assertFalse(path_match(paths, "README.md"))
         jobs = doc["jobs"]
-        self.assertEqual(
-            set(jobs), {"source-quality", "generic-cdc-e2e"}
-        )
+        self.assertEqual(set(jobs), {"source-quality", "generic-cdc-e2e"})
         source = jobs["source-quality"]
         self.assertEqual(source["if"], GENERIC_OWNER)
         self.assertEqual(source["uses"], "./.github/workflows/validate.yml")

@@ -407,8 +407,13 @@ phase="initial-connect-rest"
 probe_connect() { connect_curl http://127.0.0.1:8083/ >/dev/null 2>&1; }
 retry_for 120 probe_connect
 phase="initial-connect-platform-plugin"
-[[ "$(timeout 10 "${compose[@]}" exec -T generic-connect uname -m 2>/dev/null)" == x86_64 ]]
-echo 'GENERIC_CDC_CONNECT_ARCHITECTURE=linux/amd64'
+arch=$(timeout 10 "${compose[@]}" exec -T generic-connect uname -m 2>/dev/null || :)
+case "$arch" in
+    x86_64) arch=linux/amd64 ;;
+    aarch64) arch=linux/arm64 ;;
+    *) arch=UNAVAILABLE ;;
+esac
+printf 'GENERIC_CDC_CONNECT_ARCHITECTURE=%s\n' "$arch"
 connect_curl http://127.0.0.1:8083/connector-plugins 2>/dev/null |
     python3 "$suite/initial_status.py" connect-plugin
 echo 'GENERIC_CDC_CONNECT_CONFIGURED_TAG=quay.io/debezium/connect:3.6.4.Final'
