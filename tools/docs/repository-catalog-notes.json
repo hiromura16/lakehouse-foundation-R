@@ -648,7 +648,7 @@
       "外部DBの変更取得。公式Quayの完全版タグから起動する。",
       [
         "debezium",
-        "CDC_INFRA_CONNECT_IMAGE"
+        "quay.io/debezium/connect"
       ]
     ],
     [

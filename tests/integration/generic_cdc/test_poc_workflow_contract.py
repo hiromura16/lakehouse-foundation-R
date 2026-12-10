@@ -94,7 +94,7 @@ class PoCWorkflowContractTest(unittest.TestCase):
     ):
         workflow = GENERIC.read_text(encoding="utf-8")
         gate = workflow.split("          # 公開できる固定列挙", 1)[1]
-        gate = gate.split("\n      - name: cdc-e2e / Edge", 1)[0]
+        gate = gate.split("\n      - name: 公式Debezium Connect", 1)[0]
         body = textwrap.dedent(gate.split("\n", 1)[1])
         roles = (
             "POSTGRES",
