@@ -1,36 +1,37 @@
 {
   "schema_version": 1,
-  "source_commit": "ad226cf77ae45c62e6a8e546fc8fa7f4de85d128",
+  "source_commit": "89e61800d7d2dc749716ecc0f7ae774865b2cbe7",
   "dirty": false,
   "review_status": "needs-review",
   "summary": {
     "evidence": {
-      "tracked_files": 548,
+      "tracked_files": 600,
       "posix_executable_files": 5,
-      "python_files": 246,
-      "shell_files": 13,
-      "sql_files": 23,
-      "browser_javascript_files": 4,
-      "detected_python_entrypoints": 135,
-      "compose_files": 33,
-      "compose_services": 92,
+      "python_files": 283,
+      "shell_files": 14,
+      "sql_files": 28,
+      "browser_javascript_files": 5,
+      "detected_python_entrypoints": 158,
+      "compose_files": 36,
+      "compose_services": 103,
       "compose_build_services": 32,
-      "workflow_jobs": 27,
-      "needs_human_review": 418,
-      "published_file_records": 548
+      "workflow_jobs": 30,
+      "needs_human_review": 466,
+      "published_file_records": 600
     },
-    "records": 710,
+    "records": 776,
     "deployment_candidates": {
-      "unique_service_names": 56,
+      "unique_service_names": 62,
       "unique_external_image_references": 25,
-      "variable_image_service_definitions": 17,
+      "variable_image_service_definitions": 21,
       "service_definitions_by_profile": {
-        "(宣言なし)": 74,
+        "(宣言なし)": 82,
         "accelerator": 1,
-        "cdc-control-diagnostics": 1,
+        "cdc-control-diagnostics": 2,
         "cdc-infrastructure": 2,
         "distributed": 2,
         "distributed-check": 1,
+        "generic-cdc-e2e": 2,
         "opcua": 2,
         "reader": 1,
         "sail": 1,
@@ -40,8 +41,8 @@
         "tools-metrics": 1
       },
       "entrypoint_candidates_by_route": {
-        "shell": 17,
-        "ci": 76,
+        "shell": 21,
+        "ci": 78,
         "compose": 2,
         "dockerfile": 3
       },
@@ -54,91 +55,101 @@
         "docker-entrypoint": 2,
         "html-script": 2,
         "javascript-import": 1,
-        "python-import": 241,
+        "python-import": 283,
         "python-subprocess": 2,
-        "shell-command": 23,
-        "workflow-run": 99,
-        "workflow-uses": 8
+        "shell-command": 30,
+        "workflow-run": 104,
+        "workflow-uses": 9
       }
     },
     "by_kind": {
       "browser-runtime": 3,
-      "ci-pipeline": 46,
-      "configuration": 238,
-      "documentation": 48,
+      "ci-pipeline": 50,
+      "configuration": 252,
+      "documentation": 49,
       "external-oss-component": 39,
-      "first-party-acceptance": 142,
+      "first-party-acceptance": 186,
       "first-party-application": 87,
       "first-party-data-processing": 21,
       "first-party-operations": 15,
       "first-party-orchestrator": 19,
       "generated-artifact": 13,
       "repository-metadata": 21,
-      "test-fixture": 12,
+      "test-fixture": 15,
       "unknown-review-required": 4,
       "vendored-third-party": 2
     },
     "by_record_type": {
       "application": 90,
-      "compose": 33,
-      "compose-service": 92,
+      "compose": 36,
+      "compose-service": 103,
       "configuration": 89,
       "container-build": 17,
       "contract": 7,
       "data-processing": 21,
       "dependency-lock": 21,
-      "documentation": 50,
-      "fixture": 12,
+      "documentation": 51,
+      "fixture": 15,
       "generated-artifact": 13,
       "generator": 4,
       "operation": 11,
       "orchestration-wrapper": 19,
       "other": 1,
-      "test": 142,
+      "test": 186,
       "upstream-product": 42,
-      "workflow": 19,
-      "workflow-job": 27
+      "workflow": 20,
+      "workflow-job": 30
     },
     "by_origin": {
-      "first-party": 589,
+      "first-party": 654,
       "generated": 13,
-      "unknown-review-required": 64,
+      "unknown-review-required": 65,
       "upstream": 42,
       "vendored": 2
     },
     "by_scope": {
-      "acceptance": 142,
+      "acceptance": 186,
       "cdc-runtime": 50,
-      "ci-only": 280,
+      "ci-only": 345,
       "comparative-evaluation": 66,
       "demo-only": 30,
-      "development-only": 74,
+      "development-only": 75,
       "generated-only": 13,
       "initial-setup": 12,
-      "isolated-poc": 339,
+      "isolated-poc": 400,
       "legacy-compatibility": 2,
       "operations": 187,
       "recovery": 4,
       "standard-runtime": 89
     },
-    "high_change_risk": 240,
+    "high_change_risk": 241,
     "high_privilege_candidates": 4,
     "known_destructive_capable": 1,
-    "human_review_pending": 710,
+    "human_review_pending": 776,
     "evidence_redactions": {
       "config-value-omitted": 23,
-      "image-value-omitted": 1,
+      "image-value-omitted": 3,
       "invalid-url": 1,
-      "non-allowlisted-host": 590,
-      "non-public-or-credential-url": 1,
+      "non-allowlisted-host": 523,
+      "non-public-or-credential-url": 4,
+      "self-repository-url": 100,
       "sensitive-path-omitted": 4,
       "sensitive-url-path": 24,
-      "url-fragment": 48,
-      "url-query": 7
+      "url-fragment": 42,
+      "url-query": 9
     }
   },
   "coverage_gaps": [],
-  "compose_association_gaps": [],
+  "compose_association_gaps": [
+    "compose-service:tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml#cdc-control-pgadmin",
+    "compose-service:tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml#generic-pgadmin-probe",
+    "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#generic-broker",
+    "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#generic-connect",
+    "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#generic-sqlserver",
+    "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#storage",
+    "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#trino-generic-cdc",
+    "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#trino-readback"
+  ],
   "review_queues": {
     "no_static_edges_not_proof_of_isolation": [
       "bundle:telemetry",
@@ -216,6 +227,17 @@
       "compose-service:tests/integration/cdc_ui/compose.broker.yaml#synthetic-broker",
       "compose-service:tests/integration/edge/compose.fixture.yaml#edge-gold",
       "compose-service:tests/integration/edge/compose.fixture.yaml#fixture-jwks",
+      "compose-service:tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml#cdc-control-pgadmin",
+      "compose-service:tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml#generic-pgadmin-probe",
+      "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#generic-broker",
+      "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#generic-connect",
+      "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#generic-sqlserver",
+      "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#lakehouse",
+      "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#native-cdc",
+      "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#catalog",
+      "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#storage",
+      "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#trino-generic-cdc",
+      "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#trino-readback",
       "compose-service:tests/integration/iceberg/compose.yaml#broker",
       "compose-service:tests/integration/iceberg/compose.yaml#catalog",
       "compose-service:tests/integration/iceberg/compose.yaml#catalog-db",
@@ -278,6 +300,17 @@
       "file:tests/integration/edge/acceptance.py",
       "file:tests/integration/edge/r2_acceptance.py",
       "file:tests/integration/edge/r2_wire_acceptance.py",
+      "file:tests/integration/generic_cdc/10-create.sql",
+      "file:tests/integration/generic_cdc/20-stream.sql",
+      "file:tests/integration/generic_cdc/25-nullable-column.sql",
+      "file:tests/integration/generic_cdc/30-expand.sql",
+      "file:tests/integration/generic_cdc/40-expand-stream.sql",
+      "file:tests/integration/generic_cdc/kafka_readback.py",
+      "file:tests/integration/generic_cdc/pgadmin_browser.mjs",
+      "file:tests/integration/generic_cdc/pgadmin_db_probe.py",
+      "file:tests/integration/generic_cdc/pgadmin_wrong_cert.py",
+      "file:tests/integration/generic_cdc/test_pgadmin_db_probe.py",
+      "file:tests/integration/generic_cdc/test_poc_workflow_contract.py",
       "file:tests/integration/iceberg/create_env.py",
       "file:tests/integration/iceberg/readback.py",
       "file:tests/integration/modbus/fixture.py",
@@ -293,6 +326,7 @@
       "file:tests/test_cdc_infrastructure_acceptance.py",
       "file:tests/test_cdc_infrastructure_image_gate.py",
       "file:tests/test_cdc_pgadmin_loopback.py",
+      "file:tests/test_cdc_poc_runtime_images.py",
       "file:tests/test_cdc_ui_acceptance.py",
       "file:tests/test_cdc_ui_scan.py",
       "file:tests/test_check_source.py",
@@ -326,6 +360,9 @@
       "workflow-job:.github/workflows/evaluation.yml#business-sql",
       "workflow-job:.github/workflows/evaluation.yml#engines",
       "workflow-job:.github/workflows/evaluation.yml#factory-timeseries",
+      "workflow-job:.github/workflows/generic-cdc-e2e.yml#gate-results",
+      "workflow-job:.github/workflows/generic-cdc-e2e.yml#source-quality",
+      "workflow-job:.github/workflows/generic-cdc-e2e.yml#synthetic",
       "workflow-job:.github/workflows/iceberg-interoperability.yml#append",
       "workflow-job:.github/workflows/iceberg-interoperability.yml#upsert",
       "workflow-job:.github/workflows/influx-local.yml#local-influx",
@@ -6068,6 +6105,803 @@
       "association_status": "linked-static"
     },
     {
+      "asset_id": "compose-service:tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml#cdc-control-pgadmin",
+      "path": "tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml",
+      "display_name": "cdc-control-pgadmin",
+      "asset_kind": "configuration",
+      "record_type": "compose-service",
+      "origin": "first-party",
+      "language_or_format": "compose",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "Compose内のサービス定義。別の上書き構成や起動実績とは区別する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "image": null,
+        "build": true,
+        "has_build": false,
+        "profiles": [],
+        "command_present": false,
+        "entrypoint_present": false,
+        "healthcheck_present": false,
+        "ports_present": false,
+        "volumes_present": true,
+        "ports": {
+          "form": "not-set"
+        },
+        "volumes": {
+          "form": "list",
+          "count": 1
+        }
+      },
+      "component_associations": [],
+      "association_status": "needs-review"
+    },
+    {
+      "asset_id": "compose-service:tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml#generic-pgadmin-probe",
+      "path": "tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml",
+      "display_name": "generic-pgadmin-probe",
+      "asset_kind": "configuration",
+      "record_type": "compose-service",
+      "origin": "first-party",
+      "language_or_format": "compose",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "Compose内のサービス定義。別の上書き構成や起動実績とは区別する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "image": {
+          "kind": "variable",
+          "variables": [
+            "COMPOSE_PROJECT_NAME"
+          ]
+        },
+        "build": true,
+        "has_build": false,
+        "profiles": [
+          "cdc-control-diagnostics"
+        ],
+        "command_present": false,
+        "entrypoint_present": true,
+        "healthcheck_present": false,
+        "ports_present": false,
+        "volumes_present": true,
+        "ports": {
+          "form": "not-set"
+        },
+        "volumes": {
+          "form": "list",
+          "count": 1
+        }
+      },
+      "component_associations": [],
+      "association_status": "needs-review"
+    },
+    {
+      "asset_id": "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#generic-broker",
+      "path": "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml",
+      "display_name": "generic-broker",
+      "asset_kind": "configuration",
+      "record_type": "compose-service",
+      "origin": "first-party",
+      "language_or_format": "compose",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "Compose内のサービス定義。別の上書き構成や起動実績とは区別する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "image": {
+          "kind": "variable",
+          "variables": [
+            "GENERIC_CDC_KAFKA_IMAGE"
+          ]
+        },
+        "build": true,
+        "has_build": false,
+        "profiles": [],
+        "command_present": false,
+        "entrypoint_present": false,
+        "healthcheck_present": false,
+        "ports_present": false,
+        "volumes_present": true,
+        "ports": {
+          "form": "not-set"
+        },
+        "volumes": {
+          "form": "list",
+          "count": 1
+        }
+      },
+      "component_associations": [],
+      "association_status": "needs-review"
+    },
+    {
+      "asset_id": "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#generic-connect",
+      "path": "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml",
+      "display_name": "generic-connect",
+      "asset_kind": "configuration",
+      "record_type": "compose-service",
+      "origin": "first-party",
+      "language_or_format": "compose",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "Compose内のサービス定義。別の上書き構成や起動実績とは区別する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "image": {
+          "kind": "variable",
+          "variables": [
+            "GENERIC_CDC_CONNECT_IMAGE"
+          ]
+        },
+        "build": true,
+        "has_build": false,
+        "profiles": [],
+        "command_present": false,
+        "entrypoint_present": false,
+        "healthcheck_present": false,
+        "ports_present": false,
+        "volumes_present": true,
+        "ports": {
+          "form": "not-set"
+        },
+        "volumes": {
+          "form": "list",
+          "count": 1
+        }
+      },
+      "component_associations": [],
+      "association_status": "needs-review"
+    },
+    {
+      "asset_id": "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#generic-sqlserver",
+      "path": "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml",
+      "display_name": "generic-sqlserver",
+      "asset_kind": "configuration",
+      "record_type": "compose-service",
+      "origin": "first-party",
+      "language_or_format": "compose",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "Compose内のサービス定義。別の上書き構成や起動実績とは区別する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "image": {
+          "kind": "review-required"
+        },
+        "build": true,
+        "has_build": false,
+        "profiles": [],
+        "command_present": false,
+        "entrypoint_present": false,
+        "healthcheck_present": false,
+        "ports_present": false,
+        "volumes_present": true,
+        "ports": {
+          "form": "not-set"
+        },
+        "volumes": {
+          "form": "list",
+          "count": 1
+        }
+      },
+      "component_associations": [],
+      "association_status": "needs-review"
+    },
+    {
+      "asset_id": "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#lakehouse",
+      "path": "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml",
+      "display_name": "lakehouse",
+      "asset_kind": "configuration",
+      "record_type": "compose-service",
+      "origin": "first-party",
+      "language_or_format": "compose",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "Compose内のサービス定義。別の上書き構成や起動実績とは区別する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "image": null,
+        "build": true,
+        "has_build": false,
+        "profiles": [],
+        "command_present": false,
+        "entrypoint_present": false,
+        "healthcheck_present": false,
+        "ports_present": false,
+        "volumes_present": false,
+        "ports": {
+          "form": "not-set"
+        },
+        "volumes": {
+          "form": "not-set"
+        }
+      },
+      "component_associations": [
+        {
+          "asset_id": "file:native/Dockerfile",
+          "basis": "tracked-entrypoint-build-or-overlay-reference"
+        },
+        {
+          "asset_id": "file:native/api.py",
+          "basis": "tracked-entrypoint-build-or-overlay-reference"
+        }
+      ],
+      "association_status": "linked-static"
+    },
+    {
+      "asset_id": "compose-service:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml#native-cdc",
+      "path": "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml",
+      "display_name": "native-cdc",
+      "asset_kind": "configuration",
+      "record_type": "compose-service",
+      "origin": "first-party",
+      "language_or_format": "compose",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "Compose内のサービス定義。別の上書き構成や起動実績とは区別する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "image": null,
+        "build": true,
+        "has_build": false,
+        "profiles": [],
+        "command_present": false,
+        "entrypoint_present": false,
+        "healthcheck_present": false,
+        "ports_present": false,
+        "volumes_present": false,
+        "ports": {
+          "form": "not-set"
+        },
+        "volumes": {
+          "form": "not-set"
+        }
+      },
+      "component_associations": [
+        {
+          "asset_id": "file:native/Dockerfile",
+          "basis": "tracked-entrypoint-build-or-overlay-reference"
+        },
+        {
+          "asset_id": "file:native/cdc.py",
+          "basis": "tracked-entrypoint-build-or-overlay-reference"
+        }
+      ],
+      "association_status": "linked-static"
+    },
+    {
+      "asset_id": "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#catalog",
+      "path": "tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml",
+      "display_name": "catalog",
+      "asset_kind": "configuration",
+      "record_type": "compose-service",
+      "origin": "first-party",
+      "language_or_format": "compose",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "Compose内のサービス定義。別の上書き構成や起動実績とは区別する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "image": null,
+        "build": true,
+        "has_build": false,
+        "profiles": [],
+        "command_present": false,
+        "entrypoint_present": false,
+        "healthcheck_present": false,
+        "ports_present": false,
+        "volumes_present": false,
+        "ports": {
+          "form": "not-set"
+        },
+        "volumes": {
+          "form": "not-set"
+        }
+      },
+      "component_associations": [
+        {
+          "asset_id": "product:lakekeeper",
+          "basis": "structured-image-or-build"
+        }
+      ],
+      "association_status": "linked-static"
+    },
+    {
+      "asset_id": "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#storage",
+      "path": "tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml",
+      "display_name": "storage",
+      "asset_kind": "configuration",
+      "record_type": "compose-service",
+      "origin": "first-party",
+      "language_or_format": "compose",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "Compose内のサービス定義。別の上書き構成や起動実績とは区別する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "image": null,
+        "build": true,
+        "has_build": false,
+        "profiles": [],
+        "command_present": false,
+        "entrypoint_present": false,
+        "healthcheck_present": false,
+        "ports_present": false,
+        "volumes_present": false,
+        "ports": {
+          "form": "not-set"
+        },
+        "volumes": {
+          "form": "not-set"
+        }
+      },
+      "component_associations": [],
+      "association_status": "needs-review"
+    },
+    {
+      "asset_id": "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#trino-generic-cdc",
+      "path": "tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml",
+      "display_name": "trino-generic-cdc",
+      "asset_kind": "configuration",
+      "record_type": "compose-service",
+      "origin": "first-party",
+      "language_or_format": "compose",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "Compose内のサービス定義。別の上書き構成や起動実績とは区別する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "image": {
+          "kind": "review-required"
+        },
+        "build": true,
+        "has_build": false,
+        "profiles": [
+          "generic-cdc-e2e"
+        ],
+        "command_present": false,
+        "entrypoint_present": false,
+        "healthcheck_present": false,
+        "ports_present": false,
+        "volumes_present": true,
+        "ports": {
+          "form": "not-set"
+        },
+        "volumes": {
+          "form": "list",
+          "count": 1
+        }
+      },
+      "component_associations": [],
+      "association_status": "needs-review"
+    },
+    {
+      "asset_id": "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#trino-readback",
+      "path": "tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml",
+      "display_name": "trino-readback",
+      "asset_kind": "configuration",
+      "record_type": "compose-service",
+      "origin": "first-party",
+      "language_or_format": "compose",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "Compose内のサービス定義。別の上書き構成や起動実績とは区別する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "image": {
+          "kind": "variable",
+          "variables": [
+            "COMPOSE_PROJECT_NAME"
+          ]
+        },
+        "build": true,
+        "has_build": false,
+        "profiles": [
+          "generic-cdc-e2e"
+        ],
+        "command_present": false,
+        "entrypoint_present": true,
+        "healthcheck_present": false,
+        "ports_present": false,
+        "volumes_present": true,
+        "ports": {
+          "form": "not-set"
+        },
+        "volumes": {
+          "form": "list",
+          "count": 1
+        }
+      },
+      "component_associations": [],
+      "association_status": "needs-review"
+    },
+    {
       "asset_id": "compose-service:tests/integration/iceberg/compose.yaml#broker",
       "path": "tests/integration/iceberg/compose.yaml",
       "display_name": "broker",
@@ -7534,6 +8368,10 @@
           "mechanism": "workflow-uses"
         },
         {
+          "asset_id": "file:.github/workflows/generic-cdc-e2e.yml",
+          "mechanism": "workflow-uses"
+        },
+        {
           "asset_id": "file:.github/workflows/iceberg-interoperability.yml",
           "mechanism": "workflow-uses"
         },
@@ -8032,6 +8870,77 @@
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
       "source_ref": "tracked:.github/workflows/evaluation.yml"
+    },
+    {
+      "asset_id": "file:.github/workflows/generic-cdc-e2e.yml",
+      "path": ".github/workflows/generic-cdc-e2e.yml",
+      "display_name": "generic-cdc-e2e.yml",
+      "asset_kind": "ci-pipeline",
+      "record_type": "workflow",
+      "origin": "first-party",
+      "language_or_format": "YAML",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only"
+      ],
+      "status": "needs-review",
+      "primary_responsibility": "静的チェック、隔離受入または依存更新のワークフローを定義する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "GitHub Actions",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "CI運用担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:.github/actions/setup-pinned-uv/action.yml",
+          "mechanism": "workflow-uses"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/run.sh",
+          "mechanism": "workflow-run"
+        },
+        {
+          "asset_id": "file:tests/integration/sqlserver/cdc_infrastructure_handoff.py",
+          "mechanism": "workflow-run"
+        },
+        {
+          "asset_id": "file:tests/integration/sqlserver/cdc_infrastructure_image_gate.py",
+          "mechanism": "workflow-run"
+        },
+        {
+          "asset_id": "file:tests/integration/sqlserver/cdc_infrastructure_images.sh",
+          "mechanism": "workflow-run"
+        },
+        {
+          "asset_id": "file:tests/integration/sqlserver/cdc_poc_runtime_images.py",
+          "mechanism": "workflow-run"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:.github/workflows/generic-cdc-e2e.yml"
     },
     {
       "asset_id": "file:.github/workflows/iceberg-interoperability.yml",
@@ -9283,6 +10192,10 @@
           "mechanism": "shell-command"
         },
         {
+          "asset_id": "file:tests/integration/generic_cdc/run.sh",
+          "mechanism": "shell-command"
+        },
+        {
           "asset_id": "file:tests/integration/postgresql/run.sh",
           "mechanism": "shell-command"
         },
@@ -9667,7 +10580,12 @@
       "last_reviewed_commit": null,
       "review_status": "needs-review",
       "entrypoints": [],
-      "auto_called_by": [],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/run.sh",
+          "mechanism": "shell-command"
+        }
+      ],
       "reviewed_called_by": [],
       "auto_calls": [],
       "reviewed_calls": [],
@@ -9904,6 +10822,10 @@
         {
           "asset_id": "file:.github/workflows/validate.yml",
           "mechanism": "workflow-run"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/run.sh",
+          "mechanism": "shell-command"
         }
       ],
       "reviewed_called_by": [],
@@ -10942,6 +11864,52 @@
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
       "source_ref": "tracked:docs/native/images/runtime-demo.png"
+    },
+    {
+      "asset_id": "file:docs/operations/GENERIC-CDC.md",
+      "path": "docs/operations/GENERIC-CDC.md",
+      "display_name": "GENERIC-CDC.md",
+      "asset_kind": "documentation",
+      "record_type": "documentation",
+      "origin": "unknown-review-required",
+      "language_or_format": "Markdown",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "development-only"
+      ],
+      "status": "needs-review",
+      "primary_responsibility": "版管理される設定・記述または補助資産。個別の責務は一次資料で確認する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "リポジトリ",
+      "side_effects": "none",
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "リポジトリ保守担当（候補）",
+      "change_risk": "low",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/architecture/ARCHITECTURE.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:docs/operations/GENERIC-CDC.md"
     },
     {
       "asset_id": "file:docs/operations/GUI.md",
@@ -16073,9 +17041,9 @@
       "source_ref": "tracked:infra/cdc-infrastructure/config/examples/cdc-operator-example.json"
     },
     {
-      "asset_id": "file:infra/cdc-infrastructure/config/examples/cdc-tables-minimal.json",
-      "path": "infra/cdc-infrastructure/config/examples/cdc-tables-minimal.json",
-      "display_name": "cdc-tables-minimal.json",
+      "asset_id": "file:infra/cdc-infrastructure/config/examples/generic-cdc-tables-minimal.json",
+      "path": "infra/cdc-infrastructure/config/examples/generic-cdc-tables-minimal.json",
+      "display_name": "generic-cdc-tables-minimal.json",
       "asset_kind": "configuration",
       "record_type": "configuration",
       "origin": "first-party",
@@ -16117,12 +17085,12 @@
         "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
-      "source_ref": "tracked:infra/cdc-infrastructure/config/examples/cdc-tables-minimal.json"
+      "source_ref": "tracked:infra/cdc-infrastructure/config/examples/generic-cdc-tables-minimal.json"
     },
     {
-      "asset_id": "file:infra/cdc-infrastructure/config/examples/cdc-tables-multiple.json",
-      "path": "infra/cdc-infrastructure/config/examples/cdc-tables-multiple.json",
-      "display_name": "cdc-tables-multiple.json",
+      "asset_id": "file:infra/cdc-infrastructure/config/examples/generic-cdc-tables-multiple.json",
+      "path": "infra/cdc-infrastructure/config/examples/generic-cdc-tables-multiple.json",
+      "display_name": "generic-cdc-tables-multiple.json",
       "asset_kind": "configuration",
       "record_type": "configuration",
       "origin": "first-party",
@@ -16164,7 +17132,7 @@
         "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
-      "source_ref": "tracked:infra/cdc-infrastructure/config/examples/cdc-tables-multiple.json"
+      "source_ref": "tracked:infra/cdc-infrastructure/config/examples/generic-cdc-tables-multiple.json"
     },
     {
       "asset_id": "file:infra/cdc-infrastructure/config/schema/cdc-namespace-v1.schema.json",
@@ -16261,9 +17229,9 @@
       "source_ref": "tracked:infra/cdc-infrastructure/config/schema/cdc-operator-v1.schema.json"
     },
     {
-      "asset_id": "file:infra/cdc-infrastructure/config/schema/cdc-tables-v2.schema.json",
-      "path": "infra/cdc-infrastructure/config/schema/cdc-tables-v2.schema.json",
-      "display_name": "cdc-tables-v2.schema.json",
+      "asset_id": "file:infra/cdc-infrastructure/config/schema/generic-cdc-tables-v1.schema.json",
+      "path": "infra/cdc-infrastructure/config/schema/generic-cdc-tables-v1.schema.json",
+      "display_name": "generic-cdc-tables-v1.schema.json",
       "asset_kind": "configuration",
       "record_type": "contract",
       "origin": "first-party",
@@ -16305,7 +17273,7 @@
         "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
-      "source_ref": "tracked:infra/cdc-infrastructure/config/schema/cdc-tables-v2.schema.json"
+      "source_ref": "tracked:infra/cdc-infrastructure/config/schema/generic-cdc-tables-v1.schema.json"
     },
     {
       "asset_id": "file:infra/cdc-infrastructure/connect.Dockerfile",
@@ -16930,6 +17898,10 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:tests/integration/generic_cdc/test_nullable_fixture.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:tests/test_cdc_native_entry.py",
           "mechanism": "python-import"
         },
@@ -17009,6 +17981,14 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:tests/integration/generic_cdc/commit_fault.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/restore_observer.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:tests/test_cdc_restore_reconcile.py",
           "mechanism": "python-import"
         },
@@ -17070,6 +18050,10 @@
       "auto_called_by": [
         {
           "asset_id": "file:native/cdc.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/replay_probe.py",
           "mechanism": "python-import"
         },
         {
@@ -17238,6 +18222,14 @@
         },
         {
           "asset_id": "file:tests/cdc_adapters/test_generic_cdc_adapters.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/commit_fault.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_nullable_fixture.py",
           "mechanism": "python-import"
         },
         {
@@ -17459,7 +18451,16 @@
       "entrypoints": [
         "Pythonの静的mainガード"
       ],
-      "auto_called_by": [],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/control_backup_probe.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/control_probe.py",
+          "mechanism": "python-import"
+        }
+      ],
       "reviewed_called_by": [],
       "auto_calls": [
         {
@@ -17534,6 +18535,10 @@
         },
         {
           "asset_id": "file:infra/cdc_control/reconcile.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/control_backup_probe.py",
           "mechanism": "python-import"
         },
         {
@@ -17685,6 +18690,22 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:tests/integration/generic_cdc/commit_readback.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/control_backup_probe.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/control_probe.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/replay_probe.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:tests/test_cdc_control_store.py",
           "mechanism": "python-import"
         },
@@ -17778,6 +18799,10 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:tests/integration/generic_cdc/control_backup_probe.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:tests/test_cdc_control_store.py",
           "mechanism": "python-import"
         },
@@ -17839,6 +18864,10 @@
         },
         {
           "asset_id": "file:native/cdc.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/control_backup_probe.py",
           "mechanism": "python-import"
         },
         {
@@ -17932,6 +18961,10 @@
         },
         {
           "asset_id": "file:native/cdc.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/replay_probe.py",
           "mechanism": "python-import"
         },
         {
@@ -20721,6 +21754,26 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:tests/integration/generic_cdc/commit_fault.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/control_backup_probe.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/iceberg_identity.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/replay_probe.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/restore_observer.py",
+          "mechanism": "python-import"
+        },
+        {
           "asset_id": "file:tests/integration/native/archive_multipart_unit.py",
           "mechanism": "python-import"
         },
@@ -21207,6 +22260,14 @@
         {
           "asset_id": "file:deploy/sources/compose.cdc.yaml",
           "mechanism": "compose-command"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/initial_status.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/run.sh",
+          "mechanism": "shell-command"
         }
       ],
       "reviewed_called_by": [],
@@ -25499,6 +26560,10 @@
           "mechanism": "python-import"
         },
         {
+          "asset_id": "file:tests/integration/generic_cdc/run.sh",
+          "mechanism": "shell-command"
+        },
+        {
           "asset_id": "file:tests/integration/sqlserver/cdc_infrastructure_acceptance.py",
           "mechanism": "python-import"
         },
@@ -27181,6 +28246,10 @@
         {
           "asset_id": "file:tests/integration/factory/influx_local_acceptance.py",
           "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/run.sh",
+          "mechanism": "shell-command"
         },
         {
           "asset_id": "file:tests/integration/postgresql/run.sh",
@@ -29002,6 +30071,2667 @@
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
       "source_ref": "tracked:tests/integration/factory/influx_local_acceptance.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/10-create.sql",
+      "path": "tests/integration/generic_cdc/10-create.sql",
+      "display_name": "10-create.sql",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "SQL",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/10-create.sql"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/20-stream.sql",
+      "path": "tests/integration/generic_cdc/20-stream.sql",
+      "display_name": "20-stream.sql",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "SQL",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/20-stream.sql"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/25-nullable-column.sql",
+      "path": "tests/integration/generic_cdc/25-nullable-column.sql",
+      "display_name": "25-nullable-column.sql",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "SQL",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/25-nullable-column.sql"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/30-expand.sql",
+      "path": "tests/integration/generic_cdc/30-expand.sql",
+      "display_name": "30-expand.sql",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "SQL",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/30-expand.sql"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/40-expand-stream.sql",
+      "path": "tests/integration/generic_cdc/40-expand-stream.sql",
+      "display_name": "40-expand-stream.sql",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "SQL",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/40-expand-stream.sql"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/acceptance_plan.txt",
+      "path": "tests/integration/generic_cdc/acceptance_plan.txt",
+      "display_name": "acceptance_plan.txt",
+      "asset_kind": "test-fixture",
+      "record_type": "fixture",
+      "origin": "first-party",
+      "language_or_format": "Other",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/acceptance_plan.txt"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/commit_fault.py",
+      "path": "tests/integration/generic_cdc/commit_fault.py",
+      "display_name": "commit_fault.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:infra/cdc/generic_kafka.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc/generic_storage.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:native/__init__.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/commit_fault.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/commit_readback.py",
+      "path": "tests/integration/generic_cdc/commit_readback.py",
+      "display_name": "commit_readback.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_initial_snapshot.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:infra/cdc_control/config.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/commit_readback.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml",
+      "path": "tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml",
+      "display_name": "compose.pgadmin.generic-cdc-e2e.yaml",
+      "asset_kind": "configuration",
+      "record_type": "compose",
+      "origin": "first-party",
+      "language_or_format": "YAML",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml",
+      "path": "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml",
+      "display_name": "compose.services.generic-cdc-e2e.yaml",
+      "asset_kind": "configuration",
+      "record_type": "compose",
+      "origin": "first-party",
+      "language_or_format": "YAML",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml",
+      "path": "tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml",
+      "display_name": "compose.trino.generic-cdc-e2e.yaml",
+      "asset_kind": "configuration",
+      "record_type": "compose",
+      "origin": "first-party",
+      "language_or_format": "YAML",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/control_backup_probe.py",
+      "path": "tests/integration/generic_cdc/control_backup_probe.py",
+      "display_name": "control_backup_probe.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_restore_capacity.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:infra/cdc_control/admin.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/backup.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/config.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/model.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/reconcile.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:native/__init__.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/control_backup_probe.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/control_probe.py",
+      "path": "tests/integration/generic_cdc/control_probe.py",
+      "display_name": "control_probe.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:infra/cdc_control/admin.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/config.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/control_probe.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/edge_isolation.py",
+      "path": "tests/integration/generic_cdc/edge_isolation.py",
+      "display_name": "edge_isolation.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/hosted_stage.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/edge_isolation.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/fault_assertions.py",
+      "path": "tests/integration/generic_cdc/fault_assertions.py",
+      "display_name": "fault_assertions.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_fault_assertions.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/fault_assertions.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/generic-cdc-tables-expanded.json",
+      "path": "tests/integration/generic_cdc/generic-cdc-tables-expanded.json",
+      "display_name": "generic-cdc-tables-expanded.json",
+      "asset_kind": "test-fixture",
+      "record_type": "fixture",
+      "origin": "first-party",
+      "language_or_format": "JSON",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/generic-cdc-tables-expanded.json"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/generic-cdc-tables-initial.json",
+      "path": "tests/integration/generic_cdc/generic-cdc-tables-initial.json",
+      "display_name": "generic-cdc-tables-initial.json",
+      "asset_kind": "test-fixture",
+      "record_type": "fixture",
+      "origin": "first-party",
+      "language_or_format": "JSON",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/generic-cdc-tables-initial.json"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/hosted_stage.py",
+      "path": "tests/integration/generic_cdc/hosted_stage.py",
+      "display_name": "hosted_stage.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/edge_isolation.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/prepare_services.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_hosted_wiring.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/hosted_stage.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/iceberg_identity.py",
+      "path": "tests/integration/generic_cdc/iceberg_identity.py",
+      "display_name": "iceberg_identity.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_iceberg_identity.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:native/__init__.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/iceberg_identity.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/initial_status.py",
+      "path": "tests/integration/generic_cdc/initial_status.py",
+      "display_name": "initial_status.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_empty_group.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_initial_status.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:native/cdc.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/initial_status.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/kafka_fixture.py",
+      "path": "tests/integration/generic_cdc/kafka_fixture.py",
+      "display_name": "kafka_fixture.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_nullable_fixture.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/kafka_fixture.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/kafka_readback.py",
+      "path": "tests/integration/generic_cdc/kafka_readback.py",
+      "display_name": "kafka_readback.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/kafka_readback.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/pgadmin_browser.mjs",
+      "path": "tests/integration/generic_cdc/pgadmin_browser.mjs",
+      "display_name": "pgadmin_browser.mjs",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "JavaScript",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/pgadmin_browser.mjs"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/pgadmin_db_probe.py",
+      "path": "tests/integration/generic_cdc/pgadmin_db_probe.py",
+      "display_name": "pgadmin_db_probe.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/pgadmin_db_probe.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/pgadmin_status.py",
+      "path": "tests/integration/generic_cdc/pgadmin_status.py",
+      "display_name": "pgadmin_status.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_pgadmin_status.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/pgadmin_status.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/pgadmin_tls_probe.py",
+      "path": "tests/integration/generic_cdc/pgadmin_tls_probe.py",
+      "display_name": "pgadmin_tls_probe.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_pgadmin_tls_probe.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/pgadmin_tls_probe.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/pgadmin_wrong_cert.py",
+      "path": "tests/integration/generic_cdc/pgadmin_wrong_cert.py",
+      "display_name": "pgadmin_wrong_cert.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/pgadmin_wrong_cert.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/prepare_services.py",
+      "path": "tests/integration/generic_cdc/prepare_services.py",
+      "display_name": "prepare_services.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_hosted_wiring.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/hosted_stage.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/prepare_services.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/replay_probe.py",
+      "path": "tests/integration/generic_cdc/replay_probe.py",
+      "display_name": "replay_probe.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:infra/cdc/generic_replay.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/config.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc_control/store.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:native/__init__.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/replay_probe.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/restore_observer.py",
+      "path": "tests/integration/generic_cdc/restore_observer.py",
+      "display_name": "restore_observer.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "high",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_restore_observer.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:infra/cdc/generic_kafka.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:native/__init__.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/restore_observer.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/run.sh",
+      "path": "tests/integration/generic_cdc/run.sh",
+      "display_name": "run.sh",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Shell",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [
+        {
+          "asset_id": "file:.github/workflows/generic-cdc-e2e.yml",
+          "mechanism": "workflow-run"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:compose.yaml",
+          "mechanism": "shell-command"
+        },
+        {
+          "asset_id": "file:deploy/operations/compose.cdc-control-pgadmin.yaml",
+          "mechanism": "shell-command"
+        },
+        {
+          "asset_id": "file:deploy/sources/compose.cdc.yaml",
+          "mechanism": "shell-command"
+        },
+        {
+          "asset_id": "file:native/cdc.py",
+          "mechanism": "shell-command"
+        },
+        {
+          "asset_id": "file:scripts/cdc_infrastructure_images.py",
+          "mechanism": "shell-command"
+        },
+        {
+          "asset_id": "file:setup/initialize_platform.py",
+          "mechanism": "shell-command"
+        },
+        {
+          "asset_id": "file:tests/integration/sqlserver/cdc_poc_runtime_images.py",
+          "mechanism": "shell-command"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/run.sh"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/silver_views.py",
+      "path": "tests/integration/generic_cdc/silver_views.py",
+      "display_name": "silver_views.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_silver_views.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/trino_readback.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/silver_views.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_empty_group.py",
+      "path": "tests/integration/generic_cdc/test_empty_group.py",
+      "display_name": "test_empty_group.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/initial_status.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_empty_group.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_fault_assertions.py",
+      "path": "tests/integration/generic_cdc/test_fault_assertions.py",
+      "display_name": "test_fault_assertions.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/fault_assertions.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_fault_assertions.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_final_uniqueness.py",
+      "path": "tests/integration/generic_cdc/test_final_uniqueness.py",
+      "display_name": "test_final_uniqueness.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/trino_readback.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_final_uniqueness.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_hosted_wiring.py",
+      "path": "tests/integration/generic_cdc/test_hosted_wiring.py",
+      "display_name": "test_hosted_wiring.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/hosted_stage.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/prepare_services.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_hosted_wiring.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_iceberg_identity.py",
+      "path": "tests/integration/generic_cdc/test_iceberg_identity.py",
+      "display_name": "test_iceberg_identity.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/iceberg_identity.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_iceberg_identity.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_initial_snapshot.py",
+      "path": "tests/integration/generic_cdc/test_initial_snapshot.py",
+      "display_name": "test_initial_snapshot.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/commit_readback.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/trino_readback.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_initial_snapshot.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_initial_status.py",
+      "path": "tests/integration/generic_cdc/test_initial_status.py",
+      "display_name": "test_initial_status.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/initial_status.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/trino_readback.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_initial_status.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_nullable_fixture.py",
+      "path": "tests/integration/generic_cdc/test_nullable_fixture.py",
+      "display_name": "test_nullable_fixture.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:infra/cdc/generic_contract.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:infra/cdc/generic_storage.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/kafka_fixture.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_nullable_fixture.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_pgadmin_db_probe.py",
+      "path": "tests/integration/generic_cdc/test_pgadmin_db_probe.py",
+      "display_name": "test_pgadmin_db_probe.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_pgadmin_db_probe.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_pgadmin_status.py",
+      "path": "tests/integration/generic_cdc/test_pgadmin_status.py",
+      "display_name": "test_pgadmin_status.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/pgadmin_status.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_pgadmin_status.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_pgadmin_tls_probe.py",
+      "path": "tests/integration/generic_cdc/test_pgadmin_tls_probe.py",
+      "display_name": "test_pgadmin_tls_probe.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/pgadmin_tls_probe.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_pgadmin_tls_probe.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_poc_workflow_contract.py",
+      "path": "tests/integration/generic_cdc/test_poc_workflow_contract.py",
+      "display_name": "test_poc_workflow_contract.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_poc_workflow_contract.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_restore_capacity.py",
+      "path": "tests/integration/generic_cdc/test_restore_capacity.py",
+      "display_name": "test_restore_capacity.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/control_backup_probe.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_restore_capacity.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_restore_observer.py",
+      "path": "tests/integration/generic_cdc/test_restore_observer.py",
+      "display_name": "test_restore_observer.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/restore_observer.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_restore_observer.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_silver_views.py",
+      "path": "tests/integration/generic_cdc/test_silver_views.py",
+      "display_name": "test_silver_views.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/silver_views.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/trino_readback.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/test_silver_views.py"
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/trino_readback.py",
+      "path": "tests/integration/generic_cdc/trino_readback.py",
+      "display_name": "trino_readback.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_final_uniqueness.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_initial_snapshot.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_initial_status.py",
+          "mechanism": "python-import"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/test_silver_views.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [
+        {
+          "asset_id": "file:tests/integration/generic_cdc/silver_views.py",
+          "mechanism": "python-import"
+        }
+      ],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/generic_cdc/trino_readback.py"
     },
     {
       "asset_id": "file:tests/integration/iceberg/.dockerignore",
@@ -32627,6 +36357,10 @@
           "mechanism": "workflow-run"
         },
         {
+          "asset_id": "file:.github/workflows/generic-cdc-e2e.yml",
+          "mechanism": "workflow-run"
+        },
+        {
           "asset_id": "file:tests/integration/sqlserver/cdc_infrastructure_transport.sh",
           "mechanism": "shell-command"
         }
@@ -32684,6 +36418,10 @@
         {
           "asset_id": "file:.github/workflows/cdc-infrastructure.yml",
           "mechanism": "workflow-run"
+        },
+        {
+          "asset_id": "file:.github/workflows/generic-cdc-e2e.yml",
+          "mechanism": "workflow-run"
         }
       ],
       "reviewed_called_by": [],
@@ -32736,6 +36474,10 @@
       "auto_called_by": [
         {
           "asset_id": "file:.github/workflows/cdc-infrastructure.yml",
+          "mechanism": "workflow-run"
+        },
+        {
+          "asset_id": "file:.github/workflows/generic-cdc-e2e.yml",
           "mechanism": "workflow-run"
         }
       ],
@@ -33060,6 +36802,65 @@
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
       "source_ref": "tracked:tests/integration/sqlserver/cdc_namespace_fixture.json"
+    },
+    {
+      "asset_id": "file:tests/integration/sqlserver/cdc_poc_runtime_images.py",
+      "path": "tests/integration/sqlserver/cdc_poc_runtime_images.py",
+      "display_name": "cdc_poc_runtime_images.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [
+        "Pythonの静的mainガード"
+      ],
+      "auto_called_by": [
+        {
+          "asset_id": "file:.github/workflows/generic-cdc-e2e.yml",
+          "mechanism": "workflow-run"
+        },
+        {
+          "asset_id": "file:tests/integration/generic_cdc/run.sh",
+          "mechanism": "shell-command"
+        }
+      ],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/integration/sqlserver/cdc_poc_runtime_images.py"
     },
     {
       "asset_id": "file:tests/integration/sqlserver/cdc_table_selection_acceptance.py",
@@ -34732,6 +38533,54 @@
         "担当・権限・作用・ライセンスの初回人手確認は未完了。"
       ],
       "source_ref": "tracked:tests/test_cdc_pgadmin_loopback.py"
+    },
+    {
+      "asset_id": "file:tests/test_cdc_poc_runtime_images.py",
+      "path": "tests/test_cdc_poc_runtime_images.py",
+      "display_name": "test_cdc_poc_runtime_images.py",
+      "asset_kind": "first-party-acceptance",
+      "record_type": "test",
+      "origin": "first-party",
+      "language_or_format": "Python",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only",
+        "isolated-poc",
+        "acceptance"
+      ],
+      "status": "experimental",
+      "primary_responsibility": "テスト、固定fixture、構成受入または専用CIの合成環境を支える。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "CIまたは使い捨て検証環境",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "テスト担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        "docs/testing/CI.md"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "source_ref": "tracked:tests/test_cdc_poc_runtime_images.py"
     },
     {
       "asset_id": "file:tests/test_cdc_restore_reconcile.py",
@@ -39538,6 +43387,26 @@
           }
         },
         {
+          "asset_id": "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#catalog",
+          "compose": "tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml",
+          "service": "catalog",
+          "image": null,
+          "build": true,
+          "has_build": false,
+          "profiles": [],
+          "command_present": false,
+          "entrypoint_present": false,
+          "healthcheck_present": false,
+          "ports_present": false,
+          "volumes_present": false,
+          "ports": {
+            "form": "not-set"
+          },
+          "volumes": {
+            "form": "not-set"
+          }
+        },
+        {
           "asset_id": "compose-service:tests/integration/iceberg/compose.yaml#catalog-migrate",
           "compose": "tests/integration/iceberg/compose.yaml",
           "service": "catalog-migrate",
@@ -39594,6 +43463,7 @@
         "compose-service:compose.yaml#catalog",
         "compose-service:compose.yaml#catalog-migrate",
         "compose-service:poc/compose.diagnostics.yaml#catalog",
+        "compose-service:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml#catalog",
         "compose-service:tests/integration/iceberg/compose.yaml#catalog",
         "compose-service:tests/integration/iceberg/compose.yaml#catalog-migrate"
       ],
@@ -42967,6 +46837,162 @@
       }
     },
     {
+      "asset_id": "workflow-job:.github/workflows/generic-cdc-e2e.yml#gate-results",
+      "path": ".github/workflows/generic-cdc-e2e.yml",
+      "display_name": "gate-results",
+      "asset_kind": "ci-pipeline",
+      "record_type": "workflow-job",
+      "origin": "first-party",
+      "language_or_format": "github-actions",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only"
+      ],
+      "status": "needs-review",
+      "primary_responsibility": "このワークフローのジョブ。条件・権限・実行実績は別に確認する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "GitHub Actions",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "CI運用担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        ".github/workflows/generic-cdc-e2e.yml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:.github/workflows/generic-cdc-e2e.yml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "uses": [],
+        "run_steps": 1
+      }
+    },
+    {
+      "asset_id": "workflow-job:.github/workflows/generic-cdc-e2e.yml#source-quality",
+      "path": ".github/workflows/generic-cdc-e2e.yml",
+      "display_name": "source-quality",
+      "asset_kind": "ci-pipeline",
+      "record_type": "workflow-job",
+      "origin": "first-party",
+      "language_or_format": "github-actions",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only"
+      ],
+      "status": "needs-review",
+      "primary_responsibility": "このワークフローのジョブ。条件・権限・実行実績は別に確認する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "GitHub Actions",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "CI運用担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        ".github/workflows/generic-cdc-e2e.yml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:.github/workflows/generic-cdc-e2e.yml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "uses": [],
+        "run_steps": 0
+      }
+    },
+    {
+      "asset_id": "workflow-job:.github/workflows/generic-cdc-e2e.yml#synthetic",
+      "path": ".github/workflows/generic-cdc-e2e.yml",
+      "display_name": "synthetic",
+      "asset_kind": "ci-pipeline",
+      "record_type": "workflow-job",
+      "origin": "first-party",
+      "language_or_format": "github-actions",
+      "license": "一次資料で要確認",
+      "lifecycle_scope": [
+        "ci-only"
+      ],
+      "status": "needs-review",
+      "primary_responsibility": "このワークフローのジョブ。条件・権限・実行実績は別に確認する。",
+      "non_responsibilities": [
+        "この台帳から配備承認・本番稼働・削除可否を判定しない。"
+      ],
+      "runtime_location": "GitHub Actions",
+      "side_effects": null,
+      "secret_access": "needs-review",
+      "network_access": "needs-review",
+      "fail_closed": null,
+      "owner_role": "CI運用担当（候補）",
+      "change_risk": "medium",
+      "last_reviewed_commit": null,
+      "review_status": "needs-review",
+      "entrypoints": [],
+      "auto_called_by": [],
+      "reviewed_called_by": [],
+      "auto_calls": [],
+      "reviewed_calls": [],
+      "inputs": [],
+      "outputs": [],
+      "destructive_operations": [],
+      "privilege_boundary": "ソース公開と配備権限は別。実際の運用アカウント・ACLは配備側で確認する。",
+      "tests_evidence": [
+        ".github/workflows/generic-cdc-e2e.yml"
+      ],
+      "replacement_candidate": [],
+      "dependencies": [
+        "file:.github/workflows/generic-cdc-e2e.yml"
+      ],
+      "known_limitations": [
+        "今回の静的台帳で、対象サービスやスクリプトは実行していない。",
+        "担当・権限・作用・ライセンスの初回人手確認は未完了。"
+      ],
+      "observed": {
+        "uses": [
+          "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
+        ],
+        "run_steps": 5
+      }
+    },
+    {
       "asset_id": "workflow-job:.github/workflows/iceberg-interoperability.yml#append",
       "path": ".github/workflows/iceberg-interoperability.yml",
       "display_name": "append",
@@ -43708,7 +47734,7 @@
           "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
         ],
-        "run_steps": 13
+        "run_steps": 14
       }
     }
   ]

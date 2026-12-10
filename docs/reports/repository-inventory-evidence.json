@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "source_commit": "ad226cf77ae45c62e6a8e546fc8fa7f4de85d128",
+  "source_commit": "89e61800d7d2dc749716ecc0f7ae774865b2cbe7",
   "dirty": false,
   "repository": {
-    "head": "ad226cf77ae45c62e6a8e546fc8fa7f4de85d128",
+    "head": "89e61800d7d2dc749716ecc0f7ae774865b2cbe7",
     "dirty": false
   },
   "collection_policy": {
@@ -19,29 +19,30 @@
   },
   "redaction_summary": {
     "config-value-omitted": 23,
-    "image-value-omitted": 1,
+    "image-value-omitted": 3,
     "invalid-url": 1,
-    "non-allowlisted-host": 590,
-    "non-public-or-credential-url": 1,
+    "non-allowlisted-host": 523,
+    "non-public-or-credential-url": 4,
+    "self-repository-url": 100,
     "sensitive-path-omitted": 4,
     "sensitive-url-path": 24,
-    "url-fragment": 48,
-    "url-query": 7
+    "url-fragment": 42,
+    "url-query": 9
   },
   "summary": {
-    "tracked_files": 548,
+    "tracked_files": 600,
     "posix_executable_files": 5,
-    "python_files": 246,
-    "shell_files": 13,
-    "sql_files": 23,
-    "browser_javascript_files": 4,
-    "detected_python_entrypoints": 135,
-    "compose_files": 33,
-    "compose_services": 92,
+    "python_files": 283,
+    "shell_files": 14,
+    "sql_files": 28,
+    "browser_javascript_files": 5,
+    "detected_python_entrypoints": 158,
+    "compose_files": 36,
+    "compose_services": 103,
     "compose_build_services": 32,
-    "workflow_jobs": 27,
-    "needs_human_review": 418,
-    "published_file_records": 548
+    "workflow_jobs": 30,
+    "needs_human_review": 466,
+    "published_file_records": 600
   },
   "assets": [
     {
@@ -82,6 +83,7 @@
         ".github/workflows/cdc-infrastructure.yml",
         ".github/workflows/edge.yml",
         ".github/workflows/evaluation.yml",
+        ".github/workflows/generic-cdc-e2e.yml",
         ".github/workflows/iceberg-interoperability.yml",
         ".github/workflows/native.yml",
         ".github/workflows/postgresql.yml",
@@ -138,9 +140,9 @@
         "ci-only"
       ],
       "review_status": "auto-collected",
-      "bytes": 4076,
+      "bytes": 4026,
       "content_status": "parsed",
-      "line_count": 102,
+      "line_count": 101,
       "public_url_candidates": [],
       "workflow": {
         "parse_status": "ok",
@@ -370,9 +372,9 @@
         "comparative-evaluation"
       ],
       "review_status": "auto-collected",
-      "bytes": 8666,
+      "bytes": 8155,
       "content_status": "parsed",
-      "line_count": 198,
+      "line_count": 179,
       "public_url_candidates": [],
       "workflow": {
         "parse_status": "ok",
@@ -420,6 +422,62 @@
       "reviewed_calls": []
     },
     {
+      "asset_id": "file:.github/workflows/generic-cdc-e2e.yml",
+      "path": ".github/workflows/generic-cdc-e2e.yml",
+      "language_or_format": "YAML",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "ci-pipeline",
+      "auto_lifecycle_scope": [
+        "ci-only",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 14251,
+      "content_status": "parsed",
+      "line_count": 278,
+      "public_url_candidates": [
+        "https://github.com/aquasecurity"
+      ],
+      "workflow": {
+        "parse_status": "ok",
+        "jobs": [
+          {
+            "job": "source-quality",
+            "uses": [],
+            "uses_omitted": 0,
+            "run_steps": 0
+          },
+          {
+            "job": "synthetic",
+            "uses": [
+              "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+              "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
+            ],
+            "uses_omitted": 0,
+            "run_steps": 5
+          },
+          {
+            "job": "gate-results",
+            "uses": [],
+            "uses_omitted": 0,
+            "run_steps": 1
+          }
+        ]
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        ".github/actions/setup-pinned-uv/action.yml",
+        "tests/integration/generic_cdc/run.sh",
+        "tests/integration/sqlserver/cdc_infrastructure_handoff.py",
+        "tests/integration/sqlserver/cdc_infrastructure_image_gate.py",
+        "tests/integration/sqlserver/cdc_infrastructure_images.sh",
+        "tests/integration/sqlserver/cdc_poc_runtime_images.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
       "asset_id": "file:.github/workflows/iceberg-interoperability.yml",
       "path": ".github/workflows/iceberg-interoperability.yml",
       "language_or_format": "YAML",
@@ -430,9 +488,9 @@
         "ci-only"
       ],
       "review_status": "auto-collected",
-      "bytes": 2779,
+      "bytes": 2362,
       "content_status": "parsed",
-      "line_count": 72,
+      "line_count": 59,
       "public_url_candidates": [],
       "workflow": {
         "parse_status": "ok",
@@ -509,9 +567,9 @@
         "ci-only"
       ],
       "review_status": "auto-collected",
-      "bytes": 16645,
+      "bytes": 16493,
       "content_status": "parsed",
-      "line_count": 315,
+      "line_count": 310,
       "public_url_candidates": [],
       "workflow": {
         "parse_status": "ok",
@@ -711,9 +769,9 @@
         "ci-only"
       ],
       "review_status": "auto-collected",
-      "bytes": 4946,
+      "bytes": 4391,
       "content_status": "parsed",
-      "line_count": 107,
+      "line_count": 88,
       "public_url_candidates": [],
       "workflow": {
         "parse_status": "ok",
@@ -873,9 +931,9 @@
         "ci-only"
       ],
       "review_status": "auto-collected",
-      "bytes": 9732,
+      "bytes": 10616,
       "content_status": "parsed",
-      "line_count": 202,
+      "line_count": 217,
       "public_url_candidates": [
         "https://github.com/gitleaks"
       ],
@@ -889,7 +947,7 @@
               "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
             ],
             "uses_omitted": 0,
-            "run_steps": 13
+            "run_steps": 14
           }
         ]
       },
@@ -1564,6 +1622,7 @@
         ".github/workflows/rustfs.yml",
         ".github/workflows/validate.yml",
         "tests/integration/edge/run_live.sh",
+        "tests/integration/generic_cdc/run.sh",
         "tests/integration/postgresql/run.sh",
         "tests/integration/recovery/run.sh"
       ],
@@ -2022,7 +2081,9 @@
           }
         ]
       },
-      "auto_called_by": [],
+      "auto_called_by": [
+        "tests/integration/generic_cdc/run.sh"
+      ],
       "auto_calls": [],
       "reviewed_called_by": [],
       "reviewed_calls": []
@@ -2610,7 +2671,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 3186,
+      "bytes": 3196,
       "content_status": "parsed",
       "line_count": 82,
       "public_url_candidates": [],
@@ -2688,7 +2749,8 @@
         ]
       },
       "auto_called_by": [
-        ".github/workflows/validate.yml"
+        ".github/workflows/validate.yml",
+        "tests/integration/generic_cdc/run.sh"
       ],
       "auto_calls": [
         "native/cdc.py"
@@ -2705,9 +2767,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 38168,
+      "bytes": 39266,
       "content_status": "parsed",
-      "line_count": 274,
+      "line_count": 279,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -2837,9 +2899,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 30611,
+      "bytes": 31406,
       "content_status": "parsed",
-      "line_count": 864,
+      "line_count": 885,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -3111,6 +3173,26 @@
       "reviewed_calls": []
     },
     {
+      "asset_id": "file:docs/operations/GENERIC-CDC.md",
+      "path": "docs/operations/GENERIC-CDC.md",
+      "language_or_format": "Markdown",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "documentation",
+      "auto_lifecycle_scope": [
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 21886,
+      "content_status": "parsed",
+      "line_count": 259,
+      "public_url_candidates": [],
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
       "asset_id": "file:docs/operations/GUI.md",
       "path": "docs/operations/GUI.md",
       "language_or_format": "Markdown",
@@ -3367,7 +3449,7 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 559022,
+      "bytes": 559023,
       "content_status": "parsed",
       "line_count": 18872,
       "public_url_candidates": [
@@ -3473,9 +3555,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 18929,
+      "bytes": 20002,
       "content_status": "parsed",
-      "line_count": 244,
+      "line_count": 257,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -3661,7 +3743,7 @@
       "auto_asset_kind": "configuration",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 29858,
+      "bytes": 29865,
       "content_status": "parsed",
       "line_count": 257,
       "public_url_candidates": [
@@ -3722,9 +3804,9 @@
         "initial-setup"
       ],
       "review_status": "auto-collected",
-      "bytes": 4759,
+      "bytes": 5114,
       "content_status": "parsed",
-      "line_count": 74,
+      "line_count": 78,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -3807,7 +3889,7 @@
         "initial-setup"
       ],
       "review_status": "auto-collected",
-      "bytes": 30153,
+      "bytes": 30168,
       "content_status": "parsed",
       "line_count": 385,
       "public_url_candidates": [
@@ -3928,9 +4010,9 @@
       "auto_asset_kind": "documentation",
       "auto_lifecycle_scope": [],
       "review_status": "auto-collected",
-      "bytes": 8251,
+      "bytes": 9385,
       "content_status": "parsed",
-      "line_count": 72,
+      "line_count": 84,
       "public_url_candidates": [
         "https://docs.github.com"
       ],
@@ -3970,9 +4052,9 @@
         "comparative-evaluation"
       ],
       "review_status": "auto-collected",
-      "bytes": 39431,
+      "bytes": 40597,
       "content_status": "parsed",
-      "line_count": 577,
+      "line_count": 594,
       "public_url_candidates": [
         "https://datafusion.apache.org",
         "https://docs.docker.com",
@@ -5521,8 +5603,8 @@
       "reviewed_calls": []
     },
     {
-      "asset_id": "file:infra/cdc-infrastructure/config/examples/cdc-tables-minimal.json",
-      "path": "infra/cdc-infrastructure/config/examples/cdc-tables-minimal.json",
+      "asset_id": "file:infra/cdc-infrastructure/config/examples/generic-cdc-tables-minimal.json",
+      "path": "infra/cdc-infrastructure/config/examples/generic-cdc-tables-minimal.json",
       "language_or_format": "JSON",
       "git_object_kind": "blob",
       "posix_executable": false,
@@ -5531,9 +5613,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 331,
+      "bytes": 358,
       "content_status": "parsed",
-      "line_count": 16,
+      "line_count": 18,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -5541,8 +5623,8 @@
       "reviewed_calls": []
     },
     {
-      "asset_id": "file:infra/cdc-infrastructure/config/examples/cdc-tables-multiple.json",
-      "path": "infra/cdc-infrastructure/config/examples/cdc-tables-multiple.json",
+      "asset_id": "file:infra/cdc-infrastructure/config/examples/generic-cdc-tables-multiple.json",
+      "path": "infra/cdc-infrastructure/config/examples/generic-cdc-tables-multiple.json",
       "language_or_format": "JSON",
       "git_object_kind": "blob",
       "posix_executable": false,
@@ -5551,9 +5633,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 881,
+      "bytes": 908,
       "content_status": "parsed",
-      "line_count": 35,
+      "line_count": 37,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -5601,8 +5683,8 @@
       "reviewed_calls": []
     },
     {
-      "asset_id": "file:infra/cdc-infrastructure/config/schema/cdc-tables-v2.schema.json",
-      "path": "infra/cdc-infrastructure/config/schema/cdc-tables-v2.schema.json",
+      "asset_id": "file:infra/cdc-infrastructure/config/schema/generic-cdc-tables-v1.schema.json",
+      "path": "infra/cdc-infrastructure/config/schema/generic-cdc-tables-v1.schema.json",
       "language_or_format": "JSON",
       "git_object_kind": "blob",
       "posix_executable": false,
@@ -5611,9 +5693,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 2518,
+      "bytes": 2704,
       "content_status": "parsed",
-      "line_count": 113,
+      "line_count": 122,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -5631,9 +5713,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 3371,
+      "bytes": 3654,
       "content_status": "parsed",
-      "line_count": 31,
+      "line_count": 33,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -5651,9 +5733,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 7038,
+      "bytes": 7272,
       "content_status": "parsed",
-      "line_count": 359,
+      "line_count": 368,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -5691,9 +5773,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 1703,
+      "bytes": 1971,
       "content_status": "parsed",
-      "line_count": 39,
+      "line_count": 42,
       "public_url_candidates": [],
       "auto_called_by": [],
       "auto_calls": [],
@@ -5890,6 +5972,7 @@
         "infra/cdc_control/reconcile.py",
         "native/cdc.py",
         "tests/cdc_adapters/test_generic_cdc_adapters.py",
+        "tests/integration/generic_cdc/test_nullable_fixture.py",
         "tests/test_cdc_native_entry.py",
         "tests/test_cdc_restore_reconcile.py",
         "tests/test_generic_cdc_core.py",
@@ -5922,6 +6005,8 @@
         "infra/cdc/generic_runtime.py",
         "infra/cdc_control/reconcile.py",
         "tests/cdc_adapters/test_generic_cdc_adapters.py",
+        "tests/integration/generic_cdc/commit_fault.py",
+        "tests/integration/generic_cdc/restore_observer.py",
         "tests/test_cdc_restore_reconcile.py",
         "tests/test_generic_cdc_core.py"
       ],
@@ -5951,6 +6036,7 @@
       },
       "auto_called_by": [
         "native/cdc.py",
+        "tests/integration/generic_cdc/replay_probe.py",
         "tests/test_generic_cdc_replay.py"
       ],
       "auto_calls": [
@@ -6019,6 +6105,8 @@
         "infra/cdc_control/reconcile.py",
         "native/cdc.py",
         "tests/cdc_adapters/test_generic_cdc_adapters.py",
+        "tests/integration/generic_cdc/commit_fault.py",
+        "tests/integration/generic_cdc/test_nullable_fixture.py",
         "tests/test_cdc_restore_reconcile.py",
         "tests/test_generic_cdc_core.py",
         "tests/test_generic_cdc_replay.py"
@@ -6114,7 +6202,10 @@
       "python": {
         "main_guard": true
       },
-      "auto_called_by": [],
+      "auto_called_by": [
+        "tests/integration/generic_cdc/control_backup_probe.py",
+        "tests/integration/generic_cdc/control_probe.py"
+      ],
       "auto_calls": [
         "infra/cdc_control/backup.py",
         "infra/cdc_control/backup_cli.py",
@@ -6147,6 +6238,7 @@
       "auto_called_by": [
         "infra/cdc_control/admin.py",
         "infra/cdc_control/reconcile.py",
+        "tests/integration/generic_cdc/control_backup_probe.py",
         "tests/test_cdc_restore_reconcile.py"
       ],
       "auto_calls": [
@@ -6210,6 +6302,10 @@
         "infra/cdc_control/backup_cli.py",
         "infra/cdc_control/reconcile.py",
         "native/cdc.py",
+        "tests/integration/generic_cdc/commit_readback.py",
+        "tests/integration/generic_cdc/control_backup_probe.py",
+        "tests/integration/generic_cdc/control_probe.py",
+        "tests/integration/generic_cdc/replay_probe.py",
         "tests/test_cdc_control_store.py",
         "tests/test_cdc_restore_reconcile.py"
       ],
@@ -6246,6 +6342,7 @@
         "infra/cdc_control/reconcile.py",
         "infra/cdc_control/store.py",
         "native/cdc.py",
+        "tests/integration/generic_cdc/control_backup_probe.py",
         "tests/test_cdc_control_store.py",
         "tests/test_cdc_restore_reconcile.py"
       ],
@@ -6274,6 +6371,7 @@
       "auto_called_by": [
         "infra/cdc_control/admin.py",
         "native/cdc.py",
+        "tests/integration/generic_cdc/control_backup_probe.py",
         "tests/test_cdc_restore_reconcile.py"
       ],
       "auto_calls": [
@@ -6310,6 +6408,7 @@
       "auto_called_by": [
         "infra/cdc_control/reconcile.py",
         "native/cdc.py",
+        "tests/integration/generic_cdc/replay_probe.py",
         "tests/test_cdc_control_store.py"
       ],
       "auto_calls": [
@@ -7369,6 +7468,11 @@
         "native/shift_report.py",
         "native/sql_status.py",
         "scripts/extract-sqlserver.py",
+        "tests/integration/generic_cdc/commit_fault.py",
+        "tests/integration/generic_cdc/control_backup_probe.py",
+        "tests/integration/generic_cdc/iceberg_identity.py",
+        "tests/integration/generic_cdc/replay_probe.py",
+        "tests/integration/generic_cdc/restore_observer.py",
         "tests/integration/native/archive_multipart_unit.py",
         "tests/integration/native/catalog_objects.py",
         "tests/integration/native/gold_admission.py",
@@ -7556,7 +7660,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 18976,
+      "bytes": 18984,
       "content_status": "parsed",
       "line_count": 537,
       "public_url_candidates": [],
@@ -7564,7 +7668,9 @@
         "main_guard": true
       },
       "auto_called_by": [
-        "deploy/sources/compose.cdc.yaml"
+        "deploy/sources/compose.cdc.yaml",
+        "tests/integration/generic_cdc/initial_status.py",
+        "tests/integration/generic_cdc/run.sh"
       ],
       "auto_calls": [
         "infra/cdc/generic_contract.py",
@@ -9440,9 +9546,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 13640,
+      "bytes": 13667,
       "content_status": "parsed",
-      "line_count": 391,
+      "line_count": 392,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -9468,9 +9574,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 106273,
+      "bytes": 106313,
       "content_status": "parsed",
-      "line_count": 2869,
+      "line_count": 2870,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -9512,9 +9618,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 25268,
+      "bytes": 25020,
       "content_status": "parsed",
-      "line_count": 658,
+      "line_count": 656,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -9523,6 +9629,7 @@
         ".github/workflows/cdc-infrastructure.yml",
         "scripts/cdc_infrastructure.py",
         "tests/integration/cdc_ui/acceptance.py",
+        "tests/integration/generic_cdc/run.sh",
         "tests/integration/sqlserver/cdc_infrastructure_acceptance.py",
         "tests/integration/sqlserver/cdc_infrastructure_images.sh",
         "tests/test_cdc_infrastructure.py",
@@ -9683,9 +9790,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 12148,
+      "bytes": 12329,
       "content_status": "parsed",
-      "line_count": 325,
+      "line_count": 328,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -10230,6 +10337,7 @@
         ".github/workflows/validate.yml",
         "tests/integration/edge/run_live.sh",
         "tests/integration/factory/influx_local_acceptance.py",
+        "tests/integration/generic_cdc/run.sh",
         "tests/integration/postgresql/run.sh",
         "tests/integration/recovery/run.sh"
       ],
@@ -11946,6 +12054,1609 @@
         "native/private_files.py",
         "setup/initialize_platform.py",
         "tests/integration/factory/__init__.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/10-create.sql",
+      "path": "tests/integration/generic_cdc/10-create.sql",
+      "language_or_format": "SQL",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 1597,
+      "content_status": "parsed",
+      "line_count": 43,
+      "public_url_candidates": [],
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/20-stream.sql",
+      "path": "tests/integration/generic_cdc/20-stream.sql",
+      "language_or_format": "SQL",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 717,
+      "content_status": "parsed",
+      "line_count": 15,
+      "public_url_candidates": [],
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/25-nullable-column.sql",
+      "path": "tests/integration/generic_cdc/25-nullable-column.sql",
+      "language_or_format": "SQL",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 1120,
+      "content_status": "parsed",
+      "line_count": 25,
+      "public_url_candidates": [],
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/30-expand.sql",
+      "path": "tests/integration/generic_cdc/30-expand.sql",
+      "language_or_format": "SQL",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 800,
+      "content_status": "parsed",
+      "line_count": 23,
+      "public_url_candidates": [],
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/40-expand-stream.sql",
+      "path": "tests/integration/generic_cdc/40-expand-stream.sql",
+      "language_or_format": "SQL",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 444,
+      "content_status": "parsed",
+      "line_count": 7,
+      "public_url_candidates": [],
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/acceptance_plan.txt",
+      "path": "tests/integration/generic_cdc/acceptance_plan.txt",
+      "language_or_format": "Other",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 10642,
+      "content_status": "parsed",
+      "line_count": 146,
+      "public_url_candidates": [],
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/commit_fault.py",
+      "path": "tests/integration/generic_cdc/commit_fault.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 2344,
+      "content_status": "parsed",
+      "line_count": 67,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "infra/cdc/generic_kafka.py",
+        "infra/cdc/generic_storage.py",
+        "native/__init__.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/commit_readback.py",
+      "path": "tests/integration/generic_cdc/commit_readback.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 5925,
+      "content_status": "parsed",
+      "line_count": 155,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_initial_snapshot.py"
+      ],
+      "auto_calls": [
+        "infra/cdc_control/config.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml",
+      "path": "tests/integration/generic_cdc/compose.pgadmin.generic-cdc-e2e.yaml",
+      "language_or_format": "YAML",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 792,
+      "content_status": "parsed",
+      "line_count": 26,
+      "public_url_candidates": [],
+      "compose": {
+        "is_compose_candidate": true,
+        "parse_status": "ok",
+        "services": [
+          {
+            "name": "cdc-control-pgadmin",
+            "image": null,
+            "has_build": false,
+            "build": {
+              "form": "not-set"
+            },
+            "profiles": [],
+            "command_present": false,
+            "command": {
+              "form": "not-set"
+            },
+            "entrypoint_present": false,
+            "entrypoint": {
+              "form": "not-set"
+            },
+            "healthcheck_present": false,
+            "healthcheck": {
+              "form": "not-set"
+            },
+            "ports_present": false,
+            "ports": {
+              "form": "not-set"
+            },
+            "volumes_present": true,
+            "volumes": {
+              "form": "list",
+              "count": 1
+            }
+          },
+          {
+            "name": "generic-pgadmin-probe",
+            "image": {
+              "kind": "variable",
+              "variables": [
+                "COMPOSE_PROJECT_NAME"
+              ]
+            },
+            "has_build": false,
+            "build": {
+              "form": "not-set"
+            },
+            "profiles": [
+              "cdc-control-diagnostics"
+            ],
+            "command_present": false,
+            "command": {
+              "form": "not-set"
+            },
+            "entrypoint_present": true,
+            "entrypoint": {
+              "form": "list",
+              "count": 1
+            },
+            "healthcheck_present": false,
+            "healthcheck": {
+              "form": "not-set"
+            },
+            "ports_present": false,
+            "ports": {
+              "form": "not-set"
+            },
+            "volumes_present": true,
+            "volumes": {
+              "form": "list",
+              "count": 1
+            }
+          }
+        ]
+      },
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml",
+      "path": "tests/integration/generic_cdc/compose.services.generic-cdc-e2e.yaml",
+      "language_or_format": "YAML",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 3466,
+      "content_status": "parsed",
+      "line_count": 83,
+      "public_url_candidates": [],
+      "compose": {
+        "is_compose_candidate": true,
+        "parse_status": "ok",
+        "services": [
+          {
+            "name": "lakehouse",
+            "image": null,
+            "has_build": false,
+            "build": {
+              "form": "not-set"
+            },
+            "profiles": [],
+            "command_present": false,
+            "command": {
+              "form": "not-set"
+            },
+            "entrypoint_present": false,
+            "entrypoint": {
+              "form": "not-set"
+            },
+            "healthcheck_present": false,
+            "healthcheck": {
+              "form": "not-set"
+            },
+            "ports_present": false,
+            "ports": {
+              "form": "not-set"
+            },
+            "volumes_present": false,
+            "volumes": {
+              "form": "not-set"
+            }
+          },
+          {
+            "name": "generic-broker",
+            "image": {
+              "kind": "variable",
+              "variables": [
+                "GENERIC_CDC_KAFKA_IMAGE"
+              ]
+            },
+            "has_build": false,
+            "build": {
+              "form": "not-set"
+            },
+            "profiles": [],
+            "command_present": false,
+            "command": {
+              "form": "not-set"
+            },
+            "entrypoint_present": false,
+            "entrypoint": {
+              "form": "not-set"
+            },
+            "healthcheck_present": false,
+            "healthcheck": {
+              "form": "not-set"
+            },
+            "ports_present": false,
+            "ports": {
+              "form": "not-set"
+            },
+            "volumes_present": true,
+            "volumes": {
+              "form": "list",
+              "count": 1
+            }
+          },
+          {
+            "name": "generic-sqlserver",
+            "image": {
+              "kind": "review-required"
+            },
+            "has_build": false,
+            "build": {
+              "form": "not-set"
+            },
+            "profiles": [],
+            "command_present": false,
+            "command": {
+              "form": "not-set"
+            },
+            "entrypoint_present": false,
+            "entrypoint": {
+              "form": "not-set"
+            },
+            "healthcheck_present": false,
+            "healthcheck": {
+              "form": "not-set"
+            },
+            "ports_present": false,
+            "ports": {
+              "form": "not-set"
+            },
+            "volumes_present": true,
+            "volumes": {
+              "form": "list",
+              "count": 1
+            }
+          },
+          {
+            "name": "generic-connect",
+            "image": {
+              "kind": "variable",
+              "variables": [
+                "GENERIC_CDC_CONNECT_IMAGE"
+              ]
+            },
+            "has_build": false,
+            "build": {
+              "form": "not-set"
+            },
+            "profiles": [],
+            "command_present": false,
+            "command": {
+              "form": "not-set"
+            },
+            "entrypoint_present": false,
+            "entrypoint": {
+              "form": "not-set"
+            },
+            "healthcheck_present": false,
+            "healthcheck": {
+              "form": "not-set"
+            },
+            "ports_present": false,
+            "ports": {
+              "form": "not-set"
+            },
+            "volumes_present": true,
+            "volumes": {
+              "form": "list",
+              "count": 1
+            }
+          },
+          {
+            "name": "native-cdc",
+            "image": null,
+            "has_build": false,
+            "build": {
+              "form": "not-set"
+            },
+            "profiles": [],
+            "command_present": false,
+            "command": {
+              "form": "not-set"
+            },
+            "entrypoint_present": false,
+            "entrypoint": {
+              "form": "not-set"
+            },
+            "healthcheck_present": false,
+            "healthcheck": {
+              "form": "not-set"
+            },
+            "ports_present": false,
+            "ports": {
+              "form": "not-set"
+            },
+            "volumes_present": false,
+            "volumes": {
+              "form": "not-set"
+            }
+          }
+        ]
+      },
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml",
+      "path": "tests/integration/generic_cdc/compose.trino.generic-cdc-e2e.yaml",
+      "language_or_format": "YAML",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 1327,
+      "content_status": "parsed",
+      "line_count": 41,
+      "public_url_candidates": [],
+      "compose": {
+        "is_compose_candidate": true,
+        "parse_status": "ok",
+        "services": [
+          {
+            "name": "trino-generic-cdc",
+            "image": {
+              "kind": "review-required"
+            },
+            "has_build": false,
+            "build": {
+              "form": "not-set"
+            },
+            "profiles": [
+              "generic-cdc-e2e"
+            ],
+            "command_present": false,
+            "command": {
+              "form": "not-set"
+            },
+            "entrypoint_present": false,
+            "entrypoint": {
+              "form": "not-set"
+            },
+            "healthcheck_present": false,
+            "healthcheck": {
+              "form": "not-set"
+            },
+            "ports_present": false,
+            "ports": {
+              "form": "not-set"
+            },
+            "volumes_present": true,
+            "volumes": {
+              "form": "list",
+              "count": 1
+            }
+          },
+          {
+            "name": "trino-readback",
+            "image": {
+              "kind": "variable",
+              "variables": [
+                "COMPOSE_PROJECT_NAME"
+              ]
+            },
+            "has_build": false,
+            "build": {
+              "form": "not-set"
+            },
+            "profiles": [
+              "generic-cdc-e2e"
+            ],
+            "command_present": false,
+            "command": {
+              "form": "not-set"
+            },
+            "entrypoint_present": true,
+            "entrypoint": {
+              "form": "list",
+              "count": 2
+            },
+            "healthcheck_present": false,
+            "healthcheck": {
+              "form": "not-set"
+            },
+            "ports_present": false,
+            "ports": {
+              "form": "not-set"
+            },
+            "volumes_present": true,
+            "volumes": {
+              "form": "list",
+              "count": 1
+            }
+          },
+          {
+            "name": "catalog",
+            "image": null,
+            "has_build": false,
+            "build": {
+              "form": "not-set"
+            },
+            "profiles": [],
+            "command_present": false,
+            "command": {
+              "form": "not-set"
+            },
+            "entrypoint_present": false,
+            "entrypoint": {
+              "form": "not-set"
+            },
+            "healthcheck_present": false,
+            "healthcheck": {
+              "form": "not-set"
+            },
+            "ports_present": false,
+            "ports": {
+              "form": "not-set"
+            },
+            "volumes_present": false,
+            "volumes": {
+              "form": "not-set"
+            }
+          },
+          {
+            "name": "storage",
+            "image": null,
+            "has_build": false,
+            "build": {
+              "form": "not-set"
+            },
+            "profiles": [],
+            "command_present": false,
+            "command": {
+              "form": "not-set"
+            },
+            "entrypoint_present": false,
+            "entrypoint": {
+              "form": "not-set"
+            },
+            "healthcheck_present": false,
+            "healthcheck": {
+              "form": "not-set"
+            },
+            "ports_present": false,
+            "ports": {
+              "form": "not-set"
+            },
+            "volumes_present": false,
+            "volumes": {
+              "form": "not-set"
+            }
+          }
+        ]
+      },
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/control_backup_probe.py",
+      "path": "tests/integration/generic_cdc/control_backup_probe.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime",
+        "recovery"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 12851,
+      "content_status": "parsed",
+      "line_count": 368,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_restore_capacity.py"
+      ],
+      "auto_calls": [
+        "infra/cdc_control/admin.py",
+        "infra/cdc_control/backup.py",
+        "infra/cdc_control/config.py",
+        "infra/cdc_control/model.py",
+        "infra/cdc_control/reconcile.py",
+        "native/__init__.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/control_probe.py",
+      "path": "tests/integration/generic_cdc/control_probe.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 4690,
+      "content_status": "parsed",
+      "line_count": 133,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "infra/cdc_control/admin.py",
+        "infra/cdc_control/config.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/edge_isolation.py",
+      "path": "tests/integration/generic_cdc/edge_isolation.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 4214,
+      "content_status": "parsed",
+      "line_count": 116,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/hosted_stage.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/fault_assertions.py",
+      "path": "tests/integration/generic_cdc/fault_assertions.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 4279,
+      "content_status": "parsed",
+      "line_count": 125,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_fault_assertions.py"
+      ],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/generic-cdc-tables-expanded.json",
+      "path": "tests/integration/generic_cdc/generic-cdc-tables-expanded.json",
+      "language_or_format": "JSON",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 1459,
+      "content_status": "parsed",
+      "line_count": 57,
+      "public_url_candidates": [],
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/generic-cdc-tables-initial.json",
+      "path": "tests/integration/generic_cdc/generic-cdc-tables-initial.json",
+      "language_or_format": "JSON",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 907,
+      "content_status": "parsed",
+      "line_count": 37,
+      "public_url_candidates": [],
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/hosted_stage.py",
+      "path": "tests/integration/generic_cdc/hosted_stage.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 5172,
+      "content_status": "parsed",
+      "line_count": 137,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/edge_isolation.py",
+        "tests/integration/generic_cdc/prepare_services.py",
+        "tests/integration/generic_cdc/test_hosted_wiring.py"
+      ],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/iceberg_identity.py",
+      "path": "tests/integration/generic_cdc/iceberg_identity.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 3067,
+      "content_status": "parsed",
+      "line_count": 81,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_iceberg_identity.py"
+      ],
+      "auto_calls": [
+        "native/__init__.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/initial_status.py",
+      "path": "tests/integration/generic_cdc/initial_status.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 5799,
+      "content_status": "parsed",
+      "line_count": 171,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_empty_group.py",
+        "tests/integration/generic_cdc/test_initial_status.py"
+      ],
+      "auto_calls": [
+        "native/cdc.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/kafka_fixture.py",
+      "path": "tests/integration/generic_cdc/kafka_fixture.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 7951,
+      "content_status": "parsed",
+      "line_count": 222,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_nullable_fixture.py"
+      ],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/kafka_readback.py",
+      "path": "tests/integration/generic_cdc/kafka_readback.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 2798,
+      "content_status": "parsed",
+      "line_count": 81,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/pgadmin_browser.mjs",
+      "path": "tests/integration/generic_cdc/pgadmin_browser.mjs",
+      "language_or_format": "JavaScript",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 23432,
+      "content_status": "parsed",
+      "line_count": 515,
+      "public_url_candidates": [],
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/pgadmin_db_probe.py",
+      "path": "tests/integration/generic_cdc/pgadmin_db_probe.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 4114,
+      "content_status": "parsed",
+      "line_count": 116,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/pgadmin_status.py",
+      "path": "tests/integration/generic_cdc/pgadmin_status.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 4277,
+      "content_status": "parsed",
+      "line_count": 140,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_pgadmin_status.py"
+      ],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/pgadmin_tls_probe.py",
+      "path": "tests/integration/generic_cdc/pgadmin_tls_probe.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 4750,
+      "content_status": "parsed",
+      "line_count": 131,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_pgadmin_tls_probe.py"
+      ],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/pgadmin_wrong_cert.py",
+      "path": "tests/integration/generic_cdc/pgadmin_wrong_cert.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 1825,
+      "content_status": "parsed",
+      "line_count": 56,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/prepare_services.py",
+      "path": "tests/integration/generic_cdc/prepare_services.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 7820,
+      "content_status": "parsed",
+      "line_count": 216,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_hosted_wiring.py"
+      ],
+      "auto_calls": [
+        "tests/integration/generic_cdc/hosted_stage.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/replay_probe.py",
+      "path": "tests/integration/generic_cdc/replay_probe.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 2814,
+      "content_status": "parsed",
+      "line_count": 81,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "infra/cdc/generic_replay.py",
+        "infra/cdc_control/config.py",
+        "infra/cdc_control/store.py",
+        "native/__init__.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/restore_observer.py",
+      "path": "tests/integration/generic_cdc/restore_observer.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime",
+        "recovery"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 7615,
+      "content_status": "parsed",
+      "line_count": 211,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_restore_observer.py"
+      ],
+      "auto_calls": [
+        "infra/cdc/generic_kafka.py",
+        "native/__init__.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/run.sh",
+      "path": "tests/integration/generic_cdc/run.sh",
+      "language_or_format": "Shell",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 44722,
+      "content_status": "parsed",
+      "line_count": 999,
+      "public_url_candidates": [],
+      "auto_called_by": [
+        ".github/workflows/generic-cdc-e2e.yml"
+      ],
+      "auto_calls": [
+        "compose.yaml",
+        "deploy/operations/compose.cdc-control-pgadmin.yaml",
+        "deploy/sources/compose.cdc.yaml",
+        "native/cdc.py",
+        "scripts/cdc_infrastructure_images.py",
+        "setup/initialize_platform.py",
+        "tests/integration/sqlserver/cdc_poc_runtime_images.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/silver_views.py",
+      "path": "tests/integration/generic_cdc/silver_views.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 8110,
+      "content_status": "parsed",
+      "line_count": 240,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_silver_views.py",
+        "tests/integration/generic_cdc/trino_readback.py"
+      ],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_empty_group.py",
+      "path": "tests/integration/generic_cdc/test_empty_group.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 1105,
+      "content_status": "parsed",
+      "line_count": 26,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/initial_status.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_fault_assertions.py",
+      "path": "tests/integration/generic_cdc/test_fault_assertions.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 2939,
+      "content_status": "parsed",
+      "line_count": 75,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/fault_assertions.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_final_uniqueness.py",
+      "path": "tests/integration/generic_cdc/test_final_uniqueness.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 1660,
+      "content_status": "parsed",
+      "line_count": 49,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/trino_readback.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_hosted_wiring.py",
+      "path": "tests/integration/generic_cdc/test_hosted_wiring.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 19198,
+      "content_status": "parsed",
+      "line_count": 451,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/hosted_stage.py",
+        "tests/integration/generic_cdc/prepare_services.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_iceberg_identity.py",
+      "path": "tests/integration/generic_cdc/test_iceberg_identity.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 1487,
+      "content_status": "parsed",
+      "line_count": 41,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/iceberg_identity.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_initial_snapshot.py",
+      "path": "tests/integration/generic_cdc/test_initial_snapshot.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 3267,
+      "content_status": "parsed",
+      "line_count": 84,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/commit_readback.py",
+        "tests/integration/generic_cdc/trino_readback.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_initial_status.py",
+      "path": "tests/integration/generic_cdc/test_initial_status.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 3808,
+      "content_status": "parsed",
+      "line_count": 103,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/initial_status.py",
+        "tests/integration/generic_cdc/trino_readback.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_nullable_fixture.py",
+      "path": "tests/integration/generic_cdc/test_nullable_fixture.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 1979,
+      "content_status": "parsed",
+      "line_count": 51,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "infra/cdc/generic_contract.py",
+        "infra/cdc/generic_storage.py",
+        "tests/integration/generic_cdc/kafka_fixture.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_pgadmin_db_probe.py",
+      "path": "tests/integration/generic_cdc/test_pgadmin_db_probe.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 2928,
+      "content_status": "parsed",
+      "line_count": 85,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_pgadmin_status.py",
+      "path": "tests/integration/generic_cdc/test_pgadmin_status.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 2616,
+      "content_status": "parsed",
+      "line_count": 72,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/pgadmin_status.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_pgadmin_tls_probe.py",
+      "path": "tests/integration/generic_cdc/test_pgadmin_tls_probe.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 5838,
+      "content_status": "parsed",
+      "line_count": 133,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/pgadmin_tls_probe.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_poc_workflow_contract.py",
+      "path": "tests/integration/generic_cdc/test_poc_workflow_contract.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "isolated-poc",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 13576,
+      "content_status": "parsed",
+      "line_count": 339,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_restore_capacity.py",
+      "path": "tests/integration/generic_cdc/test_restore_capacity.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime",
+        "recovery"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 2076,
+      "content_status": "parsed",
+      "line_count": 53,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/control_backup_probe.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_restore_observer.py",
+      "path": "tests/integration/generic_cdc/test_restore_observer.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime",
+        "recovery"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 1650,
+      "content_status": "parsed",
+      "line_count": 48,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/restore_observer.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/test_silver_views.py",
+      "path": "tests/integration/generic_cdc/test_silver_views.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 5068,
+      "content_status": "parsed",
+      "line_count": 122,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [],
+      "auto_calls": [
+        "tests/integration/generic_cdc/silver_views.py",
+        "tests/integration/generic_cdc/trino_readback.py"
+      ],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/generic_cdc/trino_readback.py",
+      "path": "tests/integration/generic_cdc/trino_readback.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 25723,
+      "content_status": "parsed",
+      "line_count": 702,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        "tests/integration/generic_cdc/test_final_uniqueness.py",
+        "tests/integration/generic_cdc/test_initial_snapshot.py",
+        "tests/integration/generic_cdc/test_initial_status.py",
+        "tests/integration/generic_cdc/test_silver_views.py"
+      ],
+      "auto_calls": [
+        "tests/integration/generic_cdc/silver_views.py"
       ],
       "reviewed_called_by": [],
       "reviewed_calls": []
@@ -13995,7 +15706,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 68874,
+      "bytes": 68893,
       "content_status": "parsed",
       "line_count": 1989,
       "public_url_candidates": [],
@@ -14082,9 +15793,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 12586,
+      "bytes": 13296,
       "content_status": "parsed",
-      "line_count": 352,
+      "line_count": 372,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -14115,6 +15826,7 @@
       },
       "auto_called_by": [
         ".github/workflows/cdc-infrastructure.yml",
+        ".github/workflows/generic-cdc-e2e.yml",
         "tests/integration/sqlserver/cdc_infrastructure_transport.sh"
       ],
       "auto_calls": [],
@@ -14133,15 +15845,16 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 13498,
+      "bytes": 14055,
       "content_status": "parsed",
-      "line_count": 387,
+      "line_count": 398,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
       },
       "auto_called_by": [
-        ".github/workflows/cdc-infrastructure.yml"
+        ".github/workflows/cdc-infrastructure.yml",
+        ".github/workflows/generic-cdc-e2e.yml"
       ],
       "auto_calls": [],
       "reviewed_called_by": [],
@@ -14159,12 +15872,13 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 5044,
+      "bytes": 5029,
       "content_status": "parsed",
       "line_count": 97,
       "public_url_candidates": [],
       "auto_called_by": [
-        ".github/workflows/cdc-infrastructure.yml"
+        ".github/workflows/cdc-infrastructure.yml",
+        ".github/workflows/generic-cdc-e2e.yml"
       ],
       "auto_calls": [
         "scripts/cdc_infrastructure_images.py",
@@ -14262,9 +15976,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 9400,
+      "bytes": 9473,
       "content_status": "parsed",
-      "line_count": 278,
+      "line_count": 280,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -14295,6 +16009,34 @@
       "line_count": 29,
       "public_url_candidates": [],
       "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/integration/sqlserver/cdc_poc_runtime_images.py",
+      "path": "tests/integration/sqlserver/cdc_poc_runtime_images.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "first-party-acceptance",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "isolated-poc",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 40853,
+      "content_status": "parsed",
+      "line_count": 1173,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": true
+      },
+      "auto_called_by": [
+        ".github/workflows/generic-cdc-e2e.yml",
+        "tests/integration/generic_cdc/run.sh"
+      ],
       "auto_calls": [],
       "reviewed_called_by": [],
       "reviewed_calls": []
@@ -14714,9 +16456,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 7057,
+      "bytes": 7542,
       "content_status": "parsed",
-      "line_count": 176,
+      "line_count": 187,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -14764,7 +16506,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 45215,
+      "bytes": 45233,
       "content_status": "parsed",
       "line_count": 1149,
       "public_url_candidates": [],
@@ -14843,9 +16585,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 10759,
+      "bytes": 13364,
       "content_status": "parsed",
-      "line_count": 264,
+      "line_count": 325,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -14867,9 +16609,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 19117,
+      "bytes": 19023,
       "content_status": "parsed",
-      "line_count": 476,
+      "line_count": 474,
       "public_url_candidates": [],
       "python": {
         "main_guard": true
@@ -14895,7 +16637,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 20327,
+      "bytes": 20345,
       "content_status": "parsed",
       "line_count": 514,
       "public_url_candidates": [],
@@ -15048,7 +16790,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 12824,
+      "bytes": 12851,
       "content_status": "parsed",
       "line_count": 335,
       "public_url_candidates": [],
@@ -15075,7 +16817,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 6150,
+      "bytes": 6186,
       "content_status": "parsed",
       "line_count": 156,
       "public_url_candidates": [],
@@ -15102,9 +16844,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 4461,
+      "bytes": 4493,
       "content_status": "parsed",
-      "line_count": 126,
+      "line_count": 127,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -15133,6 +16875,31 @@
       "bytes": 15304,
       "content_status": "parsed",
       "line_count": 405,
+      "public_url_candidates": [],
+      "python": {
+        "main_guard": false
+      },
+      "auto_called_by": [],
+      "auto_calls": [],
+      "reviewed_called_by": [],
+      "reviewed_calls": []
+    },
+    {
+      "asset_id": "file:tests/test_cdc_poc_runtime_images.py",
+      "path": "tests/test_cdc_poc_runtime_images.py",
+      "language_or_format": "Python",
+      "git_object_kind": "blob",
+      "posix_executable": false,
+      "auto_asset_kind": "test-fixture",
+      "auto_lifecycle_scope": [
+        "acceptance",
+        "isolated-poc",
+        "cdc-runtime"
+      ],
+      "review_status": "auto-collected",
+      "bytes": 40957,
+      "content_status": "parsed",
+      "line_count": 997,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -15188,7 +16955,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 7959,
+      "bytes": 7985,
       "content_status": "parsed",
       "line_count": 197,
       "public_url_candidates": [],
@@ -15215,9 +16982,9 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 10532,
+      "bytes": 11770,
       "content_status": "parsed",
-      "line_count": 260,
+      "line_count": 295,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -15267,7 +17034,7 @@
         "cdc-runtime"
       ],
       "review_status": "auto-collected",
-      "bytes": 16267,
+      "bytes": 16285,
       "content_status": "parsed",
       "line_count": 425,
       "public_url_candidates": [],
@@ -15413,9 +17180,9 @@
         "acceptance"
       ],
       "review_status": "auto-collected",
-      "bytes": 32471,
+      "bytes": 40533,
       "content_status": "parsed",
-      "line_count": 764,
+      "line_count": 950,
       "public_url_candidates": [],
       "python": {
         "main_guard": false
@@ -16656,6 +18423,36 @@
     {
       "source": ".github/workflows/evaluation.yml",
       "target": "tests/compose/compose.evaluation.yaml",
+      "mechanism": "workflow-run"
+    },
+    {
+      "source": ".github/workflows/generic-cdc-e2e.yml",
+      "target": ".github/actions/setup-pinned-uv/action.yml",
+      "mechanism": "workflow-uses"
+    },
+    {
+      "source": ".github/workflows/generic-cdc-e2e.yml",
+      "target": "tests/integration/generic_cdc/run.sh",
+      "mechanism": "workflow-run"
+    },
+    {
+      "source": ".github/workflows/generic-cdc-e2e.yml",
+      "target": "tests/integration/sqlserver/cdc_infrastructure_handoff.py",
+      "mechanism": "workflow-run"
+    },
+    {
+      "source": ".github/workflows/generic-cdc-e2e.yml",
+      "target": "tests/integration/sqlserver/cdc_infrastructure_image_gate.py",
+      "mechanism": "workflow-run"
+    },
+    {
+      "source": ".github/workflows/generic-cdc-e2e.yml",
+      "target": "tests/integration/sqlserver/cdc_infrastructure_images.sh",
+      "mechanism": "workflow-run"
+    },
+    {
+      "source": ".github/workflows/generic-cdc-e2e.yml",
+      "target": "tests/integration/sqlserver/cdc_poc_runtime_images.py",
       "mechanism": "workflow-run"
     },
     {
@@ -18166,6 +19963,251 @@
     {
       "source": "tests/integration/factory/influx_local_acceptance.py",
       "target": "tests/integration/factory/__init__.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/commit_fault.py",
+      "target": "infra/cdc/generic_kafka.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/commit_fault.py",
+      "target": "infra/cdc/generic_storage.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/commit_fault.py",
+      "target": "native/__init__.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/commit_readback.py",
+      "target": "infra/cdc_control/config.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/control_backup_probe.py",
+      "target": "infra/cdc_control/admin.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/control_backup_probe.py",
+      "target": "infra/cdc_control/backup.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/control_backup_probe.py",
+      "target": "infra/cdc_control/config.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/control_backup_probe.py",
+      "target": "infra/cdc_control/model.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/control_backup_probe.py",
+      "target": "infra/cdc_control/reconcile.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/control_backup_probe.py",
+      "target": "native/__init__.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/control_probe.py",
+      "target": "infra/cdc_control/admin.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/control_probe.py",
+      "target": "infra/cdc_control/config.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/edge_isolation.py",
+      "target": "tests/integration/generic_cdc/hosted_stage.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/iceberg_identity.py",
+      "target": "native/__init__.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/initial_status.py",
+      "target": "native/cdc.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/prepare_services.py",
+      "target": "tests/integration/generic_cdc/hosted_stage.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/replay_probe.py",
+      "target": "infra/cdc/generic_replay.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/replay_probe.py",
+      "target": "infra/cdc_control/config.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/replay_probe.py",
+      "target": "infra/cdc_control/store.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/replay_probe.py",
+      "target": "native/__init__.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/restore_observer.py",
+      "target": "infra/cdc/generic_kafka.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/restore_observer.py",
+      "target": "native/__init__.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/run.sh",
+      "target": "compose.yaml",
+      "mechanism": "shell-command"
+    },
+    {
+      "source": "tests/integration/generic_cdc/run.sh",
+      "target": "deploy/operations/compose.cdc-control-pgadmin.yaml",
+      "mechanism": "shell-command"
+    },
+    {
+      "source": "tests/integration/generic_cdc/run.sh",
+      "target": "deploy/sources/compose.cdc.yaml",
+      "mechanism": "shell-command"
+    },
+    {
+      "source": "tests/integration/generic_cdc/run.sh",
+      "target": "native/cdc.py",
+      "mechanism": "shell-command"
+    },
+    {
+      "source": "tests/integration/generic_cdc/run.sh",
+      "target": "scripts/cdc_infrastructure_images.py",
+      "mechanism": "shell-command"
+    },
+    {
+      "source": "tests/integration/generic_cdc/run.sh",
+      "target": "setup/initialize_platform.py",
+      "mechanism": "shell-command"
+    },
+    {
+      "source": "tests/integration/generic_cdc/run.sh",
+      "target": "tests/integration/sqlserver/cdc_poc_runtime_images.py",
+      "mechanism": "shell-command"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_empty_group.py",
+      "target": "tests/integration/generic_cdc/initial_status.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_fault_assertions.py",
+      "target": "tests/integration/generic_cdc/fault_assertions.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_final_uniqueness.py",
+      "target": "tests/integration/generic_cdc/trino_readback.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_hosted_wiring.py",
+      "target": "tests/integration/generic_cdc/hosted_stage.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_hosted_wiring.py",
+      "target": "tests/integration/generic_cdc/prepare_services.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_iceberg_identity.py",
+      "target": "tests/integration/generic_cdc/iceberg_identity.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_initial_snapshot.py",
+      "target": "tests/integration/generic_cdc/commit_readback.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_initial_snapshot.py",
+      "target": "tests/integration/generic_cdc/trino_readback.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_initial_status.py",
+      "target": "tests/integration/generic_cdc/initial_status.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_initial_status.py",
+      "target": "tests/integration/generic_cdc/trino_readback.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_nullable_fixture.py",
+      "target": "infra/cdc/generic_contract.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_nullable_fixture.py",
+      "target": "infra/cdc/generic_storage.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_nullable_fixture.py",
+      "target": "tests/integration/generic_cdc/kafka_fixture.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_pgadmin_status.py",
+      "target": "tests/integration/generic_cdc/pgadmin_status.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_pgadmin_tls_probe.py",
+      "target": "tests/integration/generic_cdc/pgadmin_tls_probe.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_restore_capacity.py",
+      "target": "tests/integration/generic_cdc/control_backup_probe.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_restore_observer.py",
+      "target": "tests/integration/generic_cdc/restore_observer.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_silver_views.py",
+      "target": "tests/integration/generic_cdc/silver_views.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/test_silver_views.py",
+      "target": "tests/integration/generic_cdc/trino_readback.py",
+      "mechanism": "python-import"
+    },
+    {
+      "source": "tests/integration/generic_cdc/trino_readback.py",
+      "target": "tests/integration/generic_cdc/silver_views.py",
       "mechanism": "python-import"
     },
     {
