@@ -38,7 +38,7 @@ FROM prom/prometheus:v3.16.0@sha256:89c1a644817e9ad70fa2af76c84898e327c1de706373
 COPY --from=prometheus-inputs /tmp/active/ /etc/prometheus/
 COPY --chmod=644 monitoring/core/prometheus.yml monitoring/core/alerts.yml /etc/prometheus/
 
-FROM prom/blackbox-exporter:v0.29.1@sha256:ea1c7aa3ef3f307cd03e85f34abb604478ccb90b567fc690da0cd9776da76b13 AS blackbox
+FROM prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e AS blackbox
 COPY --chmod=644 monitoring/core/blackbox.yml /etc/blackbox/blackbox.yml
 
 FROM grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101 AS grafana
