@@ -1,6 +1,6 @@
 FROM docker.io/duckdb/duckdb:2.0.1@sha256:81200e5c153c6380ddf187f39e1a55b13a2dbf4bcf4a552f54c9fb2d2d4945cf AS official
 
-FROM docker.io/library/python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS relay
+FROM docker.io/library/python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS relay
 WORKDIR /opt/duckdb-ui
 COPY infra/duckdb-ui/relay.py .
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
