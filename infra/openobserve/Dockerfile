@@ -1,7 +1,7 @@
 # 検査用BusyBoxと公式バイナリを固定し、ビルド中のパッケージ取得を避ける。
 ARG OPENOBSERVE_IMAGE_PATH=docker.io/openobserve/openobserve
 FROM docker.io/library/busybox:1.38.0-uclibc@sha256:b2e35951f72501f6a99f1bf45bcfe6d4795be08c518c2f97d0ed2fe776958a3b AS probe
-FROM ${OPENOBSERVE_IMAGE_PATH}:v1.2.0@sha256:896361d533cac56ef346d940b1ddd6664e04d5f9606bd80b4a2e28069a33020e
+FROM ${OPENOBSERVE_IMAGE_PATH}:v1.3.0@sha256:8a7a4e2ea1b7e5ca8b38291e16921ac6c141c2f7370ce45b00e0eb8225c048b9
 ARG WORKER_UID=10001
 ARG WORKER_GID=10001
 # BusyBoxはamd64・arm64の静的リンク版。OpenObserveと共有ライブラリは公式イメージに含まれる。
